@@ -137,16 +137,25 @@ com.vibelocal.app
 │   ├── VibeHttpClient              HttpURLConnection + org.json, token header
 │   ├── DataDirManager              internal filesDir/vibe_data ⇄ SAF USB OTG root
 │   ├── DownloadController          DownloadManager → staging → models dir import
-│   └── AppPrefs                    SharedPreferences settings
+│   ├── AppPrefs                    SharedPreferences settings
+│   ├── ChatHistoryStore            persistent chat sessions (one JSON file each)
+│   ├── PalStore                    named assistants (pals.json)
+│   ├── BenchmarkHistoryStore       saved VibeMark runs (vibemark_history.json)
+│   ├── HfApi                       read-only Hugging Face Hub API client
+│   └── GenerationSettings          per-session sampling controls (JSON)
 ├── ui
-│   ├── MainScreen                  5-tab Scaffold + global safety banners
+│   ├── MainScreen                  5-tab Scaffold + navigation drawer + safety banners
 │   ├── theme                       Obsidian Dark (#090A0F / #131620 / #7C5CFF / #22D3EE)
 │   ├── scan                        Scan & Match tab (StateFlow ViewModel)
 │   ├── leaderboard                 10-pillar leaderboard + Canvas Pareto chart
-│   ├── vibemark                    benchmark tab
-│   ├── chat                        chat + LAN worker + settings tab
+│   ├── vibemark                    benchmark tab + saved-runs history
+│   ├── chat                        chat sessions + pals + generation settings + image attach
+│   ├── models                      HF model browser + downloads + local/remote add
+│   ├── pals                        assistant list + editor
+│   ├── settings                    model defaults, HF token, idle, remote host, local API
+│   ├── info                        App Info (version, links, licence)
 │   └── grid                        Vibe Grid fleet worker / planner / coordinator tab
-└── util                            JSON helpers, LAN IP discovery, formatting
+└── util                            JSON helpers, LAN IP discovery, formatting, image downscale
 ```
 
 Each tab has a `ViewModel` exposing a single `StateFlow<UiState>`; the
@@ -232,6 +241,43 @@ header automatically whenever a token is configured.
    `X-Vibe-Local-Token: <token>`; mutating POSTs must be JSON.
 5. **Stop worker** (button or notification action) calls `stopServer()` and
    stops the service; the token is discarded.
+
+## Navigation
+
+Nine destinations: the bottom bar keeps the original five tabs (Scan &
+Match, Leaderboard, VibeMark, Chat & Link, Vibe Grid) and a navigation
+drawer adds Models, Assistants, Settings and App Info. The drawer also
+holds the chat history: sessions grouped Pinned / Today / Yesterday /
+This week / Last week / Older, with long-press pin / rename / duplicate /
+export / delete, multi-select delete/export, and JSON export-all /
+import. Chat sessions persist as one JSON file each under
+`<dataDir>/chats/`; assistants live in `<dataDir>/pals.json` (two built-in
+assistants are seeded on first launch); VibeMark runs are saved in
+`<dataDir>/vibemark_history.json` (newest 50).
+
+Chat supports image attach (up to 5, downscaled to 1024 px JPEG data
+URLs, sent as OpenAI content parts to a vision-capable model), message
+edit / regenerate / delete via long-press, per-session generation
+settings (temperature, top-k/p, min-p, max tokens, seed, penalties,
+thinking toggle — stored per session and as the default preset), and
+per-session assistants with a system prompt and optional default model.
+The Models screen adds an in-app Hugging Face browser (search + sort,
+per-model GGUF file list with quant tags, "Download with vision" fetches
+the mmproj too), a local-file import, and the remote model server
+(single host — the same field as Settings, because the engine keeps
+exactly one remote host). Settings holds model defaults (GPU layers,
+context, draft model), the HF token, idle auto-unload, the remote host,
+the local API server card (the LAN worker: OpenAI-compatible
+`/v1/models`, `/v1/chat/completions`, `/v1/embeddings`), display options
+and storage paths.
+
+Honest limits, all stated in the UI where they apply: sampling controls
+are stored but the engine currently generates with a fixed temperature
+0.0, so they do not change output yet (needs an engine change — a
+sampling payload on the chat path); gated HF models can be listed with a
+token but not downloaded (DownloadManager cannot carry an auth header);
+per-message timing/token stats are not shown (the engine returns no
+usage data); there is no voice input, TTS, web search or onboarding.
 
 ## Data directory & downloads
 

@@ -24,8 +24,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -35,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vibelocal.app.R
 import com.vibelocal.app.core.ModelFile
 import com.vibelocal.app.core.VibeMarkResult
+import com.vibelocal.app.data.VibeMarkRecord
 import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.ErrorBanner
 import com.vibelocal.app.ui.common.InfoBanner
@@ -44,9 +49,11 @@ import com.vibelocal.app.ui.leaderboard.LeaderboardViewModel
 import com.vibelocal.app.ui.theme.AccentCyan
 import com.vibelocal.app.ui.theme.OkGreen
 import com.vibelocal.app.util.formatBytes
+import java.text.DateFormat
+import java.util.Date
 
 @Composable
-fun VibeMarkScreen(vm: VibeMarkViewModel) {
+fun VibeMarkScreen(vm: VibeMarkViewModel, onShareText: (String) -> Unit = {}) {
     val state by vm.state.collectAsStateWithLifecycle()
 
     LazyColumn(
@@ -176,6 +183,73 @@ fun VibeMarkScreen(vm: VibeMarkViewModel) {
 
         if (state.result == null && !state.running && state.selectedPath == null) {
             item { InfoBanner(stringResource(R.string.vm_select_model_first)) }
+        }
+
+        state.hardwareSummary?.let { summary ->
+            item {
+                SectionCard(title = stringResource(R.string.vm_device_title)) {
+                    Text(summary, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+
+        if (state.history.isNotEmpty()) {
+            item {
+                var confirmClear by remember { mutableStateOf(false) }
+                SectionCard(title = stringResource(R.string.vm_history_title)) {
+                    state.history.forEach { record ->
+                        HistoryRow(
+                            record = record,
+                            onShare = { onShareText(record.toShareText()) },
+                            onDelete = { vm.deleteHistory(record.id) },
+                        )
+                    }
+                    TextButton(onClick = { confirmClear = true }) {
+                        Text(stringResource(R.string.vm_history_clear))
+                    }
+                    if (confirmClear) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = stringResource(R.string.vm_history_clear_confirm),
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = {
+                                vm.clearHistory()
+                                confirmClear = false
+                            }) { Text(stringResource(R.string.common_yes)) }
+                            TextButton(onClick = { confirmClear = false }) {
+                                Text(stringResource(R.string.common_no))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryRow(
+    record: VibeMarkRecord,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(record.model, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            text = stringResource(
+                R.string.vm_history_line,
+                record.decodeTps,
+                record.prefillTps,
+                DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                    .format(Date(record.savedAtMs)),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = onShare) { Text(stringResource(R.string.common_share)) }
+            TextButton(onClick = onDelete) { Text(stringResource(R.string.common_delete)) }
         }
     }
 }

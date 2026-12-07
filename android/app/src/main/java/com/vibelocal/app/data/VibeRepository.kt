@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -241,15 +242,25 @@ class VibeRepository(
      * the latest user text, kept for call-site compatibility.
      */
     suspend fun chat(prompt: String, history: List<ChatMessage>, stripThink: Boolean): Result<String> =
+        chatJson(buildMessagesArray(history), stripThink)
+
+    /**
+     * Same as [chat] but with a caller-built messages array. Used for
+     * multimodal turns: a user message may carry a content-part array
+     * (`[{"type":"text",...},{"type":"image_url",...}]`) which the engine
+     * preserves verbatim for llama-server (the builtin fallback reads only
+     * the text parts). Plain-string messages behave exactly like [chat].
+     */
+    suspend fun chatJson(messagesJson: JSONArray, stripThink: Boolean): Result<String> =
         withContext(Dispatchers.IO) {
             if (nativeAvailable) {
                 bridgeToResult(
-                    SafeBridge.chatMessages(buildMessagesArray(history).toString(), stripThink),
+                    SafeBridge.chatMessages(messagesJson.toString(), stripThink),
                 ) { data ->
                     extractChatContent(data) ?: throw JSONException("No content in chat response")
                 }
             } else {
-                http.chat(prepareHttp(), buildMessagesArray(history), model = null, stripThink = stripThink)
+                http.chat(prepareHttp(), messagesJson, model = null, stripThink = stripThink)
             }
         }
 

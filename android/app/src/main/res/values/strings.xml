@@ -10,7 +10,7 @@
 
     <!-- Global banners -->
     <string name="banner_native_missing_title">Native engine not loaded</string>
-    <string name="banner_native_missing_detail">libvibe_local_jni.so could not be loaded (%1$s). Running in HTTP fallback mode against a remote Vibe-Link host. Configure the host in the Chat &amp; Link tab.</string>
+    <string name="banner_native_missing_detail">libvibe_local_jni.so could not be loaded (%1$s). Running in HTTP fallback mode against a remote Vibe-Link host. Configure the host in Settings.</string>
     <string name="banner_thermal_throttle">Device is warm (%1$s). Native governor throttles at 42°C.</string>
     <string name="banner_thermal_paused">Thermal protection: inference paused (%1$s). Model unloaded; chat is blocked until the device cools down.</string>
     <string name="banner_low_memory">Android reports low memory. Model loading is blocked until more RAM is free.</string>
@@ -256,4 +256,238 @@
     <string name="grid_stop_coordinator">Stop coordinator</string>
     <string name="grid_coordinator_running">Coordinator listening on port %1$d</string>
     <string name="grid_footer">Vibe Grid is wire-compatible with compost v0.7.0. Battery and thermal guards are enforced natively; the coordinator never dials into a phone.</string>
+
+    <!-- New top-level destinations -->
+    <string name="tab_models">Models</string>
+    <string name="tab_pals">Assistants</string>
+    <string name="tab_settings">Settings</string>
+    <string name="tab_info">App Info</string>
+
+    <!-- Common (added in the UI rewrite) -->
+    <string name="common_save">Save</string>
+    <string name="common_export">Export</string>
+    <string name="common_share">Share</string>
+    <string name="common_close">Close</string>
+    <string name="common_ok">OK</string>
+    <string name="common_notice">Notice</string>
+    <string name="common_yes">Yes</string>
+    <string name="common_no">No</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_dismiss">Dismiss</string>
+
+    <!-- Chat (rewritten) -->
+    <string name="chat_open_menu">Open menu</string>
+    <string name="chat_pick_model_pal">Pick model or assistant</string>
+    <string name="chat_more">More options</string>
+    <string name="chat_menu_generation">Generation settings</string>
+    <string name="chat_menu_rename">Rename chat</string>
+    <string name="chat_menu_duplicate">Duplicate chat</string>
+    <string name="chat_menu_export_markdown">Export as Markdown</string>
+    <string name="chat_menu_delete">Delete chat</string>
+    <string name="chat_menu_settings">Settings</string>
+    <string name="chat_pal_active">Assistant: %1$s</string>
+    <string name="chat_pal_clear">Clear</string>
+    <string name="chat_no_models_title">No models yet</string>
+    <string name="chat_no_models_body">Download a model first — the phone has nothing to run.</string>
+    <string name="chat_no_models_browse">Browse models</string>
+    <string name="chat_model_title">Model</string>
+    <string name="chat_load">Load</string>
+    <string name="chat_manage">Manage</string>
+    <string name="chat_loaded">Loaded: %1$s</string>
+    <string name="chat_unload">Unload</string>
+    <string name="chat_thinking">Thinking…</string>
+    <string name="chat_status_line">Model: %1$s · Backend: %2$s · Engine: %3$s</string>
+    <string name="chat_no_model_loaded">none loaded</string>
+    <string name="chat_lan_on">LAN worker online on port %1$d</string>
+    <string name="chat_new">New chat</string>
+    <string name="chat_rename_title">Rename chat</string>
+    <string name="chat_export_title">Export chat</string>
+    <string name="chat_export_body">Export this chat as Markdown to share or save elsewhere.</string>
+    <string name="chat_delete_title">Delete chat</string>
+    <string name="chat_delete_body">Delete this chat? The transcript cannot be recovered.</string>
+    <string name="chat_delete_confirm">Delete</string>
+    <string name="chat_role_error">Error</string>
+    <string name="chat_role_you">You</string>
+    <string name="chat_role_assistant">Assistant</string>
+    <string name="chat_msg_copy">Copy</string>
+    <string name="chat_msg_regenerate">Regenerate</string>
+    <string name="chat_msg_edit">Edit message</string>
+    <string name="chat_msg_delete">Delete message</string>
+    <string name="chat_attachment">Image %1$d ✕</string>
+    <string name="chat_attach">Attach images</string>
+    <string name="chat_input_hint">Message the local model…</string>
+    <string name="chat_stop">Stop</string>
+    <string name="chat_interrupted">Interrupted.</string>
+    <string name="chat_empty_title">Start a chat</string>
+    <string name="chat_empty_body">Load a model, pick an assistant, or just type below.</string>
+    <string name="chat_empty_suggest_1">What can you do?</string>
+    <string name="chat_empty_suggest_2">Explain a difficult idea simply</string>
+    <string name="chat_empty_browse">Browse models</string>
+
+    <!-- Generation settings -->
+    <string name="gen_title">Generation settings</string>
+    <string name="gen_engine_note">These settings are stored per chat. Note: the engine currently always generates with temperature 0.0 — sampling controls are saved for a future engine update and do not change output yet. Max tokens and the thinking toggle apply now.</string>
+    <string name="gen_temperature">Temperature: %1$.2f</string>
+    <string name="gen_top_p">Top-p: %1$.2f</string>
+    <string name="gen_min_p">Min-p: %1$.2f</string>
+    <string name="gen_repeat_penalty">Repeat penalty: %1$.2f</string>
+    <string name="gen_frequency_penalty">Frequency penalty: %1$.2f</string>
+    <string name="gen_presence_penalty">Presence penalty: %1$.2f</string>
+    <string name="gen_top_k">Top-k</string>
+    <string name="gen_max_tokens">Max tokens</string>
+    <string name="gen_seed">Seed</string>
+    <string name="gen_include_thinking">Keep thinking in context</string>
+    <string name="gen_apply">Apply to this chat</string>
+    <string name="gen_save_default">Save as default</string>
+
+    <!-- Model / assistant picker -->
+    <string name="picker_models_title">Models</string>
+    <string name="picker_no_models">No models downloaded yet.</string>
+    <string name="picker_manage_models">Manage models…</string>
+    <string name="picker_pals_title">Assistants</string>
+    <string name="picker_no_pals">No assistants yet.</string>
+    <string name="picker_no_pal">No assistant</string>
+    <string name="picker_manage_pals">Manage assistants…</string>
+
+    <!-- Models -->
+    <string name="models_title">Models</string>
+    <string name="models_ready_title">Ready to use</string>
+    <string name="models_ready_empty">No models on this device yet. Search below or add a local file.</string>
+    <string name="models_downloads_title">Downloads</string>
+    <string name="models_downloads_clear">Clear finished</string>
+    <string name="models_search_title">Find models on Hugging Face</string>
+    <string name="models_search_hint">Search models, e.g. Qwen3 4B</string>
+    <string name="models_search_go">Search</string>
+    <string name="models_sort_label">Sort: %1$s</string>
+    <string name="models_sort_downloads">Most downloaded</string>
+    <string name="models_sort_likes">Most liked</string>
+    <string name="models_sort_recent">Recently updated</string>
+    <string name="models_search_needs_token">This search needs a Hugging Face token — add one in Settings.</string>
+    <string name="models_search_meta">%1$d downloads · %2$d likes</string>
+    <string name="models_add_title">Add a model</string>
+    <string name="models_add_local">Add local model…</string>
+    <string name="models_add_remote">Add remote model…</string>
+    <string name="models_add_hint">Local files are copied into the models folder. Downloads only accept public Hugging Face links; gated models need a token in Settings and still cannot be downloaded by the system downloader.</string>
+    <string name="models_import_failed">Could not import that file. Pick a .gguf file.</string>
+    <string name="models_remote_invalid_url">Enter a valid http(s) URL.</string>
+    <string name="models_load">Load</string>
+    <string name="models_inspect">Inspect</string>
+    <string name="models_delete">Delete</string>
+    <string name="models_delete_title">Delete model</string>
+    <string name="models_delete_body">Delete %1$s from this device?</string>
+    <string name="models_delete_confirm">Delete</string>
+    <string name="models_dl_queued">Queued…</string>
+    <string name="models_dl_progress">Downloading… %1$d%%</string>
+    <string name="models_dl_running">Downloading…</string>
+    <string name="models_dl_importing">Importing into models folder…</string>
+    <string name="models_dl_done">Downloaded.</string>
+    <string name="models_dl_failed">Download failed.</string>
+    <string name="models_dl_cancel">Cancel</string>
+    <string name="models_dl_retry">Retry</string>
+    <string name="models_detail_needs_token">This model is gated — add a Hugging Face token in Settings to list its files.</string>
+    <string name="models_detail_gguf">Model files</string>
+    <string name="models_detail_mmproj">Vision projection (mmproj)</string>
+    <string name="models_detail_no_gguf">No .gguf files in this model.</string>
+    <string name="models_dl_text_only">Download text only</string>
+    <string name="models_dl_with_vision">Download with vision</string>
+    <string name="models_remote_title">Remote model server</string>
+    <string name="models_remote_body">This app keeps one remote model host: the HTTP fallback used when the native engine is unavailable. Saving here sets the same host shown in Settings.</string>
+    <string name="models_remote_url">Server URL</string>
+    <string name="models_remote_key">API key (optional)</string>
+
+    <!-- Assistants -->
+    <string name="pals_title">Assistants</string>
+    <string name="pals_body">Named assistants steer the chat with a system prompt, an optional default model, a greeting and suggested prompts. Everything is stored on this device.</string>
+    <string name="pals_greeting">Greeting: %1$s</string>
+    <string name="pals_start_chat">Start chat</string>
+    <string name="pals_edit">Edit</string>
+    <string name="pals_delete">Delete</string>
+    <string name="pals_create">New assistant</string>
+    <string name="pals_delete_title">Delete assistant</string>
+    <string name="pals_delete_body">Delete %1$s?</string>
+    <string name="pals_delete_confirm">Delete</string>
+    <string name="pals_create_title">New assistant</string>
+    <string name="pals_edit_title">Edit assistant</string>
+    <string name="pals_field_name">Name</string>
+    <string name="pals_field_description">Description</string>
+    <string name="pals_field_system">System prompt</string>
+    <string name="pals_field_greeting">Greeting</string>
+    <string name="pals_field_prompts">Suggested prompts (one per line)</string>
+    <string name="pals_field_model">Default model</string>
+    <string name="pals_model_none">None</string>
+    <string name="pals_field_color">Colour</string>
+
+    <!-- Settings (rewritten) -->
+    <string name="settings_model_title">Model defaults</string>
+    <string name="settings_ngl">GPU layers (ngl, 0 = CPU only)</string>
+    <string name="settings_ctx">Context length</string>
+    <string name="settings_draft">Draft model (speculative decoding)</string>
+    <string name="settings_draft_none">None</string>
+    <string name="settings_draft_hint">A small draft model speeds up generation when the engine supports speculative decoding. The draft is loaded together with the main model.</string>
+    <string name="settings_generation_title">Generation</string>
+    <string name="settings_generation_preset">Default preset: temperature %1$s · max tokens %2$s</string>
+    <string name="settings_generation_default">default</string>
+    <string name="settings_generation_edit">Edit default generation settings</string>
+    <string name="settings_hf_title">Hugging Face</string>
+    <string name="settings_hf_token">Access token (optional)</string>
+    <string name="settings_hf_hint">Unlocks gated models in the model browser. Stored only on this device, sent only to huggingface.co.</string>
+    <string name="settings_idle_title">Idle auto-unload</string>
+    <string name="settings_idle_body">Unload the model after %1$d min idle</string>
+    <string name="settings_remote_title">Remote model host</string>
+    <string name="settings_remote_hint">Used only when the native engine is unavailable. The same host is configured from Models → Add remote model.</string>
+    <string name="settings_api_title">Local API server</string>
+    <string name="settings_api_body">Serve this device on the LAN (OpenAI-compatible)</string>
+    <string name="settings_api_url">Base URL: %1$s</string>
+    <string name="settings_api_endpoints">Endpoints: GET /v1/models · POST /v1/chat/completions · POST /v1/embeddings</string>
+    <string name="settings_api_token">Token: %1$s</string>
+    <string name="settings_app_title">App</string>
+    <string name="settings_show_memory">Show live RAM in chat</string>
+    <string name="settings_storage_title">Storage</string>
+    <string name="settings_storage_data">Data folder: %1$s</string>
+    <string name="settings_storage_models">Models folder: %1$s</string>
+
+    <!-- VibeMark history -->
+    <string name="vm_device_title">This device</string>
+    <string name="vm_history_title">Saved runs</string>
+    <string name="vm_history_line">Decode %1$.1f tok/s · Prefill %2$.1f tok/s · %3$s</string>
+    <string name="vm_history_clear">Clear all</string>
+    <string name="vm_history_clear_confirm">Clear all saved runs?</string>
+
+    <!-- App info -->
+    <string name="info_title">About Vibe Local</string>
+    <string name="info_version_title">Version</string>
+    <string name="info_version">Vibe Local %1$s</string>
+    <string name="info_about">Zero-cloud local GGUF inference on your phone: hardware-aware model matching, a 10-pillar benchmark, a LAN worker, and Vibe Grid distributed compute. Models run on-device; nothing is sent to a server unless you enable the LAN worker or point the app at a remote host.</string>
+    <string name="info_links_title">Links</string>
+    <string name="info_link_repo">Source code (ChukarAI / Vibe_Local)</string>
+    <string name="info_link_hf">Hugging Face</string>
+    <string name="info_link_llama">llama.cpp (inference engine)</string>
+    <string name="info_license_title">Licence</string>
+    <string name="info_license">Vibe Local is licensed under the Apache License 2.0.</string>
+
+    <!-- Navigation drawer -->
+    <string name="drawer_new_chat">+ New chat</string>
+    <string name="drawer_history_title">Chats</string>
+    <string name="drawer_done">Done</string>
+    <string name="drawer_select">Select</string>
+    <string name="drawer_select_all">Select all</string>
+    <string name="drawer_delete_selected">Delete</string>
+    <string name="drawer_export_selected">Export</string>
+    <string name="drawer_export_all">Export all</string>
+    <string name="drawer_import">Import</string>
+    <string name="drawer_group_pinned">Pinned</string>
+    <string name="drawer_group_today">Today</string>
+    <string name="drawer_group_yesterday">Yesterday</string>
+    <string name="drawer_group_week">This week</string>
+    <string name="drawer_group_last_week">Last week</string>
+    <string name="drawer_group_older">Older</string>
+    <string name="drawer_unpin">Unpin</string>
+    <string name="drawer_pin">Pin</string>
+    <string name="drawer_rename">Rename</string>
+    <string name="drawer_duplicate">Duplicate</string>
+    <string name="drawer_export">Export</string>
+    <string name="drawer_select_item">Select</string>
+    <string name="drawer_delete">Delete</string>
+    <string name="drawer_import_failed">Could not import that file.</string>
+    <string name="drawer_import_done">Imported %1$d chat(s).</string>
 </resources>

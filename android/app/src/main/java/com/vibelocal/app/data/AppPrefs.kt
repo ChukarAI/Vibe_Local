@@ -53,6 +53,36 @@ class AppPrefs(context: Context) {
         get() = sp.getInt(KEY_GRID_WORKERS, 2).coerceIn(1, 16)
         set(value) = sp.edit().putInt(KEY_GRID_WORKERS, value.coerceIn(1, 16)).apply()
 
+    /** Hugging Face access token (optional; unlocks gated models in search). */
+    var hfToken: String
+        get() = sp.getString(KEY_HF_TOKEN, "") ?: ""
+        set(value) = sp.edit().putString(KEY_HF_TOKEN, value.trim()).apply()
+
+    /** Default GPU layers for a fresh model load (0 = CPU only). */
+    var defaultNgl: Int
+        get() = sp.getInt(KEY_DEFAULT_NGL, 0).coerceIn(0, 999)
+        set(value) = sp.edit().putInt(KEY_DEFAULT_NGL, value.coerceIn(0, 999)).apply()
+
+    /** Default context length for a fresh model load. */
+    var defaultCtx: Int
+        get() = sp.getInt(KEY_DEFAULT_CTX, DEFAULT_CTX).coerceIn(512, 131072)
+        set(value) = sp.edit().putInt(KEY_DEFAULT_CTX, value.coerceIn(512, 131072)).apply()
+
+    /** Show the live RAM chip in the chat header. */
+    var showMemoryUsage: Boolean
+        get() = sp.getBoolean(KEY_SHOW_MEMORY_USAGE, false)
+        set(value) = sp.edit().putBoolean(KEY_SHOW_MEMORY_USAGE, value).apply()
+
+    /** Draft (speculative decoding) model path, null = none. */
+    var draftModelPath: String?
+        get() = sp.getString(KEY_DRAFT_MODEL, null)?.takeIf { it.isNotBlank() }
+        set(value) = sp.edit().putString(KEY_DRAFT_MODEL, value).apply()
+
+    /** Default generation settings (JSON), null = engine defaults. */
+    var generationPresetJson: String?
+        get() = sp.getString(KEY_GENERATION_PRESET, null)
+        set(value) = sp.edit().putString(KEY_GENERATION_PRESET, value).apply()
+
     companion object {
         const val DEFAULT_REMOTE_HOST = "http://127.0.0.1:20129"
         const val DEFAULT_PROFILE = "nothing_phone_2a"
@@ -60,6 +90,7 @@ class AppPrefs(context: Context) {
         const val MIN_IDLE_TIMEOUT = 60
         const val MAX_IDLE_TIMEOUT = 1800
         const val DEFAULT_GRID_COORDINATOR = "http://127.0.0.1:7900"
+        const val DEFAULT_CTX = 4096
 
         private const val KEY_REMOTE_HOST = "remote_host"
         private const val KEY_REMOTE_TOKEN = "remote_token"
@@ -71,5 +102,11 @@ class AppPrefs(context: Context) {
         private const val KEY_GRID_COORDINATOR = "grid_coordinator"
         private const val KEY_GRID_KEY = "grid_key"
         private const val KEY_GRID_WORKERS = "grid_workers"
+        private const val KEY_HF_TOKEN = "hf_token"
+        private const val KEY_DEFAULT_NGL = "default_ngl"
+        private const val KEY_DEFAULT_CTX = "default_ctx"
+        private const val KEY_SHOW_MEMORY_USAGE = "show_memory_usage"
+        private const val KEY_DRAFT_MODEL = "draft_model_path"
+        private const val KEY_GENERATION_PRESET = "generation_preset_json"
     }
 }

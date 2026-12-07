@@ -1,5 +1,6 @@
 package com.vibelocal.app.ui.chat
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -13,6 +14,14 @@ import com.vibelocal.app.core.ChatRoles
 import com.vibelocal.app.core.LanWorkerController
 import com.vibelocal.app.core.ModelFile
 import com.vibelocal.app.core.ServerStatus
+import com.vibelocal.app.data.ChatHistoryStore
+import com.vibelocal.app.data.ChatSession
+import com.vibelocal.app.data.ChatSessionMeta
+import com.vibelocal.app.data.GenerationSettings
+import com.vibelocal.app.data.Pal
+import com.vibelocal.app.util.imageToDataUrl
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +29,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** One image attached to the composer (downscaled JPEG as a data URL). */
+data class AttachedImage(val name: String, val dataUrl: String)
 
 data class ChatUiState(
     val messages: List<ChatMessage> = emptyList(),
@@ -31,9 +45,25 @@ data class ChatUiState(
     val backendOverride: String = "",
     val ngl: Int = 0,
     val ctx: Int = 4096,
+    val draftModelPath: String? = null,
+    val mmprojPath: String? = null,
+    val embedding: Boolean = false,
     val loadingModel: Boolean = false,
     val loadError: String? = null,
     val idleTimeoutSecs: Int = 300,
+    // sessions
+    val sessions: List<ChatSessionMeta> = emptyList(),
+    val pals: List<Pal> = emptyList(),
+    val currentSessionId: String? = null,
+    val currentCreatedAtMs: Long = 0L,
+    val currentPinned: Boolean = false,
+    val sessionTitle: String = "New chat",
+    val activePal: Pal? = null,
+    val systemPrompt: String? = null,
+    val generation: GenerationSettings = GenerationSettings.DEFAULT,
+    val selectionMode: Boolean = false,
+    val selectedSessionIds: Set<String> = emptySet(),
+    val attachedImages: List<AttachedImage> = emptyList(),
 )
 
 class ChatViewModel(private val container: AppContainer) : ViewModel() {
@@ -42,15 +72,19 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         ChatUiState(
             stripThink = container.prefs.stripThink,
             idleTimeoutSecs = container.prefs.idleTimeoutSecs,
+            ngl = container.prefs.defaultNgl,
+            ctx = container.prefs.defaultCtx,
+            draftModelPath = container.prefs.draftModelPath,
+            generation = GenerationSettings.fromJsonString(container.prefs.generationPresetJson),
         ),
     )
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
     val lanState: StateFlow<LanWorkerController.LanWorkerState> = container.lanWorker.state
-    val remoteHost: StateFlow<String> = container.repository.remoteHost
 
     val nativeAvailable: Boolean get() = container.repository.nativeAvailable
-    val remoteToken: String get() = container.repository.remoteToken
+
+    private var sendJob: Job? = null
 
     init {
         refreshModels()
@@ -65,6 +99,14 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 refreshStatus()
                 delay(STATUS_POLL_MS)
             }
+        }
+        viewModelScope.launch {
+            refreshSessions()
+            refreshPals()
+            val metas = _state.value.sessions
+            val latest = metas.filter { !it.pinned }.maxByOrNull { it.updatedAtMs }
+                ?: metas.firstOrNull()
+            if (latest != null) openSession(latest.id) else newChat()
         }
     }
 
@@ -95,31 +137,111 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
         container.idleTimer.touch()
         val history = _state.value.messages + ChatMessage(ChatRoles.USER, trimmed)
-        _state.update { it.copy(messages = history, sending = true) }
+        val images = _state.value.attachedImages
+        sendInternal(history, images)
+    }
 
-        viewModelScope.launch {
-            // The JNI chat() takes a single prompt: flatten the transcript.
-            // HTTP mode sends the full messages array instead.
-            val prompt = history.filter { !it.isError }
-                .joinToString("\n\n") { "${it.role}: ${it.content}" }
-            val result = container.repository.chat(prompt, history, _state.value.stripThink)
-            container.idleTimer.touch()
-            result.fold(
-                onSuccess = { content ->
-                    _state.update {
-                        it.copy(
-                            messages = it.messages + ChatMessage(ChatRoles.ASSISTANT, content),
-                            sending = false,
-                        )
-                    }
-                },
-                onFailure = { e ->
-                    _state.update { it.copy(sending = false) }
-                    appendError(e.message ?: container.appContext.getString(R.string.common_unknown_error))
-                },
-            )
-            refreshStatus()
+    /**
+     * Single funnel for every generation: plain sends, regenerations and
+     * edited re-sends all land here. [history] already contains the newest
+     * user turn. The payload carries the session system prompt (pal) and,
+     * for image turns, the attached images as OpenAI content parts.
+     */
+    private fun sendInternal(history: List<ChatMessage>, images: List<AttachedImage>) {
+        container.idleTimer.touch()
+        _state.update { it.copy(messages = history, sending = true, attachedImages = emptyList()) }
+        sendJob?.cancel()
+        sendJob = viewModelScope.launch {
+            try {
+                val payload = buildPayload(history, images)
+                val result = container.repository.chatJson(payload, _state.value.stripThink)
+                container.idleTimer.touch()
+                result.fold(
+                    onSuccess = { content ->
+                        _state.update {
+                            it.copy(
+                                messages = it.messages + ChatMessage(ChatRoles.ASSISTANT, content),
+                            )
+                        }
+                        persistCurrent()
+                    },
+                    onFailure = { e ->
+                        appendError(e.message ?: container.appContext.getString(R.string.common_unknown_error))
+                        persistCurrent()
+                    },
+                )
+            } catch (e: CancellationException) {
+                // Stopped by the user (see stop()): no bubble here, the
+                // "Interrupted" note is appended by stop() itself.
+                throw e
+            } finally {
+                _state.update { it.copy(sending = false) }
+                refreshStatus()
+            }
         }
+    }
+
+    /** Cancels the in-flight generation (client-side; see stop() note). */
+    fun stop() {
+        sendJob?.cancel()
+        sendJob = null
+        if (_state.value.sending) {
+            _state.update { it.copy(sending = false) }
+            appendError(container.appContext.getString(R.string.chat_interrupted))
+            persistCurrent()
+        }
+    }
+
+    /** Drops the last assistant turn and generates again from the last user turn. */
+    fun regenerate() {
+        val msgs = _state.value.messages
+        val lastUser = msgs.indexOfLast { it.role == ChatRoles.USER && !it.isError }
+        if (lastUser < 0 || _state.value.sending) return
+        val truncated = msgs.subList(0, lastUser + 1)
+        sendInternal(truncated, emptyList())
+    }
+
+    /** Replaces a user turn, drops everything after it, and generates again. */
+    fun editMessage(index: Int, newText: String) {
+        val trimmed = newText.trim()
+        if (trimmed.isEmpty() || _state.value.sending) return
+        val msgs = _state.value.messages
+        if (index !in msgs.indices) return
+        if (msgs[index].role != ChatRoles.USER) return
+        val truncated = msgs.subList(0, index) + ChatMessage(ChatRoles.USER, trimmed)
+        sendInternal(truncated, emptyList())
+    }
+
+    fun deleteMessage(index: Int) {
+        val msgs = _state.value.messages
+        if (index !in msgs.indices) return
+        _state.update { it.copy(messages = msgs.subList(0, index) + msgs.subList(index + 1, msgs.size)) }
+        persistCurrent()
+    }
+
+    private fun buildPayload(history: List<ChatMessage>, images: List<AttachedImage>): JSONArray {
+        val arr = JSONArray()
+        _state.value.systemPrompt?.takeIf { it.isNotBlank() }?.let {
+            arr.put(JSONObject().put("role", ChatRoles.SYSTEM).put("content", it))
+        }
+        val turns = history.filter { !it.isError }
+        for ((index, m) in turns.withIndex()) {
+            if (index == turns.lastIndex && m.role == ChatRoles.USER && images.isNotEmpty()) {
+                val parts = JSONArray()
+                parts.put(JSONObject().put("type", "text").put("text", m.content))
+                for (img in images) {
+                    parts.put(
+                        JSONObject()
+                            .put("type", "image_url")
+                            .put("image_url", JSONObject().put("url", img.dataUrl)),
+                    )
+                }
+                arr.put(JSONObject().put("role", m.role).put("content", parts))
+            } else {
+                arr.put(JSONObject().put("role", m.role).put("content", m.content))
+            }
+        }
+        return arr
     }
 
     private fun appendError(message: String) {
@@ -132,6 +254,33 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val next = !_state.value.stripThink
         container.prefs.stripThink = next
         _state.update { it.copy(stripThink = next) }
+    }
+
+    // ------------------------------------------------------------- attachments
+
+    /** Downscales picked images (max 5) and attaches them to the next turn. */
+    fun attachImages(uris: List<Uri>) {
+        val remaining = MAX_ATTACHMENTS - _state.value.attachedImages.size
+        if (remaining <= 0) return
+        viewModelScope.launch {
+            val added = mutableListOf<AttachedImage>()
+            for (uri in uris.take(remaining)) {
+                val dataUrl = imageToDataUrl(container.appContext, uri)
+                if (dataUrl != null) {
+                    val name = dataUrl.hashCode().toString()
+                    added += AttachedImage(name, dataUrl)
+                }
+            }
+            if (added.isNotEmpty()) {
+                _state.update { it.copy(attachedImages = it.attachedImages + added) }
+            }
+        }
+    }
+
+    fun removeAttachment(index: Int) {
+        val images = _state.value.attachedImages
+        if (index !in images.indices) return
+        _state.update { it.copy(attachedImages = images.subList(0, index) + images.subList(index + 1, images.size)) }
     }
 
     // ----------------------------------------------------------------- model
@@ -150,6 +299,19 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setCtx(value: Int) {
         _state.update { it.copy(ctx = value.coerceIn(512, 131072)) }
+    }
+
+    fun setDraftModel(path: String?) {
+        container.prefs.draftModelPath = path
+        _state.update { it.copy(draftModelPath = path) }
+    }
+
+    fun setMmproj(path: String?) {
+        _state.update { it.copy(mmprojPath = path) }
+    }
+
+    fun setEmbedding(value: Boolean) {
+        _state.update { it.copy(embedding = value) }
     }
 
     fun loadSelected() {
@@ -176,7 +338,12 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         _state.update { it.copy(loadingModel = true, loadError = null) }
         viewModelScope.launch {
             val backend = s.backendOverride.takeIf { it.isNotBlank() }
-            val result = container.repository.loadModel(model.path, backend, s.ngl, s.ctx)
+            val result = container.repository.loadModel(
+                model.path, backend, s.ngl, s.ctx,
+                draftModelPath = s.draftModelPath,
+                mmprojPath = s.mmprojPath,
+                embedding = s.embedding,
+            )
             result.fold(
                 onSuccess = {
                     container.idleTimer.arm()
@@ -207,29 +374,263 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    // -------------------------------------------------------------- settings
+    // ------------------------------------------------------------------ pals
 
-    fun setIdleTimeout(seconds: Int) {
-        container.idleTimer.setTimeout(seconds)
+    /** Applies an assistant: its system prompt steers every next turn. */
+    fun setPal(pal: Pal?) {
+        _state.update {
+            val selected = pal?.defaultModelPath?.takeIf { p ->
+                it.models.any { m -> m.path == p }
+            } ?: it.selectedPath
+            it.copy(
+                activePal = pal,
+                systemPrompt = pal?.systemPrompt,
+                selectedPath = selected,
+            )
+        }
+        persistCurrent()
     }
+
+    // -------------------------------------------------------------- sessions
+
+    fun newChat() {
+        sendJob?.cancel()
+        sendJob = null
+        val preset = GenerationSettings.fromJsonString(container.prefs.generationPresetJson)
+        _state.update {
+            it.copy(
+                messages = emptyList(),
+                sending = false,
+                currentSessionId = container.chatHistory.newId(),
+                currentCreatedAtMs = System.currentTimeMillis(),
+                currentPinned = false,
+                sessionTitle = container.appContext.getString(R.string.chat_new),
+                activePal = null,
+                systemPrompt = null,
+                generation = preset,
+                attachedImages = emptyList(),
+                selectionMode = false,
+                selectedSessionIds = emptySet(),
+            )
+        }
+    }
+
+    fun openSession(id: String) {
+        viewModelScope.launch {
+            val session = container.chatHistory.load(id) ?: run { newChat(); return@launch }
+            val pal = session.palId?.let { palId ->
+                container.pals.list().firstOrNull { it.id == palId }
+            }
+            _state.update {
+                it.copy(
+                    messages = session.messages,
+                    currentSessionId = session.id,
+                    currentCreatedAtMs = session.createdAtMs,
+                    currentPinned = session.pinned,
+                    sessionTitle = session.title,
+                    activePal = pal,
+                    systemPrompt = session.systemPrompt,
+                    generation = session.generation,
+                    attachedImages = emptyList(),
+                    selectionMode = false,
+                    selectedSessionIds = emptySet(),
+                )
+            }
+        }
+    }
+
+    fun renameSession(id: String, title: String) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            val session = container.chatHistory.load(id) ?: return@launch
+            container.chatHistory.save(session.copy(title = trimmed, updatedAtMs = System.currentTimeMillis()))
+            if (id == _state.value.currentSessionId) {
+                _state.update { it.copy(sessionTitle = trimmed) }
+            }
+            refreshSessions()
+        }
+    }
+
+    fun deleteSession(id: String) {
+        viewModelScope.launch {
+            container.chatHistory.delete(id)
+            if (id == _state.value.currentSessionId) {
+                refreshSessions()
+                newChat()
+            } else {
+                refreshSessions()
+            }
+        }
+    }
+
+    fun pinSession(id: String, pinned: Boolean) {
+        viewModelScope.launch {
+            val session = container.chatHistory.load(id) ?: return@launch
+            container.chatHistory.save(
+                session.copy(pinned = pinned, updatedAtMs = System.currentTimeMillis()),
+            )
+            if (id == _state.value.currentSessionId) {
+                _state.update { it.copy(currentPinned = pinned) }
+            }
+            refreshSessions()
+        }
+    }
+
+    fun duplicateSession(id: String) {
+        viewModelScope.launch {
+            val session = container.chatHistory.load(id) ?: return@launch
+            val now = System.currentTimeMillis()
+            val copy = session.copy(
+                id = container.chatHistory.newId(),
+                title = session.title + " (copy)",
+                createdAtMs = now,
+                updatedAtMs = now,
+                pinned = false,
+            )
+            container.chatHistory.save(copy)
+            refreshSessions()
+            openSession(copy.id)
+        }
+    }
+
+    /** Markdown export of one session, null when the session is gone. */
+    suspend fun exportSessionMarkdown(id: String): String? {
+        val session = container.chatHistory.load(id) ?: return null
+        return container.chatHistory.toMarkdown(session)
+    }
+
+    /** JSON export of every session (for backup / import elsewhere). */
+    suspend fun exportAllJson(): String = container.chatHistory.exportAllJson()
+
+    /** Imports sessions from an export document; returns how many landed. */
+    suspend fun importSessions(raw: String): Int {
+        val count = container.chatHistory.importJson(raw)
+        if (count > 0) refreshSessions()
+        return count
+    }
+
+    // --------------------------------------------------------- multi-select
+
+    fun toggleSelectionMode() {
+        _state.update {
+            it.copy(
+                selectionMode = !it.selectionMode,
+                selectedSessionIds = if (it.selectionMode) emptySet() else it.selectedSessionIds,
+            )
+        }
+    }
+
+    fun toggleSelectSession(id: String) {
+        _state.update {
+            val selected = it.selectedSessionIds.toMutableSet()
+            if (!selected.add(id)) selected.remove(id)
+            it.copy(selectedSessionIds = selected)
+        }
+    }
+
+    fun selectAllSessions() {
+        _state.update { it.copy(selectedSessionIds = it.sessions.map { s -> s.id }.toSet()) }
+    }
+
+    fun deleteSelected() {
+        val ids = _state.value.selectedSessionIds
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            ids.forEach { container.chatHistory.delete(it) }
+            _state.update { it.copy(selectionMode = false, selectedSessionIds = emptySet()) }
+            if (ids.contains(_state.value.currentSessionId)) {
+                refreshSessions()
+                newChat()
+            } else {
+                refreshSessions()
+            }
+        }
+    }
+
+    /** Markdown export of the selected sessions, concatenated. */
+    suspend fun exportSelectedMarkdown(): String? {
+        val ids = _state.value.selectedSessionIds
+        if (ids.isEmpty()) return null
+        val parts = mutableListOf<String>()
+        for (id in ids) {
+            val session = container.chatHistory.load(id) ?: continue
+            parts += container.chatHistory.toMarkdown(session)
+        }
+        if (parts.isEmpty()) return null
+        _state.update { it.copy(selectionMode = false, selectedSessionIds = emptySet()) }
+        return parts.joinToString("\n---\n\n")
+    }
+
+    // -------------------------------------------------------- generation
+
+    /** Applies generation settings to the current session (and persists). */
+    fun updateGeneration(settings: GenerationSettings) {
+        _state.update { it.copy(generation = settings) }
+        persistCurrent()
+    }
+
+    /** Saves settings as the default preset for new chats. */
+    fun saveGenerationPreset(settings: GenerationSettings) {
+        container.prefs.generationPresetJson = settings.toJson().toString()
+        _state.update { it.copy(generation = settings) }
+        persistCurrent()
+    }
+
+    // -------------------------------------------------------------- settings
 
     fun setLanEnabled(enabled: Boolean) {
         if (enabled) container.lanWorker.enable() else container.lanWorker.disable()
-    }
-
-    /** Returns false when the host string is not a valid http(s) URL. */
-    fun applyRemote(host: String, token: String): Boolean {
-        val ok = container.repository.setRemoteHost(host)
-        if (ok) container.repository.setRemoteToken(token)
-        return ok
     }
 
     fun clearLoadError() {
         _state.update { it.copy(loadError = null) }
     }
 
+    // -------------------------------------------------------------- internal
+
+    private suspend fun refreshSessions() {
+        val metas = container.chatHistory.listMetas()
+        _state.update { it.copy(sessions = metas) }
+    }
+
+    private suspend fun refreshPals() {
+        val pals = container.pals.list()
+        _state.update { it.copy(pals = pals) }
+    }
+
+    /** Persists the current session (no-op until it has a real user turn). */
+    private fun persistCurrent() {
+        val s = _state.value
+        if (s.messages.none { it.role == ChatRoles.USER && !it.isError }) return
+        val id = s.currentSessionId ?: return
+        val title = if (s.sessionTitle == "New chat" || s.sessionTitle.isBlank()) {
+            ChatHistoryStore.deriveTitle(s.messages)
+        } else {
+            s.sessionTitle
+        }
+        val now = System.currentTimeMillis()
+        val session = ChatSession(
+            id = id,
+            title = title,
+            createdAtMs = if (s.currentCreatedAtMs > 0) s.currentCreatedAtMs else now,
+            updatedAtMs = now,
+            pinned = s.currentPinned,
+            palId = s.activePal?.id,
+            systemPrompt = s.systemPrompt,
+            generation = s.generation,
+            messages = s.messages,
+        )
+        viewModelScope.launch {
+            container.chatHistory.save(session)
+            _state.update { it.copy(sessionTitle = title) }
+            refreshSessions()
+        }
+    }
+
     companion object {
         private const val STATUS_POLL_MS = 5_000L
+        private const val MAX_ATTACHMENTS = 5
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {

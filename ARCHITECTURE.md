@@ -552,6 +552,51 @@ SO_REUSEADDR coexistence), jni 5
   needs a `llama-server` binary packaged for Android, which is not
   done yet; without it the engine answers from the labeled
   `builtin-microeval` fallback.
+- **Task 7 — Android UI rewrite (navigation, models, assistants,
+  settings)**: the app keeps the Obsidian Dark theme and all five bottom
+  tabs, and gains a navigation drawer with nine destinations (Chat,
+  Models, Assistants, Scan & Match, Leaderboard, VibeMark, Vibe Grid,
+  Settings, App Info) plus the chat history in the drawer (grouped
+  Pinned / Today / Yesterday / This week / Last week / Older; pin /
+  rename / duplicate / export / delete per session, multi-select
+  delete/export, JSON export-all/import). New Kotlin data stores:
+  `ChatHistoryStore` (one JSON file per session under
+  `<dataDir>/chats/`; error bubbles and attached images not persisted),
+  `PalStore` (`pals.json`, two built-in assistants seeded on first
+  launch), `BenchmarkHistoryStore` (`vibemark_history.json`, newest 50),
+  `HfApi` (read-only Hub API: model search + file lists, optional
+  Bearer token), `GenerationSettings` (nullable sampling controls,
+  JSON-serialised, per session + default preset in `AppPrefs`).
+  `VibeRepository.chatJson(messagesJson, stripThink)` is the new funnel
+  for multimodal turns — a caller-built messages array (image parts
+  preserved verbatim for llama-server); `chat()` keeps the old
+  history-built path. Chat gains image attach (≤5, downscaled to 1024 px
+  JPEG data URLs), message edit/regenerate/delete, a model/assistant
+  picker sheet, and a generation-settings sheet. Models gains the HF
+  browser (search + sort, per-model GGUF list with quant tags,
+  "Download with vision" fetches the mmproj too), local-file import
+  (SAF copy via `DataDirManager.importModel`), inspect (`inspectGguf`)
+  and delete; the remote-model entry configures the single remote host
+  (`VibeRepository.setRemoteHost` + token) because the engine keeps
+  exactly one. Settings holds model defaults (ngl/ctx/draft), the HF
+  token, idle auto-unload, remote host/token, the local API server card
+  (the LAN worker), display options and storage paths. VibeMark gains
+  saved-runs history (share/delete/clear) and a device-info card.
+  Vibe Grid, the recommender, the 10-pillar benchmark and leaderboard,
+  VibeMark, the thermal/memory guards, vision/embeddings, ternary and
+  SDT scaffolding all stay first-class and unchanged by the rewrite.
+  Deliberately NOT built: voice input/TTS/hands-free (needs on-device
+  Whisper/TTS engines), full Markdown rendering (no library; code
+  fences only), per-message timing/token stats (the engine returns no
+  usage data), internet search and tool talents (external APIs + an
+  agent runner), onboarding, a paywall (everything is free), per-server
+  remote models (host-level fallback already exists). Honest limit
+  stated in the UI: sampling controls are stored per session but the
+  engine still generates with a fixed temperature 0.0 — only max tokens
+  and the thinking toggle take effect today; applying the rest needs a
+  sampling payload on the chat path (`EngineCommand::Chat` +
+  `chat_messages()` + JNI `api_chat_messages` + CLI
+  `/v1/chat/completions`).
 
 ## 19. Wave 4 verification
 

@@ -1,0 +1,261 @@
+package com.vibelocal.app.ui.pals
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.vibelocal.app.R
+import com.vibelocal.app.data.Pal
+import com.vibelocal.app.data.PalStore
+import androidx.compose.material3.MaterialTheme
+import com.vibelocal.app.ui.theme.TextSecondary
+import com.vibelocal.app.ui.common.SectionCard
+
+
+/**
+ * Assistants ("pals"): named personas with a system prompt, an optional
+ * default model, a greeting and suggested prompts. Pick one in the chat
+ * picker to steer the conversation; "Start chat" opens a fresh chat with
+ * that pal applied.
+ */
+@Composable
+fun PalsScreen(
+    onStartChat: (Pal) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: PalsViewModel = viewModel(factory = PalsViewModel.Factory),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    var deletePal by remember { mutableStateOf<Pal?>(null) }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize().padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Text(
+                text = stringResource(R.string.pals_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = stringResource(R.string.pals_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        items(state.pals) { pal ->
+            SectionCard(title = pal.name) {
+                if (pal.description.isNotBlank()) {
+                    Text(pal.description)
+                }
+                if (pal.greeting != null) {
+                    Text(
+                        text = stringResource(R.string.pals_greeting, pal.greeting),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Button(onClick = { onStartChat(pal) }) {
+                        Text(stringResource(R.string.pals_start_chat))
+                    }
+                    TextButton(onClick = { viewModel.startEdit(pal) }) {
+                        Text(stringResource(R.string.pals_edit))
+                    }
+                    TextButton(onClick = { deletePal = pal }) {
+                        Text(stringResource(R.string.pals_delete))
+                    }
+                }
+            }
+        }
+        item {
+            Button(onClick = viewModel::startCreate) {
+                Text(stringResource(R.string.pals_create))
+            }
+        }
+    }
+
+    state.editing?.let { pal ->
+        PalEditorSheet(
+            pal = pal,
+            models = state.models,
+            onSave = viewModel::save,
+            onDismiss = viewModel::cancelEdit,
+        )
+    }
+
+    deletePal?.let { pal ->
+        AlertDialog(
+            onDismissRequest = { deletePal = null },
+            title = { Text(stringResource(R.string.pals_delete_title)) },
+            text = { Text(stringResource(R.string.pals_delete_body, pal.name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.delete(pal)
+                    deletePal = null
+                }) { Text(stringResource(R.string.pals_delete_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletePal = null }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun PalEditorSheet(
+    pal: Pal,
+    models: List<com.vibelocal.app.core.ModelFile>,
+    onSave: (Pal) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember { mutableStateOf(pal.name) }
+    var description by remember { mutableStateOf(pal.description) }
+    var systemPrompt by remember { mutableStateOf(pal.systemPrompt) }
+    var greeting by remember { mutableStateOf(pal.greeting ?: "") }
+    var promptsText by remember { mutableStateOf(pal.suggestedPrompts.joinToString("\n")) }
+    var defaultModelPath by remember { mutableStateOf(pal.defaultModelPath) }
+    var colorHex by remember { mutableStateOf(pal.colorHex) }
+    var modelExpanded by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                if (pal.name.isBlank()) stringResource(R.string.pals_create_title)
+                else stringResource(R.string.pals_edit_title),
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.pals_field_name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text(stringResource(R.string.pals_field_description)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = systemPrompt,
+                    onValueChange = { systemPrompt = it },
+                    label = { Text(stringResource(R.string.pals_field_system)) },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = greeting,
+                    onValueChange = { greeting = it },
+                    label = { Text(stringResource(R.string.pals_field_greeting)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = promptsText,
+                    onValueChange = { promptsText = it },
+                    label = { Text(stringResource(R.string.pals_field_prompts)) },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.pals_field_model),
+                        modifier = Modifier.weight(1f),
+                    )
+                    androidx.compose.foundation.layout.Box {
+                        TextButton(onClick = { modelExpanded = true }) {
+                            Text(
+                                models.firstOrNull { it.path == defaultModelPath }?.name
+                                    ?: stringResource(R.string.pals_model_none),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = modelExpanded,
+                            onDismissRequest = { modelExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.pals_model_none)) },
+                                onClick = { modelExpanded = false; defaultModelPath = null },
+                            )
+                            models.forEach { model ->
+                                DropdownMenuItem(
+                                    text = { Text(model.name) },
+                                    onClick = { modelExpanded = false; defaultModelPath = model.path },
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.pals_field_color))
+                    PalStore.PALETTE.forEach { hex ->
+                        FilledTonalButton(
+                            onClick = { colorHex = hex },
+                            modifier = Modifier.height(36.dp),
+                        ) {
+                            Text(if (hex == colorHex) "✓" else "·")
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = name.isNotBlank(),
+                onClick = {
+                    onSave(
+                        pal.copy(
+                            name = name.trim(),
+                            description = description.trim(),
+                            systemPrompt = systemPrompt.trim(),
+                            defaultModelPath = defaultModelPath,
+                            greeting = greeting.trim().takeIf { it.isNotBlank() },
+                            suggestedPrompts = promptsText.lines()
+                                .map { it.trim() }
+                                .filter { it.isNotBlank() },
+                            colorHex = colorHex,
+                        ),
+                    )
+                },
+            ) { Text(stringResource(R.string.common_save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
+        },
+    )
+}

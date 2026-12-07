@@ -11,6 +11,7 @@ import com.vibelocal.app.VibeLocalApp
 import com.vibelocal.app.core.HardwareInfo
 import com.vibelocal.app.core.ModelFile
 import com.vibelocal.app.core.VibeMarkResult
+import com.vibelocal.app.data.VibeMarkRecord
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +32,8 @@ data class VibeMarkUiState(
     val submitting: Boolean = false,
     val submitted: Boolean = false,
     val profile: String = "",
+    val history: List<VibeMarkRecord> = emptyList(),
+    val hardwareSummary: String? = null,
 )
 
 class VibeMarkViewModel(private val container: AppContainer) : ViewModel() {
@@ -43,8 +46,36 @@ class VibeMarkViewModel(private val container: AppContainer) : ViewModel() {
 
     init {
         refreshModels()
+        refreshHistory()
         viewModelScope.launch {
             hardware = container.repository.scanHardware().getOrNull()
+            hardware?.let { hw ->
+                _state.update {
+                    it.copy(
+                        hardwareSummary = "${hw.cpuModel} · ${hw.cpuCores} cores · ${hw.ramTotalMb} MB RAM · ${hw.preferredBackend}",
+                    )
+                }
+            }
+        }
+    }
+
+    fun refreshHistory() {
+        viewModelScope.launch {
+            _state.update { it.copy(history = container.benchmarkHistory.list()) }
+        }
+    }
+
+    fun deleteHistory(id: String) {
+        viewModelScope.launch {
+            container.benchmarkHistory.delete(id)
+            refreshHistory()
+        }
+    }
+
+    fun clearHistory() {
+        viewModelScope.launch {
+            container.benchmarkHistory.clear()
+            refreshHistory()
         }
     }
 
@@ -92,6 +123,10 @@ class VibeMarkViewModel(private val container: AppContainer) : ViewModel() {
                     _state.update { it.copy(running = false, result = r) }
                     // VibeMark leaves the model loaded; arm the idle guard.
                     container.idleTimer.arm()
+                    viewModelScope.launch {
+                        container.benchmarkHistory.add(r)
+                        refreshHistory()
+                    }
                 },
                 onFailure = { e ->
                     _state.update {

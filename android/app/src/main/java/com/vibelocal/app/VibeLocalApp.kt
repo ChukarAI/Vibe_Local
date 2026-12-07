@@ -7,8 +7,12 @@ import com.vibelocal.app.core.LanWorkerController
 import com.vibelocal.app.core.LmkdMemoryGuard
 import com.vibelocal.app.core.ThermalGovernor
 import com.vibelocal.app.data.AppPrefs
+import com.vibelocal.app.data.BenchmarkHistoryStore
+import com.vibelocal.app.data.ChatHistoryStore
 import com.vibelocal.app.data.DataDirManager
 import com.vibelocal.app.data.DownloadController
+import com.vibelocal.app.data.HfApi
+import com.vibelocal.app.data.PalStore
 import com.vibelocal.app.data.VibeHttpClient
 import com.vibelocal.app.data.VibeRepository
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +48,18 @@ class AppContainer(val appContext: Context) {
     val lanWorker = LanWorkerController(appContext, repository, prefs, appScope)
 
     val downloads = DownloadController(appContext, dataDirs, appScope)
+
+    /** Persistent chat sessions (drawer history). */
+    val chatHistory = ChatHistoryStore(dataDirs)
+
+    /** Named assistants (pals). */
+    val pals = PalStore(dataDirs)
+
+    /** Saved VibeMark runs (benchmark history). */
+    val benchmarkHistory = BenchmarkHistoryStore(dataDirs)
+
+    /** Read-only Hugging Face Hub API client (model search + file lists). */
+    val hfApi = HfApi()
 
     init {
         memoryGuard.start()

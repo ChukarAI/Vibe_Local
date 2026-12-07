@@ -1,0 +1,191 @@
+package com.vibelocal.app.data
+
+import com.vibelocal.app.core.ChatMessage
+import com.vibelocal.app.core.ChatRoles
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+
+/**
+ * Persistent chat sessions, one JSON file per session under
+ * `<dataDir>/chats/<id>.json`.
+ *
+ * A session keeps its title, pin, assistant (pal) reference, system prompt,
+ * per-session generation settings and the full transcript. Messages are
+ * stored as plain `{role, content}` objects; error bubbles are never
+ * persisted. Attached images are not persisted either — a reloaded session
+ * keeps the text of an image turn, not the image bytes.
+ *
+ * All I/O runs on Dispatchers.IO and every function is defensive: a corrupt
+ * file is skipped (listed as unreadable, never crashing the drawer).
+ */
+data class ChatSession(
+    val id: String,
+    val title: String,
+    val createdAtMs: Long,
+    val updatedAtMs: Long,
+    val pinned: Boolean,
+    val palId: String?,
+    val systemPrompt: String?,
+    val generation: GenerationSettings,
+    val messages: List<ChatMessage>,
+)
+
+/** Lightweight row for the drawer list (no transcript attached). */
+data class ChatSessionMeta(
+    val id: String,
+    val title: String,
+    val createdAtMs: Long,
+    val updatedAtMs: Long,
+    val pinned: Boolean,
+    val palId: String?,
+    val messageCount: Int,
+)
+
+class ChatHistoryStore(private val dataDirs: DataDirManager) {
+
+    private fun chatsDir(): File = File(dataDirs.dataDirPath, "chats").apply { mkdirs() }
+
+    private fun fileFor(id: String): File = File(chatsDir(), "$id.json")
+
+    fun newId(): String = UUID.randomUUID().toString()
+
+    suspend fun listMetas(): List<ChatSessionMeta> = withContext(Dispatchers.IO) {
+        val dir = chatsDir()
+        val files = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".json") }.orEmpty()
+        files.mapNotNull { f ->
+            runCatching {
+                val o = JSONObject(f.readText())
+                ChatSessionMeta(
+                    id = o.optString("id", f.nameWithoutExtension),
+                    title = o.optString("title", "New chat").takeIf { it.isNotBlank() } ?: "New chat",
+                    createdAtMs = o.optLong("created_at_ms", f.lastModified()),
+                    updatedAtMs = o.optLong("updated_at_ms", f.lastModified()),
+                    pinned = o.optBoolean("pinned", false),
+                    palId = o.optString("pal_id").takeIf { it.isNotBlank() },
+                    messageCount = o.optJSONArray("messages")?.length() ?: 0,
+                )
+            }.getOrNull()
+        }.sortedWith(
+            compareByDescending<ChatSessionMeta> { it.pinned }
+                .thenByDescending { it.updatedAtMs },
+        )
+    }
+
+    suspend fun load(id: String): ChatSession? = withContext(Dispatchers.IO) {
+        val f = fileFor(id)
+        if (!f.isFile) return@withContext null
+        runCatching {
+            val o = JSONObject(f.readText())
+            val messages = mutableListOf<ChatMessage>()
+            val arr = o.optJSONArray("messages") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val m = arr.optJSONObject(i) ?: continue
+                val role = m.optString("role")
+                val content = m.optString("content")
+                if (role.isNotBlank() && content.isNotBlank()) {
+                    messages += ChatMessage(role, content)
+                }
+            }
+            ChatSession(
+                id = o.optString("id", id),
+                title = o.optString("title", "New chat").takeIf { it.isNotBlank() } ?: "New chat",
+                createdAtMs = o.optLong("created_at_ms", f.lastModified()),
+                updatedAtMs = o.optLong("updated_at_ms", f.lastModified()),
+                pinned = o.optBoolean("pinned", false),
+                palId = o.optString("pal_id").takeIf { it.isNotBlank() },
+                systemPrompt = o.optString("system_prompt").takeIf { it.isNotBlank() },
+                generation = GenerationSettings.fromJson(o.optJSONObject("generation")),
+                messages = messages,
+            )
+        }.getOrNull()
+    }
+
+    suspend fun save(session: ChatSession) = withContext(Dispatchers.IO) {
+        val o = JSONObject()
+            .put("id", session.id)
+            .put("title", session.title)
+            .put("created_at_ms", session.createdAtMs)
+            .put("updated_at_ms", session.updatedAtMs)
+            .put("pinned", session.pinned)
+            .put("generation", session.generation.toJson())
+        session.palId?.let { o.put("pal_id", it) }
+        session.systemPrompt?.let { o.put("system_prompt", it) }
+        val arr = JSONArray()
+        for (m in session.messages) {
+            if (m.isError) continue
+            arr.put(JSONObject().put("role", m.role).put("content", m.content))
+        }
+        o.put("messages", arr)
+        runCatching { fileFor(session.id).writeText(o.toString()) }
+    }
+
+    suspend fun delete(id: String) = withContext(Dispatchers.IO) {
+        runCatching { fileFor(id).delete() }
+    }
+
+    /** Renders one session as Markdown (title + turns). */
+    fun toMarkdown(session: ChatSession): String {
+        val b = StringBuilder()
+        b.append("# ").append(session.title).append("\n\n")
+        for (m in session.messages) {
+            when (m.role) {
+                ChatRoles.USER -> b.append("## You\n\n").append(m.content).append("\n\n")
+                ChatRoles.ASSISTANT -> b.append("## Assistant\n\n").append(m.content).append("\n\n")
+                ChatRoles.SYSTEM -> b.append("## System\n\n").append(m.content).append("\n\n")
+            }
+        }
+        return b.toString()
+    }
+
+    /** Renders all sessions as one JSON document (for export / import). */
+    suspend fun exportAllJson(): String = withContext(Dispatchers.IO) {
+        val out = JSONObject().put("version", 1)
+        val arr = JSONArray()
+        val dir = chatsDir()
+        dir.listFiles()?.filter { it.isFile && it.name.endsWith(".json") }.orEmpty()
+            .forEach { f ->
+                runCatching {
+                    val o = JSONObject(f.readText())
+                    o.put("id", o.optString("id", f.nameWithoutExtension))
+                    arr.put(o)
+                }
+            }
+        out.put("sessions", arr)
+        out.toString(2)
+    }
+
+    /**
+     * Imports sessions from an export document. Sessions whose id already
+     * exists get a fresh id. Returns the number of sessions imported.
+     */
+    suspend fun importJson(raw: String): Int = withContext(Dispatchers.IO) {
+        val doc = runCatching { JSONObject(raw) }.getOrNull() ?: return@withContext 0
+        val arr = doc.optJSONArray("sessions") ?: return@withContext 0
+        var imported = 0
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val rawId = o.optString("id")
+            val id = if (rawId.isBlank() || fileFor(rawId).exists()) newId() else rawId
+            o.put("id", id)
+            runCatching {
+                fileFor(id).writeText(o.toString())
+                imported++
+            }
+        }
+        imported
+    }
+
+    companion object {
+        /** Title from the first user turn, truncated to a readable length. */
+        fun deriveTitle(messages: List<ChatMessage>): String {
+            val first = messages.firstOrNull { it.role == ChatRoles.USER && !it.isError }
+                ?.content?.trim()?.replace("\n", " ")
+                ?: return "New chat"
+            return if (first.length > 48) first.take(47) + "…" else first
+        }
+    }
+}
