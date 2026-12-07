@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Manual re-run from the Actions tab: a run that fails at startup
+  # (startup_failure, zero jobs) cannot be retried via the API, so a
+  # fresh trigger is the only way to run it again.
+  workflow_dispatch:
 
 permissions:
   contents: read
