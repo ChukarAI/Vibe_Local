@@ -51,9 +51,16 @@ pub fn classify_tier(hw: &HardwareReport) -> Tier {
     Tier::EdgeCompact
 }
 
-/// Bytes per weight for common GGUF quantizations (llama.cpp k-quant mixes).
+/// Bits per weight for common GGUF quantizations (llama.cpp k-quant
+/// mixes). Ternary values are the exact llama.cpp packings: TQ1_0
+/// 1.6875 bpw and TQ2_0 2.0625 bpw (BitNet b1.58, weights in {-1, 0,
+/// +1}); IQ1_S 1.5625 and IQ1_M 1.75 bpw.
 pub fn bits_per_weight(quant: &str) -> Option<f64> {
     Some(match quant {
+        "IQ1_S" => 1.56,
+        "TQ1_0" => 1.69,
+        "IQ1_M" => 1.75,
+        "TQ2_0" => 2.06,
         "Q2_K" => 2.6,
         "Q3_K_S" => 3.4,
         "Q3_K_M" => 3.9,
@@ -525,6 +532,17 @@ mod tests {
         let q8 = estimate_size_bytes(7.6, "Q8_0").unwrap();
         assert!(q8 > q4);
         assert!(estimate_size_bytes(1.5, "NOT_A_QUANT").is_none());
+        // BitNet b1.58 ternary: a 2B model at TQ1_0 is ~0.42 GB of
+        // weights (2.0e9 * 1.6875 / 8), far below the same model at Q4.
+        let tq1 = estimate_size_bytes(2.0, "TQ1_0").unwrap();
+        assert!(
+            (400_000_000..450_000_000).contains(&tq1),
+            "2B TQ1_0 ~0.42GB, got {tq1}"
+        );
+        let tq2 = estimate_size_bytes(2.0, "TQ2_0").unwrap();
+        assert!(tq2 > tq1);
+        assert_eq!(bits_per_weight("IQ1_S"), Some(1.56));
+        assert_eq!(bits_per_weight("IQ1_M"), Some(1.75));
     }
 
     #[test]

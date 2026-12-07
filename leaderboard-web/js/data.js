@@ -27,7 +27,7 @@ export const QUALITY_WEIGHTS = {
   quant_retention_kl: 0.12,
 };
 
-export const QUANT_ORDER = ['Q8_0', 'Q6_K', 'Q5_K_M', 'IQ4_NL', 'Q4_K_M', 'IQ4_XS', 'Q3_K_M', 'Q2_K'];
+export const QUANT_ORDER = ['Q8_0', 'Q6_K', 'Q5_K_M', 'IQ4_NL', 'Q4_K_M', 'IQ4_XS', 'Q3_K_M', 'Q2_K', 'TQ2_0', 'IQ1_M', 'TQ1_0', 'IQ1_S'];
 
 export const DEFAULT_PILLAR_LABELS = {
   code_generation: 'Code Generation',

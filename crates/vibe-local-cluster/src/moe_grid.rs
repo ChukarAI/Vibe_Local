@@ -623,6 +623,10 @@ fn quant_tensor_bytes(ty: u32) -> u64 {
         18 => 1,      // Q6_K
         23 | 26 => 1, // IQ4_NL / IQ4_XS
         28 => 2,      // BF16
+        // BitNet b1.58 ternary (llama.cpp ftype 36/37). True size is
+        // ~0.21/0.26 bytes per element, but this table rounds every
+        // sub-byte quant up to 1 like the other K/IQ quants.
+        36 | 37 => 1, // TQ1_0 / TQ2_0
         _ => 1,
     }
 }

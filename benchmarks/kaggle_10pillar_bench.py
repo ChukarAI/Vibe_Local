@@ -101,8 +101,13 @@ HARDWARE_PROFILES = {
                  "backend": "cuda", "vram_mb": 16384, "ram_mb": 30720},
 }
 
-QUANT_ORDER = ["Q2_K", "Q3_K_M", "IQ4_XS", "IQ4_NL", "Q4_K_M", "Q5_K_M", "Q6_K", "Q8_0"]
-QUANT_BPW = {"Q2_K": 2.63, "Q3_K_M": 3.91, "IQ4_XS": 4.25, "IQ4_NL": 4.56,
+# Ascending by bits per weight. The sub-2-bit head is the ternary /
+# 1-bit family: IQ1_S 1.56, TQ1_0 1.69 (BitNet b1.58), IQ1_M 1.75,
+# TQ2_0 2.06 (BitNet b1.58) — exact llama.cpp packings.
+QUANT_ORDER = ["IQ1_S", "TQ1_0", "IQ1_M", "TQ2_0", "Q2_K", "Q3_K_M", "IQ4_XS", "IQ4_NL",
+               "Q4_K_M", "Q5_K_M", "Q6_K", "Q8_0"]
+QUANT_BPW = {"IQ1_S": 1.56, "TQ1_0": 1.69, "IQ1_M": 1.75, "TQ2_0": 2.06,
+             "Q2_K": 2.63, "Q3_K_M": 3.91, "IQ4_XS": 4.25, "IQ4_NL": 4.56,
              "Q4_K_M": 4.85, "Q5_K_M": 5.69, "Q6_K": 6.59, "Q8_0": 8.50}
 
 TRUSTED_QUANTIZERS = ("bartowski", "unsloth", "ggml-org", "MaziyarPanahi")
@@ -1808,6 +1813,11 @@ def run_self_test() -> int:
         assert idx["Q2_K"] < idx["Q3_K_M"] < idx["IQ4_XS"] < idx["IQ4_NL"]
         assert idx["IQ4_NL"] < idx["Q4_K_M"] < idx["Q5_K_M"] < idx["Q6_K"] < idx["Q8_0"]
         assert QUANT_BPW["Q2_K"] < QUANT_BPW["Q4_K_M"] < QUANT_BPW["Q8_0"]
+        # Sub-2-bit head in ascending bpw order (BitNet b1.58 ternary).
+        assert idx["IQ1_S"] < idx["TQ1_0"] < idx["IQ1_M"] < idx["TQ2_0"] < idx["Q2_K"]
+        assert QUANT_BPW["IQ1_S"] < QUANT_BPW["TQ1_0"] < QUANT_BPW["IQ1_M"]
+        assert QUANT_BPW["TQ1_0"] < QUANT_BPW["TQ2_0"] < QUANT_BPW["Q2_K"]
+        assert QUANT_BPW["TQ1_0"] == 1.69 and QUANT_BPW["TQ2_0"] == 2.06
         return True
 
     @test("latency/thermal composite formula")

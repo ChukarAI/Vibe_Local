@@ -225,6 +225,26 @@ job/tile progress. On the phone, the Vibe Grid tab joins the fleet as a worker
 
 Derived metrics: **`vibe_quality_score`** (weighted mean of pillars 1–8) and **`power_per_parameter = vibe_quality_score / active_params_b`** — the Pareto frontier of quality per active parameter is what separates a great MoE from a mediocre dense model on constrained hardware.
 
+### Ternary / BitNet b1.58 (`TQ1_0` / `TQ2_0`)
+
+BitNet b1.58 models store every weight as one of {-1, 0, +1} (1.58 bits
+of information per weight). In llama.cpp they are packed as **TQ1_0 (1.69 bpw)** and **TQ2_0
+(2.06 bpw)** — `general.file_type` 36 and 37 — and Vibe Local
+recognizes both: GGUF parsing, filename tags
+(`…-TQ1_0.gguf`), quant ranking (below Q2_K, above IQ1_S), size
+estimates (a 2B model is ~0.42 GB at TQ1_0), the benchmark runner's
+quant ladder, and the leaderboard's quant order. No seed quality
+scores exist for ternary models — they are measured-only (run the
+bench); nothing is claimed about their quality from a table.
+
+Honest limits: Vibe Local does not ship its own ternary kernels —
+inference runs in the external `llama-server`, which must be new
+enough to include TQ support. And llama.cpp's TQ formats use
+per-block (256) quantization while BitNet trains per-tensor, so a
+TQ model's quality can differ from the reference `bitnet.cpp`
+implementation; TQ1_0 is also slower than TQ2_0 on CPU (tighter
+packing, worse alignment) — the size/speed trade-off is real.
+
 ### Kaggle / local runner
 
 ```bash

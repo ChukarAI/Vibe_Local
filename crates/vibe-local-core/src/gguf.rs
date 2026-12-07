@@ -133,6 +133,12 @@ pub fn file_type_to_quant(ft: u32) -> &'static str {
         26 => "IQ4_XS",
         27 => "IQ1_M",
         28 => "BF16",
+        // BitNet b1.58 ternary (llama.cpp `llama_ftype`: TQ1_0 = 36 at
+        // 1.6875 bpw, TQ2_0 = 37 at 2.0625 bpw; weights in {-1, 0, +1}).
+        // Newer ftypes (29..=31, 38+, e.g. MXFP4_MOE, Q1_0/Q2_0) stay
+        // UNKNOWN until a release needs them.
+        36 => "TQ1_0",
+        37 => "TQ2_0",
         _ => "UNKNOWN",
     }
 }
@@ -142,8 +148,8 @@ pub fn quant_from_filename(name: &str) -> Option<String> {
     let upper = name.to_uppercase();
     const TAGS: &[&str] = &[
         "IQ2_XXS", "IQ2_XS", "IQ2_M", "IQ1_S", "IQ1_M", "IQ3_XXS", "IQ3_S", "IQ4_XS", "IQ4_NL",
-        "Q2_K", "Q3_K_S", "Q3_K_M", "Q3_K_L", "Q4_K_S", "Q4_K_M", "Q5_K_S", "Q5_K_M", "Q6_K",
-        "Q8_0", "Q5_0", "Q5_1", "Q4_0", "Q4_1", "BF16", "F16", "F32",
+        "TQ1_0", "TQ2_0", "Q2_K", "Q3_K_S", "Q3_K_M", "Q3_K_L", "Q4_K_S", "Q4_K_M", "Q5_K_S",
+        "Q5_K_M", "Q6_K", "Q8_0", "Q5_0", "Q5_1", "Q4_0", "Q4_1", "BF16", "F16", "F32",
     ];
     for tag in TAGS {
         if upper.contains(tag) {
@@ -549,6 +555,18 @@ mod tests {
         assert_eq!(file_type_to_quant(26), "IQ4_XS");
         assert_eq!(file_type_to_quant(7), "Q8_0");
         assert_eq!(file_type_to_quant(10), "Q2_K");
+        // BitNet b1.58 ternary (llama.cpp llama_ftype).
+        assert_eq!(file_type_to_quant(36), "TQ1_0");
+        assert_eq!(file_type_to_quant(37), "TQ2_0");
+        assert_eq!(file_type_to_quant(38), "UNKNOWN");
+        assert_eq!(
+            quant_from_filename("BitNet-b1.58-2B-4T-TQ1_0.gguf").as_deref(),
+            Some("TQ1_0")
+        );
+        assert_eq!(
+            quant_from_filename("bitnet-b1.58-2b-4t-tq2_0.gguf").as_deref(),
+            Some("TQ2_0")
+        );
         assert_eq!(
             quant_from_filename("Model-IQ4_XS.gguf").as_deref(),
             Some("IQ4_XS")

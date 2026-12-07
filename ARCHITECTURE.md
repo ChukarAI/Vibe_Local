@@ -83,7 +83,8 @@ Sizes derive from quant bits-per-weight tables; every candidate carries `reasons
 
 ### 2.4 GGUF parser (`gguf.rs`)
 
-Zero-dependency (`std` only) little-endian reader: magic `GGUF`, versions 1–3, tensor count, full KV metadata (all 13 value types incl. nested arrays), `general.architecture`, `<arch>.context_length / block_count / embedding_length / attention.head_count{,_kv} / expert_count / expert_used_count`, `general.file_type` → quant label map (Q2_K…Q8_0, IQ series, BF16). Safety budgets: 64MB header, 1MB strings, 1M array elements.
+Zero-dependency (`std` only) little-endian reader: magic `GGUF`, versions 1–3, tensor count, full KV metadata (all 13 value types incl. nested arrays), `general.architecture`, `<arch>.context_length / block_count / embedding_length / attention.head_count{,_kv} / expert_count / expert_used_count`, `general.file_type` → quant label map (Q2_K…Q8_0, IQ series, BF16, and
+BitNet b1.58 ternary TQ1_0/TQ2_0 = ftype 36/37). Safety budgets: 64MB header, 1MB strings, 1M array elements.
 
 RAM calculator at 2k/4k/8k/16k: `weights(file size) + KV(2·layers·ctx·kv_heads·head_dim·2 bytes f16) + compute(128MB + 24MB/1k ctx)`.
 
@@ -475,6 +476,23 @@ SO_REUSEADDR coexistence), jni 5
   chips forwarded to `clusterAgentStart`. Kotlin is source-verified
   (no Android SDK in the dev sandbox); all Rust JNI/C-ABI behavior is
   covered by live host tests in `vibe-local-jni`.
+- **Task 4 — ternary / BitNet b1.58 (TQ1_0 / TQ2_0)**: the GGUF
+  parser maps `general.file_type` 36 → TQ1_0 (1.6875 bpw) and 37 →
+  TQ2_0 (2.0625 bpw), and filename tags (`…-TQ1_0.gguf`) resolve the
+  same labels. `QUANT_ORDER` (Rust, bench runner, leaderboard JS)
+  ranks the sub-2-bit tail in descending bpw order — Q2_K, TQ2_0,
+  IQ1_M, TQ1_0, IQ1_S — and `bits_per_weight` gains the exact
+  ternary/IQ1 values, so size estimates work for ternary models (2B
+  at TQ1_0 ≈ 0.42 GB). The MoE shard byte table lists TQ1_0/TQ2_0
+  explicitly (rounded to 1 B/elem like every other sub-byte quant).
+  Deliberately NOT added: seed quality/retention scores for ternary
+  models — no measured numbers exist in this repo, so ternary rows
+  are measured-only; the bench's quant ladder and the degradation
+  curves stay measurement-driven. Honest limits (also in README):
+  inference runs in the external `llama-server`, which must be new
+  enough to include TQ support, and llama.cpp's per-block (256)
+  TQ packing differs from BitNet's per-tensor training quantization,
+  so TQ quality can differ from the reference `bitnet.cpp`.
 - **Task 3 — `vision_batch` + multimodal chat + real Android CI**:
   `vision_batch` (§13) operationalizes the `vision` capability end to
   end. `ChatMessage` now accepts OpenAI multimodal content-part arrays:
@@ -504,7 +522,9 @@ builtin answering from the extracted text part, image-only messages),
 and the end-to-end `vision_batch` pipeline (JSONL validation incl.
 remote-URL and malformed-base64 rejection, preset-stamped `vision`
 capability, capability-filtered leasing, deterministic verify artifact
-assembly). Gates: `cargo fmt --all -- --check` ✔, `cargo clippy
+assembly), and ternary / BitNet b1.58 (ftype 36/37 → TQ1_0/TQ2_0,
+filename tags, sub-2-bit quant ordering, ternary size estimates).
+Gates: `cargo fmt --all -- --check` ✔, `cargo clippy
 --workspace --all-targets -- -D warnings` ✔, `cargo test --workspace`
 ✔ (in the Linux sandbox where this wave was developed, the
 pre-existing UDP loopback discovery tests are blocked at OS level with

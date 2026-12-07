@@ -46,8 +46,14 @@ pub const QUALITY_WEIGHTS: [(&str, f64); 8] = [
     ("quant_retention_kl", 0.12),
 ];
 
-pub const QUANT_ORDER: [&str; 8] = [
-    "Q8_0", "Q6_K", "Q5_K_M", "IQ4_NL", "Q4_K_M", "IQ4_XS", "Q3_K_M", "Q2_K",
+/// Quant ranking, best (largest) to smallest by bits per weight.
+/// The tail is the sub-2-bit family: BitNet b1.58 ternary (TQ2_0
+/// 2.06 bpw, TQ1_0 1.69 bpw) interleaved with the 1-bit IQ quants
+/// (IQ1_M 1.75, IQ1_S 1.56) in descending bpw order. Anything not
+/// listed ranks worst (`QUANT_ORDER.len()`).
+pub const QUANT_ORDER: [&str; 12] = [
+    "Q8_0", "Q6_K", "Q5_K_M", "IQ4_NL", "Q4_K_M", "IQ4_XS", "Q3_K_M", "Q2_K", "TQ2_0", "IQ1_M",
+    "TQ1_0", "IQ1_S",
 ];
 
 pub fn quant_rank(quant: &str) -> usize {
@@ -354,6 +360,13 @@ mod tests {
     fn quant_ordering() {
         assert!(quant_rank("Q8_0") < quant_rank("Q4_K_M"));
         assert!(quant_rank("Q4_K_M") < quant_rank("Q2_K"));
+        // Sub-2-bit tail in descending bpw order.
+        assert!(
+            quant_rank("Q2_K") < quant_rank("TQ2_0")
+                && quant_rank("TQ2_0") < quant_rank("IQ1_M")
+                && quant_rank("IQ1_M") < quant_rank("TQ1_0")
+                && quant_rank("TQ1_0") < quant_rank("IQ1_S")
+        );
         assert_eq!(quant_rank("BOGUS"), QUANT_ORDER.len());
     }
 
