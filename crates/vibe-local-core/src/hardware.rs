@@ -8,6 +8,11 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(target_os = "windows")]
+mod npu_windows;
+
+use crate::device::NpuKind;
+
 #[cfg(any(target_os = "linux", target_os = "android"))]
 use std::path::Path;
 
@@ -219,6 +224,7 @@ pub fn cpu_feature_flags() -> Vec<String> {
             ("avx512f", std::is_x86_feature_detected!("avx512f")),
             ("avx512bw", std::is_x86_feature_detected!("avx512bw")),
             ("avx512vl", std::is_x86_feature_detected!("avx512vl")),
+            ("avx512vnni", std::is_x86_feature_detected!("avx512vnni")),
         ] {
             if present {
                 flags.push(name.to_string());
@@ -353,6 +359,60 @@ pub fn preferred_backend(gpus: &[GpuInfo]) -> String {
         return "metal".into();
     }
     "cpu".into()
+}
+
+// ---------------------------------------------------------------------------
+// NPU
+// ---------------------------------------------------------------------------
+
+/// Detect an NPU backend usable for inference on this machine.
+///
+/// Returns the backend plus structured diagnostics (e.g. NPU hardware
+/// found but no runtime DLL). `None` means no usable NPU backend — never
+/// an invented one. Per-OS probes:
+///
+/// - Windows: two-stage DXCore + runtime-DLL probe (`npu_windows`).
+/// - Android: Qualcomm Hexagon FastRPC device (`/dev/adsprpc-sdsp`).
+/// - Linux: CDSP firmware under `/sys/class/remoteproc` (Qualcomm).
+/// - macOS / other: no NPU backend exists for llama.cpp-style runtimes.
+pub fn detect_npu() -> (Option<NpuKind>, Vec<String>) {
+    #[cfg(target_os = "windows")]
+    {
+        return npu_windows::detect_npu_windows();
+    }
+    #[cfg(target_os = "android")]
+    {
+        if Path::new("/dev/adsprpc-sdsp").exists() {
+            return (Some(NpuKind::QualcommQnn), Vec::new());
+        }
+        (None, Vec::new())
+    }
+    #[cfg(all(target_os = "linux", not(target_os = "android")))]
+    {
+        if linux_cdsp_present() {
+            return (Some(NpuKind::QualcommQnn), Vec::new());
+        }
+        (None, Vec::new())
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "android")))]
+    {
+        (None, Vec::new())
+    }
+}
+
+/// Linux CDSP check: any remoteproc firmware name mentioning `cdsp`.
+#[cfg(all(target_os = "linux", not(target_os = "android")))]
+fn linux_cdsp_present() -> bool {
+    let Ok(entries) = std::fs::read_dir("/sys/class/remoteproc") else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        let firmware = std::fs::read_to_string(entry.path().join("firmware")).unwrap_or_default();
+        if firmware.to_lowercase().contains("cdsp") {
+            return true;
+        }
+    }
+    false
 }
 
 #[cfg(target_os = "windows")]

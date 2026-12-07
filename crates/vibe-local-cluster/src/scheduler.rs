@@ -13,6 +13,7 @@ use crate::proto::{
     Caps, JOB_CANCELLED, JOB_DONE, JOB_FAILED, JOB_QUEUED, JOB_RUNNING, Job, Node, ResultMsg,
     StateResponse, TASK_LLM_BATCH, Task, TaskLeaseRef,
 };
+use crate::routing::score_node_for_capability;
 use vibe_local_core::util::iso8601_from_unix;
 
 pub const LEASE_BASE: Duration = Duration::from_secs(15);
@@ -482,6 +483,36 @@ impl Queue {
         // while they wait, causing spurious expiry failures under load.
         let want = workers.saturating_sub(running);
         let mut inner = self.inner.lock().unwrap();
+        // Order candidates by fit for this node before scanning: a node
+        // that serves SDT/ternary work best sees those tasks first, so a
+        // CPU-LUT phone takes the SDT task while a VRAM-backed PC takes
+        // vision work. Scores are 0.0 for anything else, and the sort is
+        // stable, so existing queue order is preserved on ties. Computed
+        // up front (immutable borrow) because the scan below holds a
+        // mutable borrow of the node.
+        let order: Vec<usize> = {
+            let Some(node) = inner.nodes.get(node_id) else {
+                return Vec::new();
+            };
+            let mut order: Vec<usize> = (0..inner.tasks.len()).collect();
+            let scores: Vec<f32> = inner
+                .tasks
+                .iter()
+                .map(|qt| {
+                    let cap = inner
+                        .jobs
+                        .get(&qt.task.job_id)
+                        .and_then(|js| js.j.required_capability.as_deref());
+                    score_node_for_capability(&node.caps, cap)
+                })
+                .collect();
+            order.sort_by(|&a, &b| {
+                scores[b]
+                    .partial_cmp(&scores[a])
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            order
+        };
         let Some(n) = inner.nodes.get_mut(node_id) else {
             return Vec::new();
         };
@@ -499,7 +530,7 @@ impl Queue {
         while out.len() < want {
             let mut progressed = false;
             let mut taken_this_pass: BTreeMap<String, usize> = BTreeMap::new();
-            for idx in 0..inner.tasks.len() {
+            for &idx in &order {
                 if out.len() >= want {
                     break;
                 }

@@ -115,9 +115,10 @@ vibe-local cluster coordinator --addr 0.0.0.0:7900 --key <secret> --state grid-s
 vibe-local cluster agent --coordinator http://<pc-ip>:7900 --key <secret> --workers 4
 
 # Advertise specific capabilities (llm, vision, stt, tts, image_gen, video_gen,
-# embed_rag); omit for auto-detection (the local :20129 probe adds "llm" for
+# embed_rag, sdt, ternary); omit for auto-detection (the local :20129 probe adds "llm" for
 # any loaded model, "vision" for mmproj/vision models, "embed_rag" for
-# embedding-mode / dedicated embedding models)
+# embedding-mode / dedicated embedding models, "ternary" when the CPU can run
+# ternary LUT kernels and "sdt" when the SDT backend is compiled in)
 vibe-local cluster agent --coordinator http://<pc-ip>:7900 --key <secret> --capabilities llm,embed_rag
 
 # Submit workloads
@@ -244,6 +245,36 @@ per-block (256) quantization while BitNet trains per-tensor, so a
 TQ model's quality can differ from the reference `bitnet.cpp`
 implementation; TQ1_0 is also slower than TQ2_0 on CPU (tighter
 packing, worse alignment) — the size/speed trade-off is real.
+
+### SDT (Surgical Dual-Ternary) — scaffolding only, no kernel yet
+
+SDT is Chukar Lab's dual-ternary quantization: most body layers are
+single-ternary `T1` (~1.73 bpw at group size 128) and a surgical subset
+adds a second residual ternary plane `T2` (`α1·T1 + α2·T2`, ~3.46 bpw),
+for ~2.1–2.6 bpw body. Vibe Local carries the **architecture** for it —
+metadata types (`SdtMetadata` in `vibe-local-core/src/quant.rs`),
+the shared `InferenceBackend` trait, Cargo feature flags
+(`backend-sdt-experimental`, `backend-bitnet`, `backend-npu-android`,
+`backend-npu-windows`), Grid capability advertisement (`sdt` /
+`ternary` labels + structured `DeviceCapabilities`: SIMD, ternary LUT,
+NPU, free RAM/VRAM) and the routing scorer that prefers CPU-LUT / NPU
+nodes for ternary work so PC GPU VRAM stays free for vision. SDT
+models are identified by a `<model>.sdt.json` sidecar manifest (the
+loader also probes a future `SDT0` single-file magic header and `sdt.*` keys in a GGUF file's metadata table).
+
+Honest limits: **the SDT kernel is not landed and the binary packing is
+intentionally not frozen** — the stub backend parses and validates,
+then returns `BackendError::UnsupportedKernelVersion`. `t2_ratio` is
+the fraction of body *parameters* upgraded to Dual-Ternary, not a
+layer count. `bitnet.cpp` is a separate sidecar binary (never linked
+in — it would collide with llama.cpp's `ggml_*` symbols); on Android
+it ships as `libbitnet_server.so` in `jniLibs/arm64-v8a/` and runs
+from `nativeLibraryDir`. The Windows NPU probe is two-stage (DXCore
+hardware discovery, then `DirectML.dll` / OpenVINO / `QnnHtp.dll`
+checks); its DXCore attribute GUIDs for the NPU filter could not be
+verified against a primary source, so the probe enumerates all
+adapters and applies the same filters per adapter instead of
+hardcoding unverified GUIDs — see `npu_windows.rs`.
 
 ### Kaggle / local runner
 

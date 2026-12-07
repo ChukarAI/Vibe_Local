@@ -493,6 +493,43 @@ SO_REUSEADDR coexistence), jni 5
   enough to include TQ support, and llama.cpp's per-block (256)
   TQ packing differs from BitNet's per-tensor training quantization,
   so TQ quality can differ from the reference `bitnet.cpp`.
+- **Task 5 — SDT scaffolding + backend abstraction + NPU probe**:
+  no SDT kernel is written (binary packing deliberately not frozen).
+  `vibe-local-core/src/quant.rs` adds `QuantFormat::Sdt(SdtMetadata)`
+  (`spec_version`, `group_size` default 128, `granularity` Matrix|Row,
+  `mode` Joint|Elastic, `t2_ratio` = fraction of body *parameters*
+  upgraded — not a layer count, `body_bpw`/`total_bpw`, `act_quant`
+  Int8PerToken|Fp16, `has_row_bias`, `elastic_delta_path`) with
+  validation and the derived `t1_bpw() = body_bpw / (1 + t2_ratio)`;
+  `recommender::estimate_sdt_memory_bytes` estimates Joint vs Elastic
+  (base-T1-only vs base+T2) from metadata, with KV reported as unknown
+  (`kv_known: false`) when the manifest carries no per-token figure.
+  `device.rs` adds `CpuSimdCaps` / `NpuKind` / `DeviceCapabilities`
+  (built from `HardwareReport`; `avx512vnni` detection added) and
+  `hardware::detect_npu` (Windows two-stage DXCore + DLL probe in
+  `npu_windows.rs`, Android `/dev/adsprpc-sdsp`, Linux CDSP remoteproc).
+  `vibe-local-engine` gains Cargo features (`backend-llama` default,
+  `backend-bitnet`, `backend-sdt-experimental`, `backend-npu-android`,
+  `backend-npu-windows`) and `backend.rs` (`BackendKind`,
+  `BackendError::UnsupportedKernelVersion` et al, `InferenceBackend`
+  trait, `ModelManifest`); `sdt.rs` is a stub that resolves the
+  `<model>.sdt.json` sidecar (probing `SDT0` magic, then `sdt.*` GGUF
+  keys, then the sidecar), validates device compatibility, and returns
+  `UnsupportedKernelVersion` from `load()`; `bitnet.rs` resolves the
+  separate `bitnet-server` sidecar binary (`VIBE_BITNET_SERVER` env,
+  PATH, Android `libbitnet_server.so` in `nativeLibraryDir`);
+  `npu.rs` dispatches on `NpuKind` and carries the QNN HVCI diagnostic
+  hint for the future init path. `LoadRequest` gains
+  `backend_kind: Option<BackendKind>` (`None` = legacy llama-server;
+  non-Llama kinds are rejected by `load_model` before any file check).
+  Grid: `CAPABILITIES` grows to 9 (`sdt`, `ternary`), `Caps` gains an
+  optional `device: Option<DeviceCapabilities>` (wire-compatible),
+  `infer_capabilities` advertises `ternary`/`sdt` from the device caps,
+  and `routing.rs` scores SDT/ternary tasks toward CPU-LUT/NPU nodes
+  (freeing VRAM for vision) — wired into `lease_batch`'s candidate
+  order via a stable sort, so all other tasks keep queue order. CI
+  `rust-gates` now runs clippy + tests with `--all-features` so the
+  gated backends compile on every push.
 - **Task 3 — `vision_batch` + multimodal chat + real Android CI**:
   `vision_batch` (§13) operationalizes the `vision` capability end to
   end. `ChatMessage` now accepts OpenAI multimodal content-part arrays:
@@ -508,13 +545,14 @@ SO_REUSEADDR coexistence), jni 5
 
 ## 19. Wave 4 verification
 
-200 workspace tests: core 48, engine 25, cluster 83, cli 37, jni 7 —
-including new coverage for mmproj validation + the embedding flag
-(serde defaults, missing/invalid GGUF rejection, status reporting),
-`/v1/embeddings` (single-string + array input, LAN auth 401, Host-guard
-421, body-limit 413, `X-Vibe-Router-Cost-Micros: 0`), capability
-inference (mmproj flag, embedding flag, name hints, combined models),
-the end-to-end `embed_batch` pipeline (submission with preset-stamped
+233 workspace tests (listed with `--all-features`): core 58, engine 43,
+cluster 88, cli 37, jni 7 — including new coverage for mmproj validation
++ the embedding flag (serde defaults, missing/invalid GGUF rejection,
+status reporting), `/v1/embeddings` (single-string + array input, LAN
+auth 401, Host-guard 421, body-limit 413,
+`X-Vibe-Router-Cost-Micros: 0`), capability inference (mmproj flag,
+embedding flag, name hints, combined models), the end-to-end
+`embed_batch` pipeline (submission with preset-stamped
 `required_capability`, no lease to a capability-less node, execution on
 the `embed_rag` node, JSON artifact assembly), multimodal
 `/v1/chat/completions` (content-part parsing/serialization round-trip,
@@ -522,13 +560,22 @@ builtin answering from the extracted text part, image-only messages),
 and the end-to-end `vision_batch` pipeline (JSONL validation incl.
 remote-URL and malformed-base64 rejection, preset-stamped `vision`
 capability, capability-filtered leasing, deterministic verify artifact
-assembly), and ternary / BitNet b1.58 (ftype 36/37 → TQ1_0/TQ2_0,
-filename tags, sub-2-bit quant ordering, ternary size estimates).
+assembly), ternary / BitNet b1.58 (ftype 36/37 → TQ1_0/TQ2_0,
+filename tags, sub-2-bit quant ordering, ternary size estimates), and
+SDT scaffolding (metadata serde round-trip + defaults + validation,
+`t1_bpw` derivation, Joint-vs-Elastic memory estimates with the
+unknown-KV flag, sidecar / `SDT0` / GGUF-`sdt.*` manifest resolution,
+compatibility checks incl. the NPU int8 path, stub loads returning
+`UnsupportedKernelVersion` / `BackendUnavailable`, bitnet binary
+resolution incl. the Android `libbitnet_server.so` layout, NPU
+availability per kind, `backend_kind` serde + the non-Llama load
+rejection, ternary/sdt capability inference, and the routing scorer
+with the 16GB-PC-vs-8GB-phone example).
 Gates: `cargo fmt --all -- --check` ✔, `cargo clippy
---workspace --all-targets -- -D warnings` ✔, `cargo test --workspace`
-✔ (in the Linux sandbox where this wave was developed, the
-pre-existing UDP loopback discovery tests are blocked at OS level with
-EPERM on UDP `send_to` and fail intermittently; they pass where UDP
-loopback is permitted, as in CI), `python
+--workspace --all-targets --all-features -- -D warnings` ✔, `cargo test
+--workspace --all-features` ✔ (in the Linux sandbox where this wave was
+developed, the pre-existing UDP loopback discovery tests are blocked at
+OS level with EPERM on UDP `send_to` and fail intermittently; they pass
+where UDP loopback is permitted, as in CI), `python
 benchmarks/kaggle_10pillar_bench.py --self-test` (15/15) ✔. CI runs
 three jobs: `rust-gates`, `python-bench-selftest`, `android-build`.

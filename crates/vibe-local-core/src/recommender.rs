@@ -12,6 +12,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::hardware::HardwareReport;
+use crate::quant::SdtMetadata;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Tier {
@@ -82,6 +83,60 @@ pub fn bits_per_weight(quant: &str) -> Option<f64> {
 pub fn estimate_size_bytes(total_params_b: f64, quant: &str) -> Option<u64> {
     let bpw = bits_per_weight(quant)?;
     Some((total_params_b * 1e9 * bpw / 8.0) as u64)
+}
+
+/// SDT memory footprint estimate (weights + KV cache) in MiB.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SdtMemoryEstimate {
+    /// Weights in MiB (body + non-body, plus the T2 delta when
+    /// `include_t2` is set in Elastic mode).
+    pub weights_mb: u64,
+    /// KV cache in MiB for the requested context length.
+    pub kv_mb: u64,
+    /// `weights_mb + kv_mb`.
+    pub total_mb: u64,
+    /// False when the manifest carries no `kv_bytes_per_token`: the KV
+    /// figure is then 0 because it is unknown, not because it is free.
+    pub kv_known: bool,
+}
+
+/// Estimate the runtime memory of an SDT model from its metadata — never
+/// from naive GGUF file-size heuristics.
+///
+/// - Joint mode: body weights use `body_bpw`.
+/// - Elastic mode, `include_t2 = false`: base T1 only, using the derived
+///   `t1_bpw()` (body_bpw / (1 + t2_ratio)).
+/// - Elastic mode, `include_t2 = true`: base + T2 delta, `body_bpw`.
+/// - Non-body tensors (embeddings / lm_head) always use `non_body_bpw`.
+/// - KV cache is `ctx_tokens * kv_bytes_per_token` when the manifest
+///   knows it; otherwise `kv_known` is false and KV is reported as 0.
+pub fn estimate_sdt_memory_bytes(
+    meta: &SdtMetadata,
+    ctx_tokens: u32,
+    include_t2: bool,
+) -> SdtMemoryEstimate {
+    use crate::quant::SdtMode;
+    let body_bpw = match meta.mode {
+        SdtMode::Joint => meta.body_bpw as f64,
+        SdtMode::Elastic if include_t2 => meta.body_bpw as f64,
+        SdtMode::Elastic => meta.t1_bpw() as f64,
+    };
+    let weights_bytes = meta.body_params_b * 1e9 * body_bpw / 8.0
+        + meta.non_body_params_b() * 1e9 * meta.non_body_bpw as f64 / 8.0;
+    let weights_mb = (weights_bytes / 1_048_576.0).round() as u64;
+    let (kv_mb, kv_known) = match meta.kv_bytes_per_token {
+        Some(per_token) => (
+            ((u64::from(ctx_tokens) * per_token) as f64 / 1_048_576.0).round() as u64,
+            true,
+        ),
+        None => (0, false),
+    };
+    SdtMemoryEstimate {
+        weights_mb,
+        kv_mb,
+        total_mb: weights_mb + kv_mb,
+        kv_known,
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -552,5 +607,60 @@ mod tests {
             assert!(c.download_url.starts_with("https://huggingface.co/"));
             assert!(c.filename.ends_with(".gguf"));
         }
+    }
+
+    fn sdt_meta(mode: crate::quant::SdtMode) -> SdtMetadata {
+        SdtMetadata {
+            spec_version: 1,
+            group_size: 128,
+            granularity: crate::quant::SdtGranularity::Row,
+            mode,
+            t2_ratio: 0.5,
+            body_bpw: 2.6,
+            total_bpw: 2.9,
+            non_body_bpw: 8.0,
+            act_quant: crate::quant::ActQuant::Int8PerToken,
+            has_row_bias: false,
+            elastic_delta_path: None,
+            total_params_b: 2.0,
+            body_params_b: 1.8,
+            context_length: 32768,
+            kv_bytes_per_token: Some(1024),
+        }
+    }
+
+    #[test]
+    fn sdt_memory_joint_vs_elastic() {
+        // 2.0B total, 1.8B body at 2.6 bpw + 0.2B non-body at 8.0:
+        // weights = 1.8e9*2.6/8 + 0.2e9*8/8 = 785,000,000 bytes
+        // = 748.6 MiB -> 749 MiB. KV at ctx 2048 * 1024 B/token = 2 MiB.
+        let joint = estimate_sdt_memory_bytes(&sdt_meta(crate::quant::SdtMode::Joint), 2048, false);
+        assert_eq!(joint.weights_mb, 749);
+        assert_eq!(joint.kv_mb, 2);
+        assert_eq!(joint.total_mb, 751);
+        assert!(joint.kv_known);
+
+        // Elastic base-only: T1-only body = 2.6/1.5 = 1.733 bpw ->
+        // 1.8e9*1.733/8 = 390,000,000 B + 200,000,000 B = 590,000,000 B
+        // = 562.7 MiB -> 563 MiB.
+        let base =
+            estimate_sdt_memory_bytes(&sdt_meta(crate::quant::SdtMode::Elastic), 2048, false);
+        assert_eq!(base.weights_mb, 563);
+        // Elastic base + T2 delta == Joint.
+        let full = estimate_sdt_memory_bytes(&sdt_meta(crate::quant::SdtMode::Elastic), 2048, true);
+        assert_eq!(full.weights_mb, 749);
+        assert!(base.weights_mb < full.weights_mb);
+    }
+
+    #[test]
+    fn sdt_memory_unknown_kv_is_flagged() {
+        let mut meta = sdt_meta(crate::quant::SdtMode::Joint);
+        meta.kv_bytes_per_token = None;
+        let est = estimate_sdt_memory_bytes(&meta, 32768, false);
+        assert_eq!(est.kv_mb, 0);
+        assert!(
+            !est.kv_known,
+            "unknown KV must be flagged, not zeroed silently"
+        );
     }
 }

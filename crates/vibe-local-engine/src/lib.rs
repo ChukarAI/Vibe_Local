@@ -7,12 +7,29 @@
 //!
 //! Licensed under Apache-2.0.
 
+pub mod backend;
+#[cfg(feature = "backend-bitnet")]
+pub mod bitnet;
 pub mod microeval;
+#[cfg(any(feature = "backend-npu-android", feature = "backend-npu-windows"))]
+pub mod npu;
+#[cfg(feature = "backend-sdt-experimental")]
+pub mod sdt;
 pub mod supervisor;
 pub mod thermal;
 pub mod vibemark;
 
+pub use backend::{
+    BackendError, BackendKind, InferenceBackend, ModelManifest, bitnet_compiled, npu_compiled,
+    sdt_compiled, ternary_lut_compiled,
+};
+#[cfg(feature = "backend-bitnet")]
+pub use bitnet::BitnetBackend;
 pub use microeval::{MicroEval, strip_think};
+#[cfg(any(feature = "backend-npu-android", feature = "backend-npu-windows"))]
+pub use npu::NpuBackend;
+#[cfg(feature = "backend-sdt-experimental")]
+pub use sdt::SdtBackendStub;
 pub use supervisor::{
     ChatMessage, ChatReply, EmbeddingReply, Engine, EngineConfig, EngineStatus, LoadRequest,
     MAX_EMBED_INPUTS,

@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use base64::Engine;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use vibe_local_core::device::DeviceCapabilities;
 
 pub const VERSION: &str = "0.7.0";
 
@@ -96,17 +97,23 @@ pub struct Caps {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub local_llm_models: Vec<String>,
     /// Task specializations this node can serve: "llm", "vision", "stt",
-    /// "tts", "image_gen", "video_gen", "embed_rag". Empty = general compute
-    /// (compost v0.7.0 agents that predate capability routing).
+    /// "tts", "image_gen", "video_gen", "embed_rag", "sdt", "ternary".
+    /// Empty = general compute (compost v0.7.0 agents that predate
+    /// capability routing).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub capabilities: Vec<String>,
+    /// Structured device capabilities (CPU SIMD, ternary LUT, NPU,
+    /// free RAM/VRAM). Added 2026-12-07 (Wave 4 Task 5); absent on
+    /// older agents, which simply do not send it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<DeviceCapabilities>,
     /// Models currently resident on this node (advertised, not verified).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub loaded_models: Vec<String>,
 }
 
 /// Known capability labels for heterogeneous task routing.
-pub const CAPABILITIES: [&str; 7] = [
+pub const CAPABILITIES: [&str; 9] = [
     "llm",
     "vision",
     "stt",
@@ -114,6 +121,8 @@ pub const CAPABILITIES: [&str; 7] = [
     "image_gen",
     "video_gen",
     "embed_rag",
+    "sdt",
+    "ternary",
 ];
 
 /// Node is a registered device as seen by the coordinator.

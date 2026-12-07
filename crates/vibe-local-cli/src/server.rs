@@ -16,7 +16,7 @@ use vibe_local_core::catalog::{self, CatalogEntry};
 use vibe_local_core::db::SharedDb;
 use vibe_local_core::hardware::HardwareProbe;
 use vibe_local_core::{hf_crawler, recommender, util};
-use vibe_local_engine::{ChatMessage, Engine, LoadRequest};
+use vibe_local_engine::{BackendKind, ChatMessage, Engine, LoadRequest};
 
 pub const DEFAULT_PORT: u16 = 20129;
 const MAX_BODY_BYTES: u64 = 8 * 1024 * 1024;
@@ -786,6 +786,10 @@ fn vibemark_route(request: &mut Request, state: &AppState) -> HttpResult {
                 draft_max: value["draft_max"].as_u64().map(|v| v as u32),
                 mmproj_path: value["mmproj_path"].as_str().map(String::from),
                 embedding: value["embedding"].as_bool().unwrap_or(false),
+                backend_kind: serde_json::from_value::<Option<BackendKind>>(
+                    value["backend_kind"].clone(),
+                )
+                .unwrap_or(None),
             })?;
         }
     }
@@ -845,6 +849,8 @@ fn prewarm_route(request: &mut Request, state: &AppState) -> HttpResult {
         draft_max: value["draft_max"].as_u64().map(|v| v as u32),
         mmproj_path: value["mmproj_path"].as_str().map(String::from),
         embedding: value["embedding"].as_bool().unwrap_or(false),
+        backend_kind: serde_json::from_value::<Option<BackendKind>>(value["backend_kind"].clone())
+            .unwrap_or(None),
     };
     let engine = Arc::clone(&state.config.engine);
     let flag = Arc::clone(&state.prewarm_running);

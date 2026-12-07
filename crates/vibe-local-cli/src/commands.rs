@@ -81,6 +81,7 @@ pub fn bench(
         draft_max: None,
         mmproj_path: None,
         embedding: false,
+        backend_kind: None,
     })?;
     let result = engine.vibemark(budget_secs)?;
     engine.unload();

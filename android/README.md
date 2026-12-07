@@ -51,6 +51,27 @@ This drops `libvibe_local_jni.so` into
 `android/app/src/main/jniLibs/{arm64-v8a,armeabi-v7a}/`, which the Gradle build
 packages automatically.
 
+### bitnet.cpp sidecar binary (packaging contract)
+
+`bitnet.cpp` is **not** linked into the JNI library — it runs as a
+separate sidecar executable, the same process-isolation pattern as
+`llama-server` on desktop (linking it in would collide with llama.cpp's
+`ggml_*` symbols). On Android ARM64 the executable is packaged as a
+shared library so the APK loader accepts it:
+
+- Build `bitnet-server` for `aarch64-linux-android` (NDK r27) and copy
+  it to `android/app/src/main/jniLibs/arm64-v8a/libbitnet_server.so`.
+- At runtime the app executes it from its `nativeLibraryDir`
+  (`context.applicationInfo.nativeLibraryDir + "/libbitnet_server.so"`).
+  The file needs the executable bit; if the app cannot execute it, the
+  engine reports the bitnet backend as unavailable — it never falls
+  back to running a ternary model on llama-server.
+- The Rust side resolves it via `BitnetBackend::resolve_server_path`
+  (engine crate, `backend-bitnet` feature): `VIBE_BITNET_SERVER` env
+  first, then `nativeLibraryDir/libbitnet_server.so` (path supplied by
+  the JNI layer), then `bitnet-server` on `PATH`. Spawning, health
+  checks and the chat proxy are not wired yet (Phase-1 scaffolding).
+
 ### Graceful fallback (no native lib)
 
 If `System.loadLibrary("vibe_local_jni")` fails (missing ABI, linker error,

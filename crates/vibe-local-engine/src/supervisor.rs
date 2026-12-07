@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use vibe_local_core::util;
 
+use crate::backend::BackendKind;
 use crate::microeval::{MicroEval, strip_think, tokenize};
 use crate::thermal::{ThermalGovernor, ThermalState};
 use crate::vibemark::{self, ProbeOutcome, VibeMarkResult};
@@ -51,6 +52,12 @@ pub struct LoadRequest {
     /// `builtin-microeval`), so this flag is a no-op without llama-server.
     #[serde(default, skip_serializing_if = "is_false")]
     pub embedding: bool,
+    /// Which runtime serves this model. `None` (default) = the legacy
+    /// llama-server path. Any non-`Llama` kind is rejected by `load_model`
+    /// until that backend's execution is wired: the supervisor only knows
+    /// how to spawn llama-server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backend_kind: Option<BackendKind>,
 }
 
 fn is_false(v: &bool) -> bool {
@@ -661,6 +668,17 @@ fn load_model(
     config: &EngineConfig,
     micro: &MicroEval,
 ) -> anyhow::Result<LoadedModel> {
+    // The supervisor only spawns llama-server. A non-Llama backend kind
+    // is a configuration error here, not a fallback to llama-server:
+    // silently serving an SDT/bitnet/NPU model on the wrong runtime would
+    // produce wrong results.
+    if let Some(kind) = &req.backend_kind
+        && *kind != BackendKind::Llama
+    {
+        anyhow::bail!(
+            "backend {kind} is not served by llama-server; its execution is not wired yet"
+        );
+    }
     let path = PathBuf::from(&req.path);
     anyhow::ensure!(path.is_file(), "model file not found: {}", req.path);
     // Validate the GGUF header before committing to a load.
@@ -1071,6 +1089,7 @@ mod tests {
                 draft_max: None,
                 mmproj_path: None,
                 embedding: false,
+                backend_kind: None,
             })
             .unwrap();
         let status = engine.status().unwrap();
@@ -1128,6 +1147,7 @@ mod tests {
                 draft_max: None,
                 mmproj_path: None,
                 embedding: false,
+                backend_kind: None,
             })
             .unwrap();
         let reply = engine
@@ -1228,6 +1248,7 @@ mod tests {
                 draft_max: None,
                 mmproj_path: None,
                 embedding: false,
+                backend_kind: None,
             })
             .unwrap();
         let msg = ChatMessage::from_openai(&serde_json::json!({
@@ -1259,6 +1280,7 @@ mod tests {
                 draft_max: None,
                 mmproj_path: None,
                 embedding: false,
+                backend_kind: None,
             })
             .unwrap_err();
         assert!(err.to_string().contains("not found"));
@@ -1329,6 +1351,7 @@ mod tests {
             draft_max: None,
             mmproj_path: None,
             embedding: false,
+            backend_kind: None,
         }
     }
 
@@ -1390,6 +1413,33 @@ mod tests {
         let vision_json = serde_json::to_string(&vision).unwrap();
         assert!(vision_json.contains("\"mmproj_path\":\"mmproj.gguf\""));
         assert!(vision_json.contains("\"embedding\":true"));
+        // backend_kind defaults to None (legacy llama-server path) and
+        // round-trips when set.
+        assert!(req.backend_kind.is_none());
+        let sdt: LoadRequest =
+            serde_json::from_str(r#"{"path":"m.sdt.json","backend_kind":"sdt"}"#).unwrap();
+        assert_eq!(sdt.backend_kind, Some(BackendKind::Sdt));
+        assert!(
+            serde_json::to_string(&sdt)
+                .unwrap()
+                .contains("\"backend_kind\":\"sdt\"")
+        );
+    }
+
+    #[test]
+    fn non_llama_backend_kind_rejected_before_file_checks() {
+        // The guard runs before the model-file check, so no fixture file
+        // is needed: the error must name the backend, not the missing file.
+        let engine = Engine::start(EngineConfig::default());
+        let mut req = req_for(0, 0, "cpu");
+        req.path = "does-not-exist.sdt.json".into();
+        req.backend_kind = Some(BackendKind::Sdt);
+        let err = engine.load(req).unwrap_err();
+        assert!(
+            err.to_string().contains("not served by llama-server"),
+            "expected backend rejection, got {err}"
+        );
+        engine.shutdown();
     }
 
     #[test]
@@ -1494,6 +1544,7 @@ mod tests {
                     path: model_path.to_string_lossy().into_owned(),
                     mmproj_path: Some(mmproj.to_string_lossy().into_owned()),
                     embedding: true,
+                    backend_kind: None,
                     ..req_for(2048, 0, "cpu")
                 })
                 .unwrap();
@@ -1531,6 +1582,7 @@ mod tests {
             .load(LoadRequest {
                 path: model_path.to_string_lossy().into_owned(),
                 embedding: true,
+                backend_kind: None,
                 ..req_for(2048, 0, "cpu")
             })
             .unwrap();

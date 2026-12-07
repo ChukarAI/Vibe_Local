@@ -16,3 +16,18 @@ vibe-local-core.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[features]
+# llama-server supervision is the default (and only fully wired) backend.
+default = ["backend-llama"]
+backend-llama = []
+# bitnet.cpp sidecar binary (separate process, like llama-server).
+backend-bitnet = []
+# SDT (Surgical Dual-Ternary) stub backend: metadata, routing and
+# validation only — the Phase-2 SIMD/bit-packing kernel is NOT landed.
+backend-sdt-experimental = []
+# NPU runtimes: Android QNN/ONNX and Windows DirectML/OpenVINO/QNN.
+# The modules are target-gated internally; enabling the feature on the
+# wrong OS compiles to nothing.
+backend-npu-android = []
+backend-npu-windows = []

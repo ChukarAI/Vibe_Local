@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use sha2::{Digest, Sha256};
 
 use crate::proto::{Caps, VERSION};
+use vibe_local_core::device::DeviceCapabilities;
 use vibe_local_core::hardware::HardwareProbe;
 
 pub const DEFAULT_LLM_ENDPOINT: &str = "http://127.0.0.1:20129";
@@ -183,13 +184,16 @@ const EMBED_NAME_HINTS: [&str; 9] = [
 /// reports `has_vision` (or a model carries an mmproj projector, or a
 /// vision name hint matches), `embed_rag` when `/api/status` reports
 /// `has_embeddings` (or a model was loaded in embedding mode, or is a
-/// known embedding model). Labels are returned in `proto::CAPABILITIES`
-/// order, deduplicated.
+/// known embedding model). `ternary` when the device can run ternary LUT
+/// kernels; `sdt` when the SDT stub backend is compiled in and the device
+/// can run SDT models (ternary LUT or NPU). Labels are returned in
+/// `proto::CAPABILITIES` order, deduplicated.
 pub fn infer_capabilities(
     has_llm: bool,
     models: &[LoadedModelInfo],
     status_vision: bool,
     status_embeddings: bool,
+    device: Option<&DeviceCapabilities>,
 ) -> Vec<String> {
     if !has_llm {
         return Vec::new();
@@ -211,6 +215,16 @@ pub fn infer_capabilities(
     if embed {
         caps.push("embed_rag".to_string());
     }
+    if let Some(dev) = device {
+        if vibe_local_engine::sdt_compiled()
+            && (dev.supports_ternary_lut || dev.npu_backend.is_some())
+        {
+            caps.push("sdt".to_string());
+        }
+        if dev.supports_ternary_lut {
+            caps.push("ternary".to_string());
+        }
+    }
     caps
 }
 
@@ -230,6 +244,10 @@ pub fn detect() -> Caps {
         has_local_llm: false,
         local_llm_models: Vec::new(),
         capabilities: Vec::new(),
+        device: Some(DeviceCapabilities::from_report(
+            &hw,
+            vibe_local_engine::ternary_lut_compiled(),
+        )),
         loaded_models: Vec::new(),
     };
     if let Some((pct, charging)) = battery() {
@@ -244,7 +262,13 @@ pub fn detect() -> Caps {
     caps.has_local_llm = has;
     caps.local_llm_models = models.iter().map(|m| m.id.clone()).collect();
     caps.loaded_models = caps.local_llm_models.clone();
-    caps.capabilities = infer_capabilities(has, &models, status_vision, status_embeddings);
+    caps.capabilities = infer_capabilities(
+        has,
+        &models,
+        status_vision,
+        status_embeddings,
+        caps.device.as_ref(),
+    );
     caps
 }
 
@@ -650,16 +674,22 @@ mod tests {
     #[test]
     fn capability_inference_from_models() {
         // No server → no capabilities, whatever the flags claim.
-        assert!(infer_capabilities(false, &[info("m.gguf", true, true)], true, true).is_empty());
+        assert!(
+            infer_capabilities(false, &[info("m.gguf", true, true)], true, true, None).is_empty()
+        );
         // A responding server with nothing loaded still offers llm.
-        assert_eq!(infer_capabilities(true, &[], false, false), vec!["llm"]);
+        assert_eq!(
+            infer_capabilities(true, &[], false, false, None),
+            vec!["llm"]
+        );
         // Plain chat model → llm only.
         assert_eq!(
             infer_capabilities(
                 true,
                 &[info("qwen2.5-7b-Q4_K_M.gguf", false, false)],
                 false,
-                false
+                false,
+                None
             ),
             vec!["llm"]
         );
@@ -669,7 +699,8 @@ mod tests {
                 true,
                 &[info("qwen2.5-vl-7b.gguf", true, false)],
                 false,
-                false
+                false,
+                None
             ),
             vec!["llm", "vision"]
         );
@@ -679,13 +710,20 @@ mod tests {
                 true,
                 &[info("llava-v1.6-34b.gguf", false, false)],
                 false,
-                false
+                false,
+                None
             ),
             vec!["llm", "vision"]
         );
         // Embedding flag → embed_rag.
         assert_eq!(
-            infer_capabilities(true, &[info("some-model.gguf", false, true)], false, false),
+            infer_capabilities(
+                true,
+                &[info("some-model.gguf", false, true)],
+                false,
+                false,
+                None
+            ),
             vec!["llm", "embed_rag"]
         );
         // Embedding name hint works without the flag.
@@ -694,7 +732,8 @@ mod tests {
                 true,
                 &[info("bge-large-en-v1.5-Q8_0.gguf", false, false)],
                 false,
-                false
+                false,
+                None
             ),
             vec!["llm", "embed_rag"]
         );
@@ -703,7 +742,8 @@ mod tests {
                 true,
                 &[info("nomic-embed-text-v1.5.gguf", false, false)],
                 false,
-                false
+                false,
+                None
             ),
             vec!["llm", "embed_rag"]
         );
@@ -711,15 +751,27 @@ mod tests {
         // named chat model still yields vision / embed_rag when the
         // local Vibe-Link reports has_vision / has_embeddings.
         assert_eq!(
-            infer_capabilities(true, &[info("plain-chat.gguf", false, false)], true, false),
+            infer_capabilities(
+                true,
+                &[info("plain-chat.gguf", false, false)],
+                true,
+                false,
+                None
+            ),
             vec!["llm", "vision"]
         );
         assert_eq!(
-            infer_capabilities(true, &[info("plain-chat.gguf", false, false)], false, true),
+            infer_capabilities(
+                true,
+                &[info("plain-chat.gguf", false, false)],
+                false,
+                true,
+                None
+            ),
             vec!["llm", "embed_rag"]
         );
         assert_eq!(
-            infer_capabilities(true, &[], true, true),
+            infer_capabilities(true, &[], true, true, None),
             vec!["llm", "vision", "embed_rag"]
         );
         // Multiple models combine, in stable capability order.
@@ -731,9 +783,57 @@ mod tests {
                     info("moondream2.gguf", false, false),
                 ],
                 false,
-                false
+                false,
+                None
             ),
             vec!["llm", "vision", "embed_rag"]
+        );
+    }
+
+    fn device_caps(lut: bool, npu: bool) -> DeviceCapabilities {
+        use vibe_local_core::device::{CpuSimdCaps, NpuKind};
+        DeviceCapabilities {
+            cpu_simd: CpuSimdCaps {
+                avx2: lut,
+                avx512: false,
+                neon: false,
+                neon_dotprod: false,
+                neon_i8mm: false,
+            },
+            supports_ternary_lut: lut,
+            supports_int8_activations: false,
+            npu_backend: if npu {
+                Some(NpuKind::QualcommQnn)
+            } else {
+                None
+            },
+            available_ram_mb: 8192,
+            available_vram_mb: 0,
+            is_mobile_battery: false,
+            npu_diagnostics: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn capability_inference_ternary_and_sdt() {
+        // Ternary LUT hardware advertises "ternary".
+        let caps = infer_capabilities(true, &[], false, false, Some(&device_caps(true, false)));
+        assert!(caps.contains(&"ternary".to_string()));
+        // "sdt" needs the SDT backend compiled in: with default features
+        // it is absent even on ternary-capable hardware.
+        if vibe_local_engine::sdt_compiled() {
+            assert!(caps.contains(&"sdt".to_string()));
+        } else {
+            assert!(!caps.contains(&"sdt".to_string()));
+        }
+        // NPU alone (no LUT) advertises "sdt" only when the backend is
+        // compiled; never "ternary".
+        let caps = infer_capabilities(true, &[], false, false, Some(&device_caps(false, true)));
+        assert!(!caps.contains(&"ternary".to_string()));
+        // No device info at all: no ternary/sdt labels.
+        assert_eq!(
+            infer_capabilities(true, &[], false, false, None),
+            vec!["llm"]
         );
     }
 }

@@ -8,15 +8,19 @@
 
 pub mod catalog;
 pub mod db;
+pub mod device;
 pub mod gguf;
 pub mod hardware;
 pub mod hf_crawler;
+pub mod quant;
 pub mod recommender;
 pub mod util;
 
 pub use catalog::{Catalog, CatalogEntry, PILLARS};
 pub use db::{Db, SharedDb};
+pub use device::{CpuSimdCaps, DeviceCapabilities, NpuKind};
 pub use hardware::{HardwareProbe, HardwareReport};
+pub use quant::{ActQuant, QuantFormat, SdtGranularity, SdtMetadata, SdtMode};
 pub use recommender::{Recommendation, Tier, recommend};
 
 /// Resolve the database path: explicit override > portable USB > default dir.

@@ -22,6 +22,7 @@ pub mod moe_grid;
 pub mod node;
 pub mod persist;
 pub mod proto;
+pub mod routing;
 pub mod scheduler;
 pub mod server;
 pub mod workload;
