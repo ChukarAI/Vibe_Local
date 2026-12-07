@@ -100,11 +100,18 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-android-
 
-      - name: Set up Android NDK r27
-        uses: nttld/setup-ndk@v1
-        with:
-          ndk-version: 27.2.12479018
-          add-to-path: true
+      # nttld/setup-ndk 404s on the NDK download (2026-12-07, run
+      # 47869882126), so install the NDK through the official SDK
+      # manager instead — sdkmanager resolves the version from
+      # Google's repository index, where 27.2.12479018 (r27c) exists.
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK r27
+        run: |
+          yes | sdkmanager --licenses > /dev/null
+          sdkmanager "ndk;27.2.12479018"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
       - name: Install cargo-ndk
         run: cargo install cargo-ndk
