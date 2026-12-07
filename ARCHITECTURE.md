@@ -542,6 +542,16 @@ SO_REUSEADDR coexistence), jni 5
   (the jar is not committed), `./gradlew assembleDebug` — the Android
   app is compiled on every push, closing the source-verified-only gap
   from Task 2.
+- **Task 6 — Android APK with the native engine**: CI `android-build`
+  now builds `libvibe_local_jni.so` for `arm64-v8a` (NDK r27 +
+  `cargo-ndk`, release) into `android/app/src/main/jniLibs` before
+  `./gradlew assembleDebug`, and uploads the debug APK as the
+  `vibe-local-android-debug` artifact — a sideloadable (debug-signed)
+  APK with the native engine inside, so the app runs in native mode
+  instead of HTTP fallback. Honest limit: real on-device chat still
+  needs a `llama-server` binary packaged for Android, which is not
+  done yet; without it the engine answers from the labeled
+  `builtin-microeval` fallback.
 
 ## 19. Wave 4 verification
 
@@ -578,4 +588,7 @@ developed, the pre-existing UDP loopback discovery tests are blocked at
 OS level with EPERM on UDP `send_to` and fail intermittently; they pass
 where UDP loopback is permitted, as in CI), `python
 benchmarks/kaggle_10pillar_bench.py --self-test` (15/15) ✔. CI runs
-three jobs: `rust-gates`, `python-bench-selftest`, `android-build`.
+three jobs: `rust-gates`, `python-bench-selftest`, `android-build`
+(`android-build` also builds the native JNI lib for `arm64-v8a` with
+NDK r27 + `cargo-ndk` and uploads the debug APK as the
+`vibe-local-android-debug` artifact).

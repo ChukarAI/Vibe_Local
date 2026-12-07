@@ -29,11 +29,28 @@ are present. Regenerate the jar once, either by:
 
 After that, `./gradlew assembleDebug` works normally.
 
-**CI does exactly this on every push:** the `android-build` job in
-`.github/workflows/ci.yml` sets up JDK 17 (temurin) and Gradle 8.9,
-bootstraps the wrapper the same way, and runs
-`./gradlew assembleDebug` — so the app is compiled continuously even
-though the wrapper jar is not committed.
+**CI does exactly this on every push, plus the native library:** the
+`android-build` job in `.github/workflows/ci.yml` sets up JDK 17
+(temurin) and Gradle 8.9, bootstraps the wrapper the same way, builds
+`libvibe_local_jni.so` for `arm64-v8a` with NDK r27 + `cargo-ndk`
+(release) into `android/app/src/main/jniLibs`, runs
+`./gradlew assembleDebug`, and uploads the APK as the
+`vibe-local-android-debug` artifact on the Actions run — so a
+sideloadable, debug-signed APK with the native engine inside is
+produced on every push. Only `arm64-v8a` is built in CI (every modern
+phone is 64-bit ARM); `armeabi-v7a` can be added with a second
+`cargo ndk -t armeabi-v7a` invocation.
+
+**Honest limit — real on-device chat needs one more piece:** the
+engine runs models through an external `llama-server` binary, which is
+not packaged in the APK yet. With the native lib the app runs in native
+mode (hardware scan, recommendations, GGUF inspection, VibeMark,
+Vibe-Link server, Vibe Grid worker), but a chat load without
+`llama-server` answers from the honestly-labeled `builtin-microeval`
+fallback — not real generation. Until a `llama-server` binary is built
+for Android and packaged (same sidecar pattern as `bitnet-server`
+above), real on-device chat works through the HTTP fallback to a
+desktop Vibe-Link host.
 
 ## Building the native library
 
