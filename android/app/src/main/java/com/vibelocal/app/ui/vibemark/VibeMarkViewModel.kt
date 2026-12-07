@@ -27,7 +27,7 @@ data class VibeMarkUiState(
     val selectedPath: String? = null,
     val running: Boolean = false,
     val elapsedSecs: Int = 0,
-    val budgetSecs: Int = BUDGET_SECS,
+    val budgetSecs: Int = VibeMarkViewModel.BUDGET_SECS,
     val result: VibeMarkResult? = null,
     val error: String? = null,
     val submitting: Boolean = false,
