@@ -229,7 +229,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     discovery::UDP_PROBE_PORT
                 );
             }
-            if vibe_local_engine::supervisor::find_llama_server(None).is_none() {
+            if vibe_local_engine::supervisor::find_llama_server(None, None).is_none() {
                 println!(
                     "  NOTE: llama-server not found — chat/VibeMark use the deterministic builtin micro-eval engine."
                 );

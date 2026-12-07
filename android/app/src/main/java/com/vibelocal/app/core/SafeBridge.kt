@@ -51,6 +51,9 @@ object SafeBridge {
     fun setIdleTimeout(seconds: Int): BridgeResult =
         invoke { VibeLocalBridge.setIdleTimeout(seconds) }
 
+    fun setNativeLibraryDir(dir: String): BridgeResult =
+        invoke { VibeLocalBridge.setNativeLibraryDir(dir) }
+
     fun clusterAgentStart(coordinatorUrl: String, key: String, workers: Int, name: String, dataDir: String, capabilities: String): BridgeResult =
         invoke { VibeLocalBridge.clusterAgentStart(coordinatorUrl, key, workers, name, dataDir, capabilities) }
 

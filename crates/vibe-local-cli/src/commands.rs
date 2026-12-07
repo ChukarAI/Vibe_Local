@@ -502,6 +502,9 @@ pub fn resolve_lan_token(db: &SharedDb, explicit: Option<String>) -> anyhow::Res
 pub fn engine_config(idle_secs: u64) -> EngineConfig {
     EngineConfig {
         llama_server_path: std::env::var("VIBE_LLAMA_SERVER").ok().map(PathBuf::from),
+        // Desktop CLI has no Android nativeLibraryDir; the JNI layer sets
+        // this field after calling engine_config.
+        android_lib_dir: None,
         internal_port: vibe_local_engine::supervisor::DEFAULT_INTERNAL_PORT,
         idle_secs,
     }

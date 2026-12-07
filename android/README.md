@@ -41,16 +41,115 @@ produced on every push. Only `arm64-v8a` is built in CI (every modern
 phone is 64-bit ARM); `armeabi-v7a` can be added with a second
 `cargo ndk -t armeabi-v7a` invocation.
 
-**Honest limit — real on-device chat needs one more piece:** the
-engine runs models through an external `llama-server` binary, which is
-not packaged in the APK yet. With the native lib the app runs in native
-mode (hardware scan, recommendations, GGUF inspection, VibeMark,
-Vibe-Link server, Vibe Grid worker), but a chat load without
-`llama-server` answers from the honestly-labeled `builtin-microeval`
-fallback — not real generation. Until a `llama-server` binary is built
-for Android and packaged (same sidecar pattern as `bitnet-server`
-above), real on-device chat works through the HTTP fallback to a
-desktop Vibe-Link host.
+**Real on-device chat works now:** the APK ships a packaged
+`llama-server` (see "Packaged llama-server" below), so a chat load on
+the phone spawns the real server from the app's `nativeLibraryDir`
+instead of falling back to the honestly-labeled `builtin-microeval`
+engine. The fallback still exists for when no server binary is found
+(desktop, or an APK built without the packaged binary) and is still
+labeled `builtin-microeval` everywhere — never presented as real
+generation. If no server binary is available at all, real on-device
+chat works through the HTTP fallback to a desktop Vibe-Link host.
+
+## Packaged llama-server (Task 9)
+
+The APK ships a real `llama-server` as a sidecar executable, the same
+process-isolation pattern as on desktop (never linked into the JNI
+library — linking it in would collide with llama.cpp's `ggml_*`
+symbols). It is committed at
+`android/app/src/main/jniLibs/arm64-v8a/libllama_server.so`
+(**16,087,016 bytes**, mode 755 in git) and executed from the app's
+`nativeLibraryDir` at runtime.
+
+- **Built from:** llama.cpp **v1.1.1** (commit
+  `1579b02545274244eb159d204218d8dfab37baf0`, release 2026-12-04),
+  shallow-cloned at the tag. That version has the ternary
+  `TQ1_0`/`TQ2_0` types the engine needs, so ternary models load on
+  the same server.
+- **Built with:** Android NDK **r27c** (27.2.12479018), CMake +
+  `android.toolchain.cmake`, `ANDROID_ABI=arm64-v8a`,
+  `ANDROID_PLATFORM=android-26` (matches minSdk 26), Release,
+  `ANDROID_STL=c++_static`, `BUILD_SHARED_LIBS=OFF`, server target
+  only (`-j2`; the VM is memory-constrained). The binary is stripped
+  afterwards (Release keeps debug info otherwise).
+- **Self-contained:** ARM64 ELF, interpreter `/system/bin/linker64`,
+  `NEEDED` is only `libm.so`, `libdl.so`, `libc.so` — system libraries
+  present on every Android device. Static linking is deliberate: the
+  default shared build produces a 7 KB launcher plus 7 companion
+  `.so` files (~250 MB unstripped) that the Android linker cannot
+  resolve from `nativeLibraryDir` without rpath surgery.
+- **CPU-only:** no Vulkan/OpenCL/CUDA backend. `-ngl` is accepted but
+  ignored without a GPU backend; GPU offload is a follow-up.
+- **Resolution order** (`find_llama_server`, engine crate): explicit
+  path > `VIBE_LLAMA_SERVER` env > packaged
+  `nativeLibraryDir/libllama_server.so` > `PATH` > local build
+  locations. An explicit path or env var always wins, so a developer
+  can still point the engine at a different server.
+- **Wiring:** `VibeLocalApp.onCreate` calls
+  `SafeBridge.setNativeLibraryDir(applicationInfo.nativeLibraryDir)`
+  before any other bridge call; the JNI layer stores it and the engine
+  captures it in `EngineConfig.android_lib_dir` when it starts. A
+  later call fails honestly (the engine cannot change a running
+  config). Before spawning, the engine best-effort ensures the
+  executable bit (`ensure_executable`, Unix only) — normally a no-op,
+  because the installer extracts native libraries with mode 0755.
+- **Manifest:** `android:extractNativeLibs="true"` on `<application>`
+  is REQUIRED. With minSdk 26 the default is false, so without it the
+  server stays inside the APK and cannot be executed. This is also why
+  the file must be a real file in `nativeLibraryDir`, not an asset.
+- **CI guards:** after `cargo-ndk` the job asserts
+  `libllama_server.so` is still in `jniLibs` (cargo-ndk must not wipe
+  it), and after `assembleDebug` it asserts the APK contains
+  `lib/arm64-v8a/libllama_server.so`.
+- **Cost:** the APK grows by ~15.3 MiB for the server (plus the JNI
+  lib). That is the price of real on-device chat.
+
+### Rebuilding the packaged server
+
+From a scratch directory (NOT `/tmp`: it is a 512 MB tmpfs and the
+NDK alone is ~4.5 GB extracted):
+
+```bash
+# NDK r27c
+curl -sL -o android-ndk-r27c-linux.zip \
+  https://dl.google.com/android/repository/android-ndk-r27c-linux.zip
+unzip -q android-ndk-r27c-linux.zip   # -> android-ndk-r27c (27.2.12479018)
+
+# llama.cpp v1.1.1 (pinned tag; record the commit you used)
+git clone --depth 1 --branch v1.1.1 https://github.com/ggml-org/llama.cpp.git
+
+cmake -S llama.cpp -B build-android \
+  -DCMAKE_TOOLCHAIN_FILE="$PWD/android-ndk-r27c/build/cmake/android.toolchain.cmake" \
+  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
+  -DANDROID_STL=c++_static -DBUILD_SHARED_LIBS=OFF \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_TESTS=OFF \
+  -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=ON \
+  -DGGML_OPENMP=OFF -DGGML_VULKAN=OFF -DGGML_OPENCL=OFF \
+  -G "Unix Makefiles"
+# NOTE: LLAMA_BUILD_TOOLS must stay ON — in this llama.cpp version the
+# server lives under tools/ and is gated on it; OFF silently drops the
+# llama-server target ("No rule to make target 'llama-server'").
+# Only the llama-server target is built, so the other tools cost
+# configure time only.
+cmake --build build-android --target llama-server -j2
+./android-ndk-r27c/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip \
+  build-android/bin/llama-server
+
+cp build-android/bin/llama-server \
+  <repo>/android/app/src/main/jniLibs/arm64-v8a/libllama_server.so
+chmod 755 <repo>/android/app/src/main/jniLibs/arm64-v8a/libllama_server.so
+```
+
+Verify before committing a rebuilt binary: `file` must say ARM
+aarch64, interpreter `/system/bin/linker64`, and `llvm-readelf -d`
+must list only `libm.so`, `libdl.so`, `libc.so` under NEEDED.
+
+**Honest limit:** the binary has never run on a real Android device
+(the authoring machine is x86 and cannot execute ARM64). It is
+verified as a valid, self-contained ARM64 ELF only. First boot on a
+phone (spawn, `/health`, one chat turn) is still unverified — try it
+before trusting it.
 
 ## Building the native library
 
@@ -169,8 +268,10 @@ hardcoded.
 exposes exactly: `scanHardware`, `recommend`, `inspectGguf`, `runVibeMark`,
 `leaderboard`, `submitLeaderboard`, `startServer`, `stopServer`,
 `serverStatus`, `chat`, `loadModel`, `chatMessages`, `unloadModel`,
-`setThermalReading`, `setIdleTimeout`, and the Vibe Grid
-surface: `clusterAgentStart` (with a capabilities argument),
+`setThermalReading`, `setIdleTimeout`, `setNativeLibraryDir` (pass the
+app's `nativeLibraryDir` once at startup so the engine finds the
+packaged `libllama_server.so`; a later call fails honestly), and the
+Vibe Grid surface: `clusterAgentStart` (with a capabilities argument),
 `clusterAgentStop`, `clusterStatusJson`, `clusterPlanMoeJson`,
 `clusterCoordinatorStart`, `clusterCoordinatorStop`, `clusterDiscoverJson`.
 Every function returns a JSON string `{"ok":true,"data":...}` or

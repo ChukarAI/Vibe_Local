@@ -671,6 +671,51 @@ SO_REUSEADDR coexistence), jni 5
   screen. Verified by rendering the composed icon under square,
   circle and squircle masks: the bird is fully visible in all three.
 
+- **Task 9 — packaged llama-server for Android (arm64-v8a)**: the APK
+  now ships a real `llama-server` as a sidecar executable, closing the
+  last functional gap — on-device chat no longer falls back to the
+  labeled `builtin-microeval` engine when the app runs in native mode.
+  Built from llama.cpp **v1.1.1** (commit
+  `1579b02545274244eb159d204218d8dfab37baf0`, release 2026-12-04) with
+  NDK r27c (27.2.12479018): CMake + `android.toolchain.cmake`,
+  `ANDROID_ABI=arm64-v8a`, `ANDROID_PLATFORM=android-26`,
+  `ANDROID_STL=c++_static`, `BUILD_SHARED_LIBS=OFF`, Release, server
+  target only, stripped afterwards. The result is a single
+  self-contained ARM64 ELF (**16,087,016 bytes**, interpreter
+  `/system/bin/linker64`, `NEEDED` only `libm.so` / `libdl.so` /
+  `libc.so`), committed at
+  `android/app/src/main/jniLibs/arm64-v8a/libllama_server.so` (mode
+  755). Static linking is deliberate: the default shared build yields
+  a 7 KB launcher plus 7 companion `.so` files the Android linker
+  cannot resolve from `nativeLibraryDir`. Two build gotchas, both
+  recorded in `android/README.md`: `LLAMA_BUILD_TOOLS` must stay ON
+  (in this llama.cpp version the server lives under `tools/` and is
+  gated on it — OFF silently drops the target), and the build keeps
+  debug info even in Release mode, so the binary must be stripped.
+  Resolution (`find_llama_server`, now taking the Android lib dir):
+  explicit path > `VIBE_LLAMA_SERVER` env > packaged
+  `nativeLibraryDir/libllama_server.so` > `PATH` > local build
+  locations. Wiring: `VibeLocalApp.onCreate` calls
+  `SafeBridge.setNativeLibraryDir(applicationInfo.nativeLibraryDir)`
+  before any other bridge call; the JNI layer stores it in a static
+  and the engine captures it in `EngineConfig.android_lib_dir` at
+  start (a later call fails honestly). `load_model` best-effort
+  ensures the executable bit on Unix before spawning (normally a
+  no-op — the installer extracts native libraries with mode 0755).
+  The manifest sets `android:extractNativeLibs="true"`, which is
+  REQUIRED: with minSdk 26 the default is false, so without it the
+  server stays inside the APK and cannot be executed. CPU-only build
+  (no Vulkan/OpenCL/CUDA); `-ngl` is accepted but ignored without a
+  GPU backend. CI verifies after `cargo-ndk` that the packaged server
+  survived the JNI build, and after `assembleDebug` that the APK
+  contains `lib/arm64-v8a/libllama_server.so`. The `.gitignore` for
+  `jniLibs/` was narrowed to the built `libvibe_local_jni.so` only, so
+  the packaged server is committable. Honest limit: the binary has
+  never run on a real Android device (the authoring machine is x86 and
+  cannot execute ARM64) — it is verified as a valid, self-contained
+  ARM64 ELF only; first boot on a phone (spawn, `/health`, one chat
+  turn) is still unverified.
+
 ## 19. Wave 4 verification
 
 233 workspace tests (listed with `--all-features`): core 58, engine 43,

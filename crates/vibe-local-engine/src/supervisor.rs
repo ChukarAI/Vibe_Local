@@ -4,7 +4,7 @@
 //! auto-unload timer (default 300s) and the thermal governor. All commands
 //! flow through a bounded channel (capacity 16).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, SyncSender, sync_channel};
@@ -532,6 +532,12 @@ enum EngineCommand {
 
 pub struct EngineConfig {
     pub llama_server_path: Option<PathBuf>,
+    /// Android app's `nativeLibraryDir` (None on desktop). When set, the
+    /// packaged `libllama_server.so` is the Android default: explicit path
+    /// and `VIBE_LLAMA_SERVER` still win, but the packaged binary is
+    /// preferred over anything on `PATH`. Set from JNI via
+    /// `setNativeLibraryDir` before the first engine use.
+    pub android_lib_dir: Option<PathBuf>,
     pub internal_port: u16,
     pub idle_secs: u64,
 }
@@ -540,6 +546,7 @@ impl Default for EngineConfig {
     fn default() -> Self {
         Self {
             llama_server_path: None,
+            android_lib_dir: None,
             internal_port: DEFAULT_INTERNAL_PORT,
             idle_secs: DEFAULT_IDLE_SECS,
         }
@@ -734,9 +741,22 @@ impl Drop for Engine {
     }
 }
 
+/// Android library name for the packaged llama-server inside
+/// `jniLibs/arm64-v8a/` (same sidecar pattern as bitnet's
+/// `libbitnet_server.so`).
+pub const LLAMA_SERVER_ANDROID_LIB: &str = "libllama_server.so";
+
 /// Locate a llama-server binary: explicit path > VIBE_LLAMA_SERVER env >
-/// PATH > common local build locations.
-pub fn find_llama_server(explicit: Option<&PathBuf>) -> Option<PathBuf> {
+/// Android packaged `libllama_server.so` (when `android_lib_dir` is the
+/// app's `nativeLibraryDir`) > PATH > common local build locations.
+///
+/// The packaged binary sits after the env override on purpose: an
+/// explicit path or `VIBE_LLAMA_SERVER` always wins, so a developer or a
+/// test can still point the engine at a different server.
+pub fn find_llama_server(
+    explicit: Option<&PathBuf>,
+    android_lib_dir: Option<&Path>,
+) -> Option<PathBuf> {
     if let Some(p) = explicit
         && p.is_file()
     {
@@ -746,6 +766,12 @@ pub fn find_llama_server(explicit: Option<&PathBuf>) -> Option<PathBuf> {
         let path = PathBuf::from(p);
         if path.is_file() {
             return Some(path);
+        }
+    }
+    if let Some(dir) = android_lib_dir {
+        let lib = dir.join(LLAMA_SERVER_ANDROID_LIB);
+        if lib.is_file() {
+            return Some(lib);
         }
     }
     let exe_name = if cfg!(windows) {
@@ -768,6 +794,25 @@ pub fn find_llama_server(explicit: Option<&PathBuf>) -> Option<PathBuf> {
     ]
     .into_iter()
     .find(|candidate| candidate.is_file())
+}
+
+/// Best-effort: make sure `path` is executable before spawning it.
+///
+/// On Android the package installer extracts native libraries with mode
+/// 0755 (the manifest sets `android:extractNativeLibs="true"` exactly so
+/// the packaged server can be executed from `nativeLibraryDir`), so this
+/// is normally a no-op. It is belt-and-braces for app-owned copies — and
+/// it silently does nothing when the file is system-owned and cannot be
+/// chmod'ed; the spawn then reports the real error instead.
+#[cfg(unix)]
+fn ensure_executable(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    if let Ok(md) = std::fs::metadata(path) {
+        let mode = md.permissions().mode();
+        if mode & 0o111 == 0 {
+            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode | 0o755));
+        }
+    }
 }
 
 fn worker_loop(
@@ -1047,7 +1092,10 @@ fn load_model(
     }
     let _ = micro.ingest(&info.architecture);
 
-    let Some(binary) = find_llama_server(config.llama_server_path.as_ref()) else {
+    let Some(binary) = find_llama_server(
+        config.llama_server_path.as_ref(),
+        config.android_lib_dir.as_deref(),
+    ) else {
         return Ok(LoadedModel {
             req,
             child: None,
@@ -1055,6 +1103,12 @@ fn load_model(
             last_activity: Instant::now(),
         });
     };
+
+    // The packaged Android binary must be executable to spawn; see
+    // `ensure_executable` (normally a no-op: the installer extracts it
+    // with mode 0755).
+    #[cfg(unix)]
+    ensure_executable(&binary);
 
     let mut cmd = Command::new(&binary);
     for arg in server_args(&req, config.internal_port) {
@@ -1426,6 +1480,7 @@ mod tests {
         let engine = Engine::start(EngineConfig {
             // Force builtin mode even if llama-server exists on PATH.
             llama_server_path: None,
+            android_lib_dir: None,
             internal_port: 20199,
             idle_secs: 300,
         });
@@ -1433,7 +1488,7 @@ mod tests {
         // If one IS installed this test still passes via the real server path
         // only when the model is valid; tiny synthetic file would fail there,
         // so gate on binary presence.
-        if find_llama_server(None).is_some() {
+        if find_llama_server(None, None).is_some() {
             engine.shutdown();
             return;
         }
@@ -1468,7 +1523,7 @@ mod tests {
                 .chat_messages(vec![ChatMessage::text("tool", "x")], true, 64)
                 .is_err()
         );
-        if find_llama_server(None).is_some() {
+        if find_llama_server(None, None).is_some() {
             engine.shutdown();
             return;
         }
@@ -1805,7 +1860,7 @@ mod tests {
             )
             .unwrap_err();
         assert!(err.to_string().contains("temperature"), "got {err}");
-        if find_llama_server(None).is_some() {
+        if find_llama_server(None, None).is_some() {
             engine.shutdown();
             return;
         }
@@ -1874,7 +1929,7 @@ mod tests {
 
     #[test]
     fn chat_messages_multimodal_builtin_uses_text_part() {
-        if find_llama_server(None).is_some() {
+        if find_llama_server(None, None).is_some() {
             return; // builtin-only assertion
         }
         let engine = Engine::start(EngineConfig::default());
@@ -2270,7 +2325,7 @@ mod tests {
                 })
                 .is_err()
         );
-        if find_llama_server(None).is_none() {
+        if find_llama_server(None, None).is_none() {
             // Valid draft loads in builtin mode; ctx 0 auto-resolves.
             let draft = dir.path().join("draft-Q4_K_M.gguf");
             std::fs::write(&draft, &bytes).unwrap();
@@ -2330,7 +2385,7 @@ mod tests {
                 })
                 .is_err()
         );
-        if find_llama_server(None).is_none() {
+        if find_llama_server(None, None).is_none() {
             // Valid mmproj + embedding flag load in builtin mode and are
             // reported in the engine status.
             let mmproj = tiny_gguf(dir.path(), "mmproj-F16.gguf");
@@ -2367,7 +2422,7 @@ mod tests {
                 .embeddings(vec!["x".to_string(); MAX_EMBED_INPUTS + 1])
                 .is_err()
         );
-        if find_llama_server(None).is_some() {
+        if find_llama_server(None, None).is_some() {
             engine.shutdown();
             return;
         }
@@ -2393,5 +2448,53 @@ mod tests {
         let again = engine.embeddings(vec!["hello world".into()]).unwrap();
         assert_eq!(again.vectors[0], reply.vectors[0]);
         engine.shutdown();
+    }
+
+    #[test]
+    fn find_llama_server_android_lib_dir() {
+        // Skip if the ambient environment already resolves a server (env
+        // var or PATH): the lib-dir assertions below assume nothing else
+        // wins over the packaged binary.
+        if std::env::var_os("VIBE_LLAMA_SERVER").is_some()
+            || find_llama_server(None, None).is_some()
+        {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        // An empty lib dir changes nothing.
+        assert_eq!(find_llama_server(None, Some(dir.path())), None);
+        // A packaged libllama_server.so is found.
+        let lib = dir.path().join(LLAMA_SERVER_ANDROID_LIB);
+        std::fs::write(&lib, b"fake").unwrap();
+        assert_eq!(find_llama_server(None, Some(dir.path())), Some(lib.clone()));
+        // An explicit path still wins over the packaged binary.
+        let explicit = dir.path().join("my-server");
+        std::fs::write(&explicit, b"fake").unwrap();
+        assert_eq!(
+            find_llama_server(Some(&explicit), Some(dir.path())),
+            Some(explicit)
+        );
+        // A missing lib dir is ignored, like an empty one.
+        assert_eq!(
+            find_llama_server(None, Some(&dir.path().join("missing"))),
+            None
+        );
+    }
+
+    #[test]
+    fn ensure_executable_adds_exec_bit() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("llama-server");
+        std::fs::write(&path, b"fake").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+            ensure_executable(&path);
+            assert_ne!(
+                std::fs::metadata(&path).unwrap().permissions().mode() & 0o111,
+                0
+            );
+        }
     }
 }

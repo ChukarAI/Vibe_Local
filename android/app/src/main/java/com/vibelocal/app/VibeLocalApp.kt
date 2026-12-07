@@ -74,6 +74,15 @@ class VibeLocalApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Before anything touches the bridge: tell the native engine where
+        // the packaged llama-server lives (`nativeLibraryDir`, holding
+        // `libllama_server.so`). The engine captures this at first start;
+        // a later call cannot change a running engine. Ignored when the
+        // native library failed to load (SafeBridge reports it, and the
+        // app keeps working in HTTP-fallback mode).
+        com.vibelocal.app.core.SafeBridge.setNativeLibraryDir(
+            applicationInfo.nativeLibraryDir
+        )
         container = AppContainer(this)
     }
 }

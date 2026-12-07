@@ -11,5 +11,8 @@ captures/
 *.aab
 *.keystore
 !debug.keystore
-# Native libraries are produced by cargo-ndk; do not commit binaries.
-app/src/main/jniLibs/
+# The JNI bridge library is produced by cargo-ndk; do not commit it.
+# The packaged llama-server sidecar (libllama_server.so, Task 9) IS
+# committed deliberately: it is a pinned, built artifact, not a build
+# product of this repo, and the APK cannot do on-device chat without it.
+app/src/main/jniLibs/*/libvibe_local_jni.so

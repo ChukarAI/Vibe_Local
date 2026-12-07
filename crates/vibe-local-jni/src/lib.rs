@@ -37,6 +37,17 @@ fn state_cell() -> &'static Mutex<Option<BridgeState>> {
     CELL.get_or_init(|| Mutex::new(None))
 }
 
+/// Android `nativeLibraryDir`, set once from Kotlin at app startup via
+/// `setNativeLibraryDir` (before the first engine use). The engine reads
+/// it when it starts, so the packaged `libllama_server.so` is found.
+/// Lock order is always state-cell first, then this cell (see
+/// `api_set_native_lib_dir` / `with_state`).
+static ANDROID_LIB_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+fn android_lib_dir() -> Option<PathBuf> {
+    ANDROID_LIB_DIR.lock().unwrap().clone()
+}
+
 fn default_data_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("VIBE_DATA_DIR") {
         return PathBuf::from(dir);
@@ -57,7 +68,11 @@ fn with_state<T>(
         let dir = data_dir.map(PathBuf::from).unwrap_or_else(default_data_dir);
         std::fs::create_dir_all(&dir)?;
         let db = Db::open(&dir.join("vibe_local.db"))?.shared();
-        let engine = Engine::start(commands::engine_config(300));
+        let engine = Engine::start({
+            let mut cfg = commands::engine_config(300);
+            cfg.android_lib_dir = android_lib_dir();
+            cfg
+        });
         *guard = Some(BridgeState {
             db,
             engine,
@@ -315,6 +330,31 @@ fn api_set_data_dir(data_dir: &str) -> Value {
     })
 }
 
+/// Record the Android app's `nativeLibraryDir` for llama-server
+/// resolution. Must be called before the first engine use: the engine
+/// captures the directory in its config when it starts, and a later call
+/// cannot change a running engine. Kotlin calls this from
+/// `AppContainer` init (Application.onCreate), which runs before any
+/// ViewModel touches the bridge.
+fn api_set_native_lib_dir(lib_dir: &str) -> Value {
+    wrap_call(|| {
+        let guard = state_cell().lock().unwrap();
+        if guard.is_some() {
+            anyhow::bail!(
+                "native library dir must be set before the first engine use; restart the app"
+            );
+        }
+        let dir = PathBuf::from(lib_dir);
+        anyhow::ensure!(
+            dir.is_dir(),
+            "native library dir not found: {}",
+            dir.display()
+        );
+        *ANDROID_LIB_DIR.lock().unwrap() = Some(dir.clone());
+        Ok(json!({"native_library_dir": dir}))
+    })
+}
+
 // ---------------------------------------------------------------------------
 // JNI exports
 // ---------------------------------------------------------------------------
@@ -512,6 +552,20 @@ pub extern "system" fn Java_com_vibelocal_app_core_VibeLocalBridge_setDataDir(
 ) -> jstring {
     let dir = jstr(&mut env, &data_dir);
     guarded(&mut env, move || api_set_data_dir(&dir))
+}
+
+/// Pass the app's `nativeLibraryDir` so the engine can find the packaged
+/// `libllama_server.so`. Call once from `AppContainer` init, before any
+/// other bridge call; a later call fails honestly (see
+/// `api_set_native_lib_dir`).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_vibelocal_app_core_VibeLocalBridge_setNativeLibraryDir(
+    mut env: JNIEnv,
+    _class: JClass,
+    lib_dir: JString,
+) -> jstring {
+    let dir = jstr(&mut env, &lib_dir);
+    guarded(&mut env, move || api_set_native_lib_dir(&dir))
 }
 
 // ---------------------------------------------------------------------------
@@ -1022,7 +1076,9 @@ mod tests {
         assert_eq!(empty["ok"], false);
 
         // Builtin path: synthetic GGUF loads, multi-turn array stays intact.
-        if vibe_local_engine::supervisor::find_llama_server(None).is_some() {
+        if vibe_local_engine::supervisor::find_llama_server(None, android_lib_dir().as_deref())
+            .is_some()
+        {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
@@ -1094,7 +1150,9 @@ mod tests {
             "{bad_max}"
         );
 
-        if vibe_local_engine::supervisor::find_llama_server(None).is_some() {
+        if vibe_local_engine::supervisor::find_llama_server(None, android_lib_dir().as_deref())
+            .is_some()
+        {
             return;
         }
         let dir = tempfile::tempdir().unwrap();

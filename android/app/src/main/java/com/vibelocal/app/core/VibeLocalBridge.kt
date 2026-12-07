@@ -58,6 +58,12 @@ object VibeLocalBridge {
 
     external fun setIdleTimeout(seconds: Int): String
 
+    /** Pass the app's `nativeLibraryDir` so the engine can find the
+     *  packaged `libllama_server.so`. Call once at app startup, before
+     *  any other bridge call (see `VibeLocalApp.onCreate`); a later call
+     *  fails honestly on the Rust side. */
+    external fun setNativeLibraryDir(dir: String): String
+
     // --- Vibe Grid cluster (compost v0.7.0 wire-compatible) ---
 
     /** [capabilities]: comma-separated labels ("llm,embed_rag") or a JSON

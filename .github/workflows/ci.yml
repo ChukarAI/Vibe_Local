@@ -125,9 +125,28 @@ jobs:
       - name: Build native JNI lib (arm64-v8a)
         run: cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build --release -p vibe-local-jni
 
+      # cargo-ndk copies the JNI lib into jniLibs; it must NOT wipe the
+      # committed libllama_server.so sitting next to it. Fail loudly here
+      # instead of shipping an APK whose on-device chat silently falls
+      # back to builtin-microeval.
+      - name: Verify packaged llama-server survived the JNI build
+        run: |
+          test -f android/app/src/main/jniLibs/arm64-v8a/libllama_server.so || { echo "libllama_server.so missing after cargo-ndk"; exit 1; }
+          test -f android/app/src/main/jniLibs/arm64-v8a/libvibe_local_jni.so || { echo "libvibe_local_jni.so missing after cargo-ndk"; exit 1; }
+          ls -la android/app/src/main/jniLibs/arm64-v8a/
+
       - name: Assemble debug APK
         working-directory: android
         run: ./gradlew assembleDebug --stacktrace
+
+      # The packaged server must actually be inside the APK (extracted to
+      # nativeLibraryDir at install time because the manifest sets
+      # android:extractNativeLibs="true").
+      - name: Verify APK contains the packaged llama-server
+        run: |
+          unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -q "lib/arm64-v8a/libllama_server.so" || { echo "APK is missing lib/arm64-v8a/libllama_server.so"; exit 1; }
+          unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -q "lib/arm64-v8a/libvibe_local_jni.so" || { echo "APK is missing lib/arm64-v8a/libvibe_local_jni.so"; exit 1; }
+          ls -la android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

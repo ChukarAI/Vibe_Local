@@ -1233,7 +1233,7 @@ mod tests {
     #[test]
     fn chat_route_multi_turn_and_model_id() {
         let (_h, base) = test_state(false, None);
-        if vibe_local_engine::supervisor::find_llama_server(None).is_some() {
+        if vibe_local_engine::supervisor::find_llama_server(None, None).is_some() {
             return; // synthetic GGUF only loads in builtin mode
         }
         let dir = tempfile::tempdir().unwrap();
@@ -1433,7 +1433,7 @@ mod tests {
     #[test]
     fn prewarm_and_vibemark_concurrency_guards() {
         let (_h, base) = test_state(false, None);
-        if vibe_local_engine::supervisor::find_llama_server(None).is_some() {
+        if vibe_local_engine::supervisor::find_llama_server(None, None).is_some() {
             return; // synthetic GGUFs only load in builtin mode
         }
         let dir = tempfile::tempdir().unwrap();
@@ -1592,7 +1592,7 @@ mod tests {
     #[test]
     fn chat_headers_and_think_strip() {
         let (handle, base) = test_state(false, None);
-        if vibe_local_engine::supervisor::find_llama_server(None).is_some() {
+        if vibe_local_engine::supervisor::find_llama_server(None, None).is_some() {
             handle.shutdown();
             return; // real llama-server present; builtin path not exercised
         }
@@ -1651,7 +1651,7 @@ mod tests {
     #[test]
     fn embeddings_route_single_and_array() {
         let (handle, base) = test_state(false, None);
-        if vibe_local_engine::supervisor::find_llama_server(None).is_some() {
+        if vibe_local_engine::supervisor::find_llama_server(None, None).is_some() {
             handle.shutdown();
             return; // real llama-server present; builtin path not exercised
         }
@@ -1719,7 +1719,7 @@ mod tests {
     #[test]
     fn embeddings_lan_guards() {
         let (handle, base) = test_state(true, Some("secret-token-123"));
-        if vibe_local_engine::supervisor::find_llama_server(None).is_some() {
+        if vibe_local_engine::supervisor::find_llama_server(None, None).is_some() {
             handle.shutdown();
             return;
         }
