@@ -100,17 +100,19 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-android-
 
-      # nttld/setup-ndk 404s on the NDK download (2026-12-07, run
-      # 47869882126), so install the NDK through the official SDK
-      # manager instead — sdkmanager resolves the version from
-      # Google's repository index, where 27.2.12479018 (r27c) exists.
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
+      # Do NOT use android-actions/setup-android: its interactive
+      # `sdkmanager --licenses` fails with closed stdin (CI run
+      # 47870989320). The ubuntu runner already ships an Android SDK
+      # (/usr/local/lib/android/sdk, cmdline-tools 20.0) — use its
+      # preinstalled sdkmanager directly, piping `yes` so the license
+      # prompts are answered non-interactively. (nttld/setup-ndk 404s
+      # on the NDK download, run 47869882126 — also not used.)
       - name: Install Android NDK r27
         run: |
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          export PATH="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin:$PATH"
           yes | sdkmanager --licenses > /dev/null
-          sdkmanager "ndk;27.2.12479018"
+          yes | sdkmanager "ndk;27.2.12479018"
           echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
       - name: Install cargo-ndk
