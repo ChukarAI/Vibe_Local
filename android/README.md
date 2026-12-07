@@ -271,13 +271,13 @@ the local API server card (the LAN worker: OpenAI-compatible
 `/v1/models`, `/v1/chat/completions`, `/v1/embeddings`), display options
 and storage paths.
 
-Honest limits, all stated in the UI where they apply: sampling controls
-are stored but the engine currently generates with a fixed temperature
-0.0, so they do not change output yet (needs an engine change — a
-sampling payload on the chat path); gated HF models can be listed with a
-token but not downloaded (DownloadManager cannot carry an auth header);
-per-message timing/token stats are not shown (the engine returns no
-usage data); there is no voice input, TTS, web search or onboarding.
+Honest limits, all stated in the UI where they apply: the
+builtin-microeval fallback applies only `max_tokens` (it truncates its
+deterministic reply) and ignores the sampling fields — it cannot sample;
+gated HF models can be listed with a token but not downloaded
+(DownloadManager cannot carry an auth header); per-message timing/token
+stats are not shown (the engine returns no usage data); there is no
+voice input, TTS, web search or onboarding.
 
 ## Data directory & downloads
 

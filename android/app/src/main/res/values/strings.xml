@@ -78,6 +78,7 @@
     <string name="download_failed">Download failed: %1$s</string>
     <string name="download_import_failed">Downloaded, but moving into the models folder failed: %1$s</string>
     <string name="download_complete">Saved to models folder.</string>
+    <string name="download_canceled">Canceled.</string>
     <string name="data_dir_title">Data directory</string>
     <string name="data_dir_internal">Internal storage</string>
     <string name="data_dir_choose_usb">Choose USB OTG folder…</string>
@@ -113,7 +114,9 @@
     <!-- VibeMark -->
     <string name="vm_pick_model">Downloaded models</string>
     <string name="vm_no_models">No .gguf files found in the models folder. Download one from Scan &amp; Match.</string>
-    <string name="vm_run">Run VibeMark (15 s budget)</string>
+    <string name="vm_run">Run VibeMark</string>
+    <string name="vm_budget_title">Run length</string>
+    <string name="vm_budget_secs">%1$d s</string>
     <string name="vm_running">Benchmarking…</string>
     <string name="vm_elapsed">Elapsed: %1$d s</string>
     <string name="vm_results_title">Measured result</string>
@@ -280,11 +283,22 @@
     <string name="chat_pick_model_pal">Pick model or assistant</string>
     <string name="chat_more">More options</string>
     <string name="chat_menu_generation">Generation settings</string>
+    <string name="chat_menu_model_settings">Model settings</string>
     <string name="chat_menu_rename">Rename chat</string>
     <string name="chat_menu_duplicate">Duplicate chat</string>
     <string name="chat_menu_export_markdown">Export as Markdown</string>
     <string name="chat_menu_delete">Delete chat</string>
     <string name="chat_menu_settings">Settings</string>
+    <string name="model_settings_title">Model settings</string>
+    <string name="model_settings_hint">These apply to the next load of the selected model in this chat. Defaults come from Settings.</string>
+    <string name="model_settings_ngl">GPU layers (ngl)</string>
+    <string name="model_settings_ctx">Context length</string>
+    <string name="model_settings_backend">Backend (blank = default)</string>
+    <string name="model_settings_mmproj">Vision projector (mmproj)</string>
+    <string name="model_settings_mmproj_none">None</string>
+    <string name="model_settings_mmproj_empty">No projector files in the models folder.</string>
+    <string name="model_settings_embedding">Embedding mode</string>
+    <string name="model_settings_apply">Apply</string>
     <string name="chat_pal_active">Assistant: %1$s</string>
     <string name="chat_pal_clear">Clear</string>
     <string name="chat_no_models_title">No models yet</string>
@@ -323,10 +337,11 @@
     <string name="chat_empty_suggest_1">What can you do?</string>
     <string name="chat_empty_suggest_2">Explain a difficult idea simply</string>
     <string name="chat_empty_browse">Browse models</string>
+    <string name="chat_ram_free">RAM free: %1$d MB</string>
 
     <!-- Generation settings -->
     <string name="gen_title">Generation settings</string>
-    <string name="gen_engine_note">These settings are stored per chat. Note: the engine currently always generates with temperature 0.0 — sampling controls are saved for a future engine update and do not change output yet. Max tokens and the thinking toggle apply now.</string>
+    <string name="gen_engine_note">These settings are stored per chat and applied to every reply. The builtin-microeval fallback applies only max tokens; the thinking toggle controls whether the model’s thinking blocks stay in context.</string>
     <string name="gen_temperature">Temperature: %1$.2f</string>
     <string name="gen_top_p">Top-p: %1$.2f</string>
     <string name="gen_min_p">Min-p: %1$.2f</string>
@@ -369,6 +384,10 @@
     <string name="models_add_remote">Add remote model…</string>
     <string name="models_add_hint">Local files are copied into the models folder. Downloads only accept public Hugging Face links; gated models need a token in Settings and still cannot be downloaded by the system downloader.</string>
     <string name="models_import_failed">Could not import that file. Pick a .gguf file.</string>
+    <string name="models_import_exists_title">Model already exists</string>
+    <string name="models_import_exists_body">%1$s is already in your models folder.</string>
+    <string name="models_import_replace">Replace</string>
+    <string name="models_import_keep_both">Keep both</string>
     <string name="models_remote_invalid_url">Enter a valid http(s) URL.</string>
     <string name="models_load">Load</string>
     <string name="models_inspect">Inspect</string>
@@ -403,6 +422,7 @@
     <string name="pals_edit">Edit</string>
     <string name="pals_delete">Delete</string>
     <string name="pals_create">New assistant</string>
+    <string name="pals_create_roleplay">New roleplay</string>
     <string name="pals_delete_title">Delete assistant</string>
     <string name="pals_delete_body">Delete %1$s?</string>
     <string name="pals_delete_confirm">Delete</string>
@@ -424,6 +444,25 @@
     <string name="settings_draft">Draft model (speculative decoding)</string>
     <string name="settings_draft_none">None</string>
     <string name="settings_draft_hint">A small draft model speeds up generation when the engine supports speculative decoding. The draft is loaded together with the main model.</string>
+    <string name="settings_advanced_title">Advanced model settings</string>
+    <string name="settings_advanced_show">Show advanced settings</string>
+    <string name="settings_advanced_hide">Hide advanced settings</string>
+    <string name="settings_advanced_body">Applied to every model load. Blank or Default means the llama-server default. A value the engine rejects fails the load with an error — it is never silently ignored. VibeMark keeps its own fixed load protocol, so these do not change benchmark results.</string>
+    <string name="settings_n_batch">Batch size</string>
+    <string name="settings_n_batch_hint">Prompt tokens per batch (1–4096). Larger is faster but uses more memory.</string>
+    <string name="settings_n_ubatch">Physical batch size</string>
+    <string name="settings_n_ubatch_hint">Micro-batch size (1–4096). Must not exceed the batch size.</string>
+    <string name="settings_n_threads">CPU threads</string>
+    <string name="settings_n_threads_hint">Threads for prompt processing (1–256). Blank means all cores.</string>
+    <string name="settings_mlock">Lock model in RAM (mlock)</string>
+    <string name="settings_mmap">Memory-map model file (mmap)</string>
+    <string name="settings_flash_attn">Flash attention</string>
+    <string name="settings_cache_k">KV cache type (keys)</string>
+    <string name="settings_cache_v">KV cache type (values)</string>
+    <string name="settings_option_default">Default</string>
+    <string name="settings_option_on">On</string>
+    <string name="settings_option_off">Off</string>
+    <string name="settings_option_auto">Auto</string>
     <string name="settings_generation_title">Generation</string>
     <string name="settings_generation_preset">Default preset: temperature %1$s · max tokens %2$s</string>
     <string name="settings_generation_default">default</string>
@@ -457,6 +496,9 @@
     <string name="info_title">About Vibe Local</string>
     <string name="info_version_title">Version</string>
     <string name="info_version">Vibe Local %1$s</string>
+    <string name="info_logo_desc">Vibe Local logo</string>
+    <string name="info_version_copy">Copy version</string>
+    <string name="info_version_copied">Copied to clipboard.</string>
     <string name="info_about">Zero-cloud local GGUF inference on your phone: hardware-aware model matching, a 10-pillar benchmark, a LAN worker, and Vibe Grid distributed compute. Models run on-device; nothing is sent to a server unless you enable the LAN worker or point the app at a remote host.</string>
     <string name="info_links_title">Links</string>
     <string name="info_link_repo">Source code (ChukarAI / Vibe_Local)</string>
@@ -490,4 +532,11 @@
     <string name="drawer_delete">Delete</string>
     <string name="drawer_import_failed">Could not import that file.</string>
     <string name="drawer_import_done">Imported %1$d chat(s).</string>
+
+    <string name="onboarding_title">Welcome to Vibe Local</string>
+    <string name="onboarding_body">A zero-cloud AI chat on your phone. Models run on-device — nothing is sent to a server unless you enable the LAN worker or point the app at a remote host.</string>
+    <string name="onboarding_need_model">To chat you need at least one model: download a GGUF from Hugging Face in the Models tab, or import a .gguf file you already have.</string>
+    <string name="onboarding_safety">Small models (1–3B) run best on a phone. Bigger models need more RAM than a phone has — the app warns you before loading one.</string>
+    <string name="onboarding_browse">Browse models</string>
+    <string name="onboarding_start">Start chatting</string>
 </resources>

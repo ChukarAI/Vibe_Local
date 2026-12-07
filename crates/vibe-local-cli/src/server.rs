@@ -16,7 +16,7 @@ use vibe_local_core::catalog::{self, CatalogEntry};
 use vibe_local_core::db::SharedDb;
 use vibe_local_core::hardware::HardwareProbe;
 use vibe_local_core::{hf_crawler, recommender, util};
-use vibe_local_engine::{BackendKind, ChatMessage, Engine, LoadRequest};
+use vibe_local_engine::{ChatMessage, Engine, LoadRequest, SamplingParams};
 
 pub const DEFAULT_PORT: u16 = 20129;
 const MAX_BODY_BYTES: u64 = 8 * 1024 * 1024;
@@ -518,6 +518,13 @@ fn route(
             let strip = value["strip_think"].as_bool() == Some(true)
                 || request_header(request, "X-Vibe-Strip-Think").as_deref() == Some("1");
             let max_tokens = value["max_tokens"].as_u64().unwrap_or(512).min(8192) as u32;
+            // Sampling fields are optional; absent = today's defaults
+            // (temperature 0.0). Invalid values are a 400, not a 500:
+            // the caller sent nonsense, the engine is fine.
+            let sampling = match SamplingParams::from_json_value(&value) {
+                Ok(s) => s,
+                Err(e) => return Ok(err_json(400, &e.to_string())),
+            };
             // The full OpenAI message array reaches llama-server unflattened
             // (system role + multi-turn intact); the builtin fallback
             // flattens internally and stays labeled builtin-microeval.
@@ -537,13 +544,16 @@ fn route(
                 state
                     .config
                     .engine
-                    .chat_messages(messages, strip, max_tokens)?
+                    .chat_messages_with_sampling(messages, strip, max_tokens, sampling)?
             } else {
                 let prompt = value["prompt"].as_str().unwrap_or("");
                 if prompt.trim().is_empty() {
                     return Ok(err_json(400, "messages or prompt required"));
                 }
-                state.config.engine.chat(prompt, strip, max_tokens)?
+                state
+                    .config
+                    .engine
+                    .chat_with_sampling(prompt, strip, max_tokens, sampling)?
             };
             // reply.model is captured at inference time — a follow-up
             // status() would queue behind other chats and could time out.
@@ -776,21 +786,10 @@ fn vibemark_route(request: &mut Request, state: &AppState) -> HttpResult {
     if let Some(path) = value["path"].as_str() {
         let status = state.config.engine.status()?;
         if status.loaded_model.as_deref() != Some(path) {
-            state.config.engine.load(LoadRequest {
-                path: path.to_string(),
-                backend: value["backend"].as_str().unwrap_or("cpu").to_string(),
-                ngl: value["ngl"].as_u64().unwrap_or(0) as u32,
-                ctx: value["ctx"].as_u64().unwrap_or(0) as u32,
-                draft_model_path: value["draft_model_path"].as_str().map(String::from),
-                draft_ngl: value["draft_ngl"].as_i64().map(|v| v as i32),
-                draft_max: value["draft_max"].as_u64().map(|v| v as u32),
-                mmproj_path: value["mmproj_path"].as_str().map(String::from),
-                embedding: value["embedding"].as_bool().unwrap_or(false),
-                backend_kind: serde_json::from_value::<Option<BackendKind>>(
-                    value["backend_kind"].clone(),
-                )
-                .unwrap_or(None),
-            })?;
+            state
+                .config
+                .engine
+                .load(LoadRequest::from_json_value(&value))?;
         }
     }
     let budget = value["budget_secs"].as_u64().unwrap_or(15);
@@ -839,19 +838,7 @@ fn prewarm_route(request: &mut Request, state: &AppState) -> HttpResult {
         state.prewarm_running.store(false, Ordering::SeqCst);
         return Ok(ok_json(json!({"ok": true, "state": "already_loaded"})));
     }
-    let req = LoadRequest {
-        path: path.to_string(),
-        backend: value["backend"].as_str().unwrap_or("cpu").to_string(),
-        ngl: value["ngl"].as_u64().unwrap_or(0) as u32,
-        ctx: value["ctx"].as_u64().unwrap_or(0) as u32,
-        draft_model_path: value["draft_model_path"].as_str().map(String::from),
-        draft_ngl: value["draft_ngl"].as_i64().map(|v| v as i32),
-        draft_max: value["draft_max"].as_u64().map(|v| v as u32),
-        mmproj_path: value["mmproj_path"].as_str().map(String::from),
-        embedding: value["embedding"].as_bool().unwrap_or(false),
-        backend_kind: serde_json::from_value::<Option<BackendKind>>(value["backend_kind"].clone())
-            .unwrap_or(None),
-    };
+    let req = LoadRequest::from_json_value(&value);
     let engine = Arc::clone(&state.config.engine);
     let flag = Arc::clone(&state.prewarm_running);
     if let Err(e) = std::thread::Builder::new()
@@ -1363,6 +1350,84 @@ mod tests {
             ]}]}))
             .unwrap();
         assert_eq!(resp.status(), 200);
+    }
+
+    #[test]
+    fn chat_completions_sampling_params() {
+        let (_h, base) = test_state(false, None);
+        // Load the tiny fixture so the builtin answers.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tiny-Q4_K_M.gguf");
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&vibe_local_core::gguf::GGUF_MAGIC.to_le_bytes());
+        bytes.extend_from_slice(&3u32.to_le_bytes());
+        bytes.extend_from_slice(&0u64.to_le_bytes());
+        bytes.extend_from_slice(&1u64.to_le_bytes());
+        let key = b"general.architecture";
+        bytes.extend_from_slice(&(key.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(key);
+        bytes.extend_from_slice(&8u32.to_le_bytes());
+        let val = b"llama";
+        bytes.extend_from_slice(&(val.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(val);
+        std::fs::write(&path, bytes).unwrap();
+        ureq::post(&format!("{base}/api/load"))
+            .set("Content-Type", "application/json")
+            .send_json(json!({"path": path.to_string_lossy().into_owned()}))
+            .unwrap();
+        // Valid sampling is accepted; the builtin stays deterministic.
+        let resp = ureq::post(&format!("{base}/v1/chat/completions"))
+            .set("Content-Type", "application/json")
+            .send_json(json!({
+                "messages": [{"role": "user", "content": "What is 21 * 2?"}],
+                "temperature": 0.7,
+                "top_p": 0.9,
+                "top_k": 40,
+                "seed": 42,
+            }))
+            .unwrap();
+        assert_eq!(resp.status(), 200);
+        let v: serde_json::Value = resp.into_json().unwrap();
+        assert!(
+            v["choices"][0]["message"]["content"]
+                .as_str()
+                .unwrap()
+                .contains("42")
+        );
+        // The single-prompt fallback forwards sampling the same way.
+        let resp = ureq::post(&format!("{base}/v1/chat/completions"))
+            .set("Content-Type", "application/json")
+            .send_json(json!({
+                "prompt": "What is 21 * 2?",
+                "temperature": 0.7,
+            }))
+            .unwrap();
+        assert_eq!(resp.status(), 200);
+        // Out-of-range sampling is a 400 with a field-naming error.
+        let err = ureq::post(&format!("{base}/v1/chat/completions"))
+            .set("Content-Type", "application/json")
+            .send_json(json!({
+                "messages": [{"role": "user", "content": "hi"}],
+                "temperature": 5.0,
+            }))
+            .unwrap_err();
+        assert!(matches!(err, ureq::Error::Status(400, _)));
+        if let ureq::Error::Status(_, resp) = err {
+            let body: serde_json::Value = resp.into_json().unwrap();
+            assert!(
+                body["error"].as_str().unwrap().contains("temperature"),
+                "{body}"
+            );
+        }
+        // Wrong-typed sampling is a 400 too.
+        let err = ureq::post(&format!("{base}/v1/chat/completions"))
+            .set("Content-Type", "application/json")
+            .send_json(json!({
+                "messages": [{"role": "user", "content": "hi"}],
+                "top_k": "forty",
+            }))
+            .unwrap_err();
+        assert!(matches!(err, ureq::Error::Status(400, _)));
     }
 
     #[test]

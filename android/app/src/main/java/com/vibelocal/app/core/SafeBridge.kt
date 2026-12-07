@@ -40,8 +40,8 @@ object SafeBridge {
     fun loadModel(configJson: String): BridgeResult =
         invoke { VibeLocalBridge.loadModel(configJson) }
 
-    fun chatMessages(messagesJson: String, stripThink: Boolean): BridgeResult =
-        invoke { VibeLocalBridge.chatMessages(messagesJson, stripThink) }
+    fun chatMessages(messagesJson: String, stripThink: Boolean, samplingJson: String = "{}"): BridgeResult =
+        invoke { VibeLocalBridge.chatMessages(messagesJson, stripThink, samplingJson) }
 
     fun unloadModel(): BridgeResult = invoke { VibeLocalBridge.unloadModel() }
 

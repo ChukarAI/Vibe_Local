@@ -170,7 +170,9 @@ class VibeRepository(
      * Native mode: direct JNI `loadModel` with a LoadRequest JSON
      * (path / backend / ngl / ctx plus optional draft_model_path,
      * mmproj_path and embedding). HTTP fallback (no native lib):
-     * POST /api/load against the configured Vibe-Link host.
+     * POST /api/load against the configured Vibe-Link host. The advanced
+     * parameters are all nullable: null means "do not pass the flag"
+     * (llama-server default), so existing callers keep today's behavior.
      */
     suspend fun loadModel(
         path: String,
@@ -180,6 +182,14 @@ class VibeRepository(
         draftModelPath: String? = null,
         mmprojPath: String? = null,
         embedding: Boolean = false,
+        nBatch: Int? = null,
+        nUbatch: Int? = null,
+        nThreads: Int? = null,
+        useMlock: Boolean? = null,
+        useMmap: Boolean? = null,
+        flashAttn: String? = null,
+        cacheTypeK: String? = null,
+        cacheTypeV: String? = null,
     ): Result<Unit> =
         withContext(Dispatchers.IO) {
             if (nativeAvailable) {
@@ -191,6 +201,14 @@ class VibeRepository(
                 if (!draftModelPath.isNullOrBlank()) config.put("draft_model_path", draftModelPath)
                 if (!mmprojPath.isNullOrBlank()) config.put("mmproj_path", mmprojPath)
                 if (embedding) config.put("embedding", true)
+                nBatch?.let { config.put("n_batch", it) }
+                nUbatch?.let { config.put("n_ubatch", it) }
+                nThreads?.let { config.put("n_threads", it) }
+                useMlock?.let { config.put("use_mlock", it) }
+                useMmap?.let { config.put("use_mmap", it) }
+                flashAttn?.takeIf { it.isNotBlank() }?.let { config.put("flash_attn", it) }
+                cacheTypeK?.takeIf { it.isNotBlank() }?.let { config.put("cache_type_k", it) }
+                cacheTypeV?.takeIf { it.isNotBlank() }?.let { config.put("cache_type_v", it) }
                 return@withContext bridgeToResult(SafeBridge.loadModel(config.toString())) { }
             }
             val base = prepareHttp()
@@ -198,8 +216,42 @@ class VibeRepository(
             if (ensured.isFailure) {
                 return@withContext Result.failure(ensured.exceptionOrNull() ?: IOException("Server start failed"))
             }
-            http.load(base, path, backend, ngl, ctx)
+            http.load(
+                base, path, backend, ngl, ctx,
+                nBatch = nBatch, nUbatch = nUbatch, nThreads = nThreads,
+                useMlock = useMlock, useMmap = useMmap, flashAttn = flashAttn,
+                cacheTypeK = cacheTypeK, cacheTypeV = cacheTypeV,
+            )
         }
+
+    /**
+     * Loads a model with the advanced defaults from Settings (batch,
+     * threads, mlock/mmap, flash attention, KV cache types). The mapping
+     * from prefs to [LoadRequest] fields lives here and nowhere else, so
+     * the chat and models screens can never drift apart.
+     */
+    suspend fun loadModelWithDefaults(
+        path: String,
+        backend: String?,
+        ngl: Int,
+        ctx: Int,
+        draftModelPath: String? = null,
+        mmprojPath: String? = null,
+        embedding: Boolean = false,
+    ): Result<Unit> = loadModel(
+        path, backend, ngl, ctx,
+        draftModelPath = draftModelPath,
+        mmprojPath = mmprojPath,
+        embedding = embedding,
+        nBatch = prefs.defaultNBatch,
+        nUbatch = prefs.defaultNUbatch,
+        nThreads = prefs.defaultNThreads,
+        useMlock = prefs.defaultMlock?.let { it == "on" },
+        useMmap = prefs.defaultMmap?.let { it == "on" },
+        flashAttn = prefs.defaultFlashAttn,
+        cacheTypeK = prefs.defaultCacheTypeK,
+        cacheTypeV = prefs.defaultCacheTypeV,
+    )
 
     suspend fun unloadModel(): Result<Unit> = withContext(Dispatchers.IO) {
         if (nativeAvailable) {
@@ -240,9 +292,11 @@ class VibeRepository(
      * POST /v1/chat/completions with the extra strip_think flag.
      * [history] must already include the newest user message. [prompt] is
      * the latest user text, kept for call-site compatibility.
+     * [sampling] is forwarded to the engine (native) or the remote server
+     * (HTTP); absent fields mean the engine default.
      */
-    suspend fun chat(prompt: String, history: List<ChatMessage>, stripThink: Boolean): Result<String> =
-        chatJson(buildMessagesArray(history), stripThink)
+    suspend fun chat(prompt: String, history: List<ChatMessage>, stripThink: Boolean, sampling: GenerationSettings = GenerationSettings.DEFAULT): Result<String> =
+        chatJson(buildMessagesArray(history), stripThink, sampling)
 
     /**
      * Same as [chat] but with a caller-built messages array. Used for
@@ -251,16 +305,20 @@ class VibeRepository(
      * preserves verbatim for llama-server (the builtin fallback reads only
      * the text parts). Plain-string messages behave exactly like [chat].
      */
-    suspend fun chatJson(messagesJson: JSONArray, stripThink: Boolean): Result<String> =
+    suspend fun chatJson(messagesJson: JSONArray, stripThink: Boolean, sampling: GenerationSettings = GenerationSettings.DEFAULT): Result<String> =
         withContext(Dispatchers.IO) {
             if (nativeAvailable) {
                 bridgeToResult(
-                    SafeBridge.chatMessages(messagesJson.toString(), stripThink),
+                    SafeBridge.chatMessages(
+                        messagesJson.toString(),
+                        stripThink,
+                        sampling.toSamplingJson().toString(),
+                    ),
                 ) { data ->
                     extractChatContent(data) ?: throw JSONException("No content in chat response")
                 }
             } else {
-                http.chat(prepareHttp(), messagesJson, model = null, stripThink = stripThink)
+                http.chat(prepareHttp(), messagesJson, model = null, stripThink = stripThink, sampling = sampling)
             }
         }
 

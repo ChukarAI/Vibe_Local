@@ -82,6 +82,14 @@ pub fn bench(
         mmproj_path: None,
         embedding: false,
         backend_kind: None,
+        n_batch: None,
+        n_ubatch: None,
+        n_threads: None,
+        use_mlock: None,
+        use_mmap: None,
+        flash_attn: None,
+        cache_type_k: None,
+        cache_type_v: None,
     })?;
     let result = engine.vibemark(budget_secs)?;
     engine.unload();

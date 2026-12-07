@@ -38,10 +38,11 @@ import com.vibelocal.app.data.GenerationSettings
  * thinking toggle. Applies to this session only ("Apply"), or becomes the
  * default for new chats ("Save as default").
  *
- * Honest limit (see [GenerationSettings] KDoc): the engine currently
- * hardcodes temperature 0.0, so these settings are stored and shown, but
- * only max tokens and the thinking toggle take effect today. The sheet
- * says so in its header instead of pretending otherwise.
+ * The engine applies these (see [GenerationSettings] KDoc): native mode
+ * forwards them through JNI to the engine, which puts them in the
+ * llama-server `/v1/chat/completions` body; the HTTP mode forwards them
+ * to the remote Vibe-Link server the same way. The builtin-microeval
+ * fallback applies only `maxTokens` and ignores the rest.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,12 +53,15 @@ fun GenerationSettingsSheet(
     onDismiss: () -> Unit,
 ) {
     // The sheet edits concrete values; a stored null ("use default") is
-    // shown as the usual default for that control.
+    // shown as the usual default for that control. Values are coerced into
+    // the engine's accepted ranges so a preset saved by an older build
+    // (which allowed top_p 0.0 or max_tokens 0) can never send a value the
+    // engine rejects.
     var temperature by remember { mutableStateOf(initial.temperature ?: 0.7f) }
     var topK by remember { mutableStateOf(initial.topK ?: 40) }
-    var topP by remember { mutableStateOf(initial.topP ?: 0.9f) }
+    var topP by remember { mutableStateOf((initial.topP ?: 0.9f).coerceIn(0.01f, 1f)) }
     var minP by remember { mutableStateOf(initial.minP ?: 0.0f) }
-    var maxTokens by remember { mutableStateOf(initial.maxTokens ?: 512) }
+    var maxTokens by remember { mutableStateOf((initial.maxTokens ?: 512).coerceIn(1, 8192)) }
     var seed by remember { mutableStateOf(initial.seed ?: -1) }
     var repeatPenalty by remember { mutableStateOf(initial.repeatPenalty ?: 1.0f) }
     var frequencyPenalty by remember { mutableStateOf(initial.frequencyPenalty ?: 0.0f) }
@@ -108,7 +112,7 @@ fun GenerationSettingsSheet(
             SliderRow(
                 label = stringResource(R.string.gen_top_p, topP),
                 value = topP,
-                range = 0f..1f,
+                range = 0.01f..1f,
                 onChange = { topP = it },
             )
             SliderRow(
@@ -144,7 +148,7 @@ fun GenerationSettingsSheet(
             NumberRow(
                 label = stringResource(R.string.gen_max_tokens),
                 value = maxTokens.toString(),
-                onChange = { maxTokens = it.toIntOrNull()?.coerceIn(0, 8192) ?: maxTokens },
+                onChange = { maxTokens = it.toIntOrNull()?.coerceIn(1, 8192) ?: maxTokens },
             )
             NumberRow(
                 label = stringResource(R.string.gen_seed),

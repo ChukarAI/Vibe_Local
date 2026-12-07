@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,12 +47,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,6 +71,7 @@ import com.vibelocal.app.ui.theme.TextSecondary
 import com.vibelocal.app.ui.theme.OkGreen
 import com.vibelocal.app.ui.theme.DangerRed
 import com.vibelocal.app.ui.theme.AccentViolet
+import com.vibelocal.app.ui.common.PalColorDot
 import com.vibelocal.app.ui.common.SectionCard
 
 import kotlinx.coroutines.launch
@@ -97,13 +104,19 @@ fun ChatScreen(
     var menuExpanded by remember { mutableStateOf(false) }
     var pickerSheet by remember { mutableStateOf(false) }
     var settingsSheet by remember { mutableStateOf(false) }
+    var modelSettingsSheet by remember { mutableStateOf(false) }
     var renameDialog by remember { mutableStateOf(false) }
     var exportDialog by remember { mutableStateOf(false) }
     var deleteDialog by remember { mutableStateOf(false) }
     var editingIndex by remember { mutableStateOf<Int?>(null) }
-    var editingText by remember { mutableStateOf("") }
+    // Typed text survives rotation (remember would lose it).
+    var editingText by rememberSaveable { mutableStateOf("") }
     var exportText by remember { mutableStateOf<String?>(null) }
-    var input by remember { mutableStateOf("") }
+    var input by rememberSaveable { mutableStateOf("") }
+
+    // Re-read prefs changed on other screens (Settings, Models) each time
+    // this screen is shown; the ViewModel otherwise holds init-time values.
+    LaunchedEffect(Unit) { viewModel.refreshPrefs() }
 
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(maxItems = 5),
@@ -114,7 +127,13 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     LaunchedEffect(state.messages.size) {
         if (state.messages.isNotEmpty()) {
-            listState.animateScrollToItem(state.messages.lastIndex)
+            // Follow new messages only when the user is already near the
+            // bottom; scrolling up to read history must not yank them down.
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
+            val atBottom = lastVisible == null || lastVisible >= state.messages.lastIndex - 1
+            if (atBottom) {
+                listState.animateScrollToItem(state.messages.lastIndex)
+            }
         }
     }
 
@@ -155,6 +174,10 @@ fun ChatScreen(
                         onClick = { menuExpanded = false; settingsSheet = true },
                     )
                     DropdownMenuItem(
+                        text = { Text(stringResource(R.string.chat_menu_model_settings)) },
+                        onClick = { menuExpanded = false; modelSettingsSheet = true },
+                    )
+                    DropdownMenuItem(
                         text = { Text(stringResource(R.string.chat_menu_rename)) },
                         onClick = { menuExpanded = false; renameDialog = true },
                     )
@@ -187,6 +210,19 @@ fun ChatScreen(
                 onClear = { viewModel.setPal(null) },
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
             )
+        }
+
+        // Live RAM chip (Settings toggle "Show memory usage"). The memory
+        // guard already polls this; the chip only makes it visible.
+        if (state.showMemoryUsage) {
+            state.availMb?.let { mb ->
+                Text(
+                    text = stringResource(R.string.chat_ram_free, mb),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
         }
 
         if (state.models.isEmpty()) {
@@ -244,7 +280,7 @@ fun ChatScreen(
                     },
                     onEditCancel = { editingIndex = null },
                     onCopy = { clipboard.setText(AnnotatedString(message.content)) },
-                    onRegenerate = viewModel::regenerate,
+                    onRegenerate = { viewModel.regenerateFrom(index) },
                     onEdit = {
                         editingIndex = index
                         editingText = message.content
@@ -333,6 +369,26 @@ fun ChatScreen(
         )
     }
 
+    if (modelSettingsSheet) {
+        ModelSettingsSheet(
+            ngl = state.ngl,
+            ctx = state.ctx,
+            backendOverride = state.backendOverride,
+            mmprojPath = state.mmprojPath,
+            embedding = state.embedding,
+            models = state.models,
+            onApply = { ngl, ctx, backend, mmproj, embedding ->
+                viewModel.setNgl(ngl)
+                viewModel.setCtx(ctx)
+                viewModel.setBackendOverride(backend)
+                viewModel.setMmproj(mmproj)
+                viewModel.setEmbedding(embedding)
+                modelSettingsSheet = false
+            },
+            onDismiss = { modelSettingsSheet = false },
+        )
+    }
+
     if (settingsSheet) {
         GenerationSettingsSheet(
             initial = state.generation,
@@ -349,7 +405,7 @@ fun ChatScreen(
     }
 
     if (renameDialog) {
-        var title by remember { mutableStateOf(state.sessionTitle) }
+        var title by rememberSaveable { mutableStateOf(state.sessionTitle) }
         AlertDialog(
             onDismissRequest = { renameDialog = false },
             title = { Text(stringResource(R.string.chat_rename_title)) },
@@ -449,6 +505,8 @@ private fun PalChip(pal: Pal, onClear: () -> Unit, modifier: Modifier = Modifier
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        PalColorDot(colorHex = pal.colorHex)
+        Spacer(Modifier.width(8.dp))
         Text(
             text = stringResource(R.string.chat_pal_active, pal.name),
             style = MaterialTheme.typography.bodySmall,
@@ -625,6 +683,13 @@ private fun MessageBubble(
 }
 
 /** Renders plain text with ``` fenced code blocks kept as monospace blocks. */
+/**
+ * Renders a Markdown subset, hand-rolled (no library): fenced code
+ * blocks, headers (#/##/###), bullet and numbered lists, and inline
+ * bold (**x**), italic (*x* / _x_) and inline code (`x`). Links are
+ * deliberately NOT rendered as clickable in v1 — a URL stays plain
+ * text (copyable via long-press) until click handling is added.
+ */
 @Composable
 private fun MessageContent(text: String) {
     val segments = remember(text) { splitCodeFences(text) }
@@ -633,16 +698,219 @@ private fun MessageContent(text: String) {
             if (isCode) {
                 Text(
                     text = content,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(
+                            MaterialTheme.colorScheme.surfaceContainerHighest,
+                            shape = MaterialTheme.shapes.small,
+                        )
                         .padding(8.dp),
                 )
             } else {
-                Text(text = content)
+                for (block in splitMarkdownBlocks(content)) {
+                    when (block) {
+                        is MarkdownBlock.Header -> {
+                            val style = when (block.level) {
+                                1 -> MaterialTheme.typography.titleLarge
+                                2 -> MaterialTheme.typography.titleMedium
+                                else -> MaterialTheme.typography.titleSmall
+                            }
+                            Text(
+                                text = inlineAnnotated(block.text),
+                                style = style.copy(fontWeight = FontWeight.Bold),
+                            )
+                        }
+                        is MarkdownBlock.List -> {
+                            Column(modifier = Modifier.padding(start = 8.dp)) {
+                                for (item in block.items) {
+                                    Row {
+                                        Text(
+                                            text = item.marker,
+                                            modifier = Modifier.width(24.dp),
+                                        )
+                                        Text(
+                                            text = inlineAnnotated(item.text),
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        is MarkdownBlock.Paragraph -> {
+                            Text(text = inlineAnnotated(block.text))
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+/** One block of prose inside a non-code segment. */
+private sealed interface MarkdownBlock {
+    data class Header(val level: Int, val text: String) : MarkdownBlock
+    data class List(val items: kotlin.collections.List<ListItem>) : MarkdownBlock
+    data class Paragraph(val text: String) : MarkdownBlock
+}
+
+private data class ListItem(val marker: String, val text: String)
+
+/** Splits prose into headers, lists and paragraphs. */
+private fun splitMarkdownBlocks(text: String): List<MarkdownBlock> {
+    val blocks = mutableListOf<MarkdownBlock>()
+    val paragraph = StringBuilder()
+    var listItems: MutableList<ListItem>? = null
+
+    fun flushParagraph() {
+        val t = paragraph.toString().trim()
+        if (t.isNotEmpty()) blocks += MarkdownBlock.Paragraph(t)
+        paragraph.clear()
+    }
+
+    fun flushList() {
+        listItems?.takeIf { it.isNotEmpty() }?.let { blocks += MarkdownBlock.List(it) }
+        listItems = null
+    }
+
+    for (rawLine in text.split('\n')) {
+        val line = rawLine.trimStart()
+        val headerLevel = when {
+            line.startsWith("# ") -> 1
+            line.startsWith("## ") -> 2
+            line.startsWith("### ") -> 3
+            else -> 0
+        }
+        when {
+            headerLevel > 0 -> {
+                flushParagraph()
+                flushList()
+                val headerText = line.drop(headerLevel + 1).trim()
+                if (headerText.isNotEmpty()) {
+                    blocks += MarkdownBlock.Header(headerLevel, headerText)
+                }
+            }
+            line.startsWith("- ") || line.startsWith("* ") -> {
+                flushParagraph()
+                if (listItems == null) listItems = mutableListOf()
+                listItems!!.add(ListItem("•", line.drop(2).trim()))
+            }
+            NUMBERED_ITEM.find(line) != null -> {
+                flushParagraph()
+                if (listItems == null) listItems = mutableListOf()
+                val match = NUMBERED_ITEM.find(line)!!
+                listItems!!.add(ListItem("${match.groupValues[1]}.", match.groupValues[2].trim()))
+            }
+            line.isBlank() -> {
+                flushParagraph()
+                flushList()
+            }
+            else -> {
+                flushList()
+                if (paragraph.isNotEmpty()) paragraph.append('\n')
+                paragraph.append(rawLine)
+            }
+        }
+    }
+    flushParagraph()
+    flushList()
+    return blocks
+}
+
+private val NUMBERED_ITEM = Regex("""^(\d+)[.)] (.+)$""")
+
+/**
+ * Inline formatting for one paragraph: **bold**, *italic* / _italic_,
+ * `inline code`. A marker only counts when it can open (next char is
+ * not whitespace) or close (previous char is not whitespace) and a
+ * matching partner exists — so "2 * 3 = 6" and "a*b" stay literal.
+ */
+private fun inlineAnnotated(text: String): AnnotatedString {
+    val builder = AnnotatedString.Builder()
+    var bold = false
+    var italic = false
+    var i = 0
+
+    fun appendRun(run: String) {
+        if (run.isEmpty()) return
+        if (bold || italic) {
+            builder.pushStyle(
+                SpanStyle(
+                    fontWeight = if (bold) FontWeight.Bold else null,
+                    fontStyle = if (italic) FontStyle.Italic else null,
+                ),
+            )
+            builder.append(run)
+            builder.pop()
+        } else {
+            builder.append(run)
+        }
+    }
+
+    while (i < text.length) {
+        when {
+            text.startsWith("**", i) -> {
+                if (bold && canClose(text, i)) {
+                    bold = false; i += 2
+                } else if (!bold && canOpen(text, i, 2) && hasPartner(text, i + 2, "**")) {
+                    bold = true; i += 2
+                } else {
+                    appendRun("**"); i += 2
+                }
+            }
+            text[i] == '*' || text[i] == '_' -> {
+                val marker = text[i].toString()
+                if (italic && canClose(text, i)) {
+                    italic = false; i++
+                } else if (!italic && canOpen(text, i, 1) && hasPartner(text, i + 1, marker)) {
+                    italic = true; i++
+                } else {
+                    appendRun(marker); i++
+                }
+            }
+            text[i] == '`' -> {
+                val end = text.indexOf('`', i + 1)
+                if (end < 0) {
+                    appendRun("`"); i++
+                } else {
+                    builder.pushStyle(SpanStyle(fontFamily = FontFamily.Monospace))
+                    builder.append(text.substring(i + 1, end))
+                    builder.pop()
+                    i = end + 1
+                }
+            }
+            else -> {
+                var j = i
+                while (j < text.length && text[j] != '*' && text[j] != '_' && text[j] != '`') j++
+                appendRun(text.substring(i, j))
+                i = j
+            }
+        }
+    }
+    return builder.toAnnotatedString()
+}
+
+/** The char after a marker of [len] is not whitespace / end of text. */
+private fun canOpen(text: String, at: Int, len: Int): Boolean {
+    val next = at + len
+    return next < text.length && !text[next].isWhitespace()
+}
+
+/** The char before a marker is not whitespace / start of text. */
+private fun canClose(text: String, at: Int): Boolean {
+    return at > 0 && !text[at - 1].isWhitespace()
+}
+
+/** A closing partner for [marker] exists at or after [from]. */
+private fun hasPartner(text: String, from: Int, marker: String): Boolean {
+    var j = from
+    while (j < text.length) {
+        val idx = text.indexOf(marker, j)
+        if (idx < 0) return false
+        if (canClose(text, idx)) return true
+        j = idx + 1
+    }
+    return false
 }
 
 private fun splitCodeFences(text: String): List<Pair<Boolean, String>> {

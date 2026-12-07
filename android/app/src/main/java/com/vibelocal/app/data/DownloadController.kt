@@ -53,6 +53,13 @@ class DownloadController(
     private val jobs = ConcurrentHashMap<String, Job>()
 
     /**
+     * The candidate that started each download, kept so a failed download
+     * can be retried after the detail sheet that started it is closed.
+     * Keyed by the sanitized filename, same as [_states].
+     */
+    private val meta = ConcurrentHashMap<String, ModelCandidate>()
+
+    /**
      * Enqueues a download. Returns null on success, or a user-facing error
      * string when the request was refused.
      */
@@ -60,8 +67,11 @@ class DownloadController(
         if (!candidate.isDownloadUrlTrusted) {
             return context.getString(R.string.download_invalid_url)
         }
-        val filename = candidate.filename
-        if (filename.isBlank()) return context.getString(R.string.common_unknown_error)
+        // The filename comes from the HF API (a repo sibling name) and may
+        // carry a directory component; flatten it to a bare name so neither
+        // the staging path nor the DownloadManager destination can escape.
+        val filename = DataDirManager.sanitizeModelFilename(candidate.filename)
+            ?: return context.getString(R.string.common_unknown_error)
         if (activeIds.containsKey(filename)) return null
         if (dataDirs.listModels().any { it.name == filename }) {
             return context.getString(R.string.download_already_exists)
@@ -78,6 +88,7 @@ class DownloadController(
                 .setDestinationInExternalFilesDir(context, STAGING_DIR, filename)
             val id = manager.enqueue(request)
             activeIds[filename] = id
+            meta[filename] = candidate
             put(filename, DownloadState(filename, Status.QUEUED, 0f))
             jobs[filename] = scope.launch { poll(filename, id) }
             null
@@ -86,12 +97,23 @@ class DownloadController(
         }
     }
 
+    /**
+     * Re-starts a failed download from the candidate remembered in [start].
+     * Returns null on success, or a user-facing error string. Without this
+     * the Retry button could never work: the detail sheet that held the
+     * candidate is closed when a download fails.
+     */
+    fun retry(filename: String): String? {
+        val candidate = meta[filename] ?: return context.getString(R.string.common_unknown_error)
+        return start(candidate)
+    }
+
     fun cancel(filename: String) {
         activeIds[filename]?.let { manager.remove(it) }
         jobs[filename]?.cancel()
         activeIds.remove(filename)
         jobs.remove(filename)
-        put(filename, DownloadState(filename, Status.FAILED, null, "Canceled"))
+        put(filename, DownloadState(filename, Status.FAILED, null, context.getString(R.string.download_canceled)))
     }
 
     fun clearFinished() {

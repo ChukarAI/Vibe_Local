@@ -4,5 +4,8 @@
     <color name="obsidian_surface">#131620</color>
     <color name="accent_violet">#7C5CFF</color>
     <color name="accent_cyan">#22D3EE</color>
-    <color name="ic_launcher_background">#090A0F</color>
+    <!-- Launcher background: the logo's own yellow. The mark is
+         near-black (#101010), so it is only legible on this yellow;
+         on the Obsidian background it would disappear. -->
+    <color name="ic_launcher_background">#FDCC02</color>
 </resources>

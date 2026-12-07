@@ -32,7 +32,7 @@ pub use npu::NpuBackend;
 pub use sdt::SdtBackendStub;
 pub use supervisor::{
     ChatMessage, ChatReply, EmbeddingReply, Engine, EngineConfig, EngineStatus, LoadRequest,
-    MAX_EMBED_INPUTS,
+    MAX_EMBED_INPUTS, SamplingParams,
 };
 pub use thermal::{ThermalGovernor, ThermalState};
 pub use vibemark::VibeMarkResult;

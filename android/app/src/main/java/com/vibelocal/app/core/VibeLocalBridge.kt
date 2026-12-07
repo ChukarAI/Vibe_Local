@@ -47,8 +47,10 @@ object VibeLocalBridge {
      *  mmproj_path for vision models, embedding=true for embedding mode. */
     external fun loadModel(configJson: String): String
 
-    /** JSON array of OpenAI-style {"role","content"} messages (multi-turn). */
-    external fun chatMessages(messagesJson: String, stripThink: Boolean): String
+    /** JSON array of OpenAI-style {"role","content"} messages (multi-turn).
+     *  [samplingJson] is the `GenerationSettings` wire object (sampling
+     *  fields plus optional `max_tokens`); "{}" = engine defaults. */
+    external fun chatMessages(messagesJson: String, stripThink: Boolean, samplingJson: String): String
 
     external fun unloadModel(): String
 

@@ -27,6 +27,7 @@ data class VibeMarkUiState(
     val selectedPath: String? = null,
     val running: Boolean = false,
     val elapsedSecs: Int = 0,
+    val budgetSecs: Int = BUDGET_SECS,
     val result: VibeMarkResult? = null,
     val error: String? = null,
     val submitting: Boolean = false,
@@ -92,6 +93,12 @@ class VibeMarkViewModel(private val container: AppContainer) : ViewModel() {
         _state.update { it.copy(selectedPath = path) }
     }
 
+    /** Run length (15/30/60s). Longer runs are more stable; the engine
+     *  probe takes the budget as its measurement window. */
+    fun setBudgetSecs(seconds: Int) {
+        _state.update { it.copy(budgetSecs = seconds.coerceIn(5, 300)) }
+    }
+
     fun setProfile(profile: String) {
         container.prefs.lastProfile = profile
         _state.update { it.copy(profile = profile) }
@@ -116,7 +123,7 @@ class VibeMarkViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
             container.idleTimer.touch()
-            val result = container.repository.runVibeMark(path, BUDGET_SECS)
+            val result = container.repository.runVibeMark(path, s.budgetSecs)
             ticker.cancel()
             result.fold(
                 onSuccess = { r ->
@@ -175,7 +182,7 @@ class VibeMarkViewModel(private val container: AppContainer) : ViewModel() {
             .put("ttft_ms", result.ttftMs)
             .put("peak_ram_mb", result.peakRamMb)
             .put("duration_s", result.durationS)
-            .put("budget_secs", BUDGET_SECS)
+            .put("budget_secs", s.budgetSecs)
             .put("provenance", result.provenance)
             .put("submitted_at_ms", System.currentTimeMillis())
         hardware?.let { hw ->

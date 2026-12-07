@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use vibe_local_core::util;
 
 use crate::backend::BackendKind;
-use crate::microeval::{MicroEval, strip_think, tokenize};
+use crate::microeval::{MicroEval, strip_think, tokenize, truncate_to_tokens};
 use crate::thermal::{ThermalGovernor, ThermalState};
 use crate::vibemark::{self, ProbeOutcome, VibeMarkResult};
 
@@ -58,6 +58,121 @@ pub struct LoadRequest {
     /// how to spawn llama-server.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backend_kind: Option<BackendKind>,
+    /// Prompt batch size (`--batch-size`, 1..=4096). None = llama-server
+    /// default. A larger batch uses more memory but speeds up prompt
+    /// processing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub n_batch: Option<u32>,
+    /// Physical (micro) batch size (`--ubatch-size`, 1..=4096). Must not
+    /// exceed `n_batch` when both are set. None = llama-server default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub n_ubatch: Option<u32>,
+    /// CPU threads for prompt processing (`--threads`, 1..=256).
+    /// None = llama-server default (all cores).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub n_threads: Option<u32>,
+    /// Lock the model in RAM (`--mlock`). None = llama-server default
+    /// (off). Locking can fail on memory-constrained devices; the load
+    /// then fails honestly instead of silently paging.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub use_mlock: Option<bool>,
+    /// Memory-map the model file (`--no-mmap` when false). None =
+    /// llama-server default (mmap on). Disabling mmap loads slower but
+    /// avoids mmap failures on some filesystems.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub use_mmap: Option<bool>,
+    /// Flash attention (`--flash-attn`): "auto" | "on" | "off".
+    /// None = llama-server default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flash_attn: Option<String>,
+    /// KV cache quantization (`--cache-type-k` / `--cache-type-v`).
+    /// None = llama-server default (f16).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_type_k: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_type_v: Option<String>,
+}
+
+/// Cache types llama.cpp accepts for `--cache-type-k` / `--cache-type-v`.
+pub const CACHE_TYPES: &[&str] = &["f32", "f16", "bf16", "q8_0", "q4_0", "q4_1", "iq4_nl"];
+/// Flash-attention modes llama-server accepts for `--flash-attn`.
+pub const FLASH_ATTN_MODES: &[&str] = &["auto", "on", "off"];
+
+impl LoadRequest {
+    /// Rejects out-of-range or unknown advanced parameters with a
+    /// field-naming error. Called by `load_model` before anything is
+    /// spawned, so every load path (JNI, CLI `/api/load`, prewarm,
+    /// VibeMark) gets the same check. Absent fields are always valid.
+    pub fn validate(&self) -> anyhow::Result<()> {
+        if let Some(n) = self.n_batch {
+            anyhow::ensure!((1..=4096).contains(&n), "n_batch must be 1..=4096, got {n}");
+        }
+        if let Some(n) = self.n_ubatch {
+            anyhow::ensure!(
+                (1..=4096).contains(&n),
+                "n_ubatch must be 1..=4096, got {n}"
+            );
+        }
+        if let (Some(batch), Some(ubatch)) = (self.n_batch, self.n_ubatch) {
+            anyhow::ensure!(
+                ubatch <= batch,
+                "n_ubatch ({ubatch}) must not exceed n_batch ({batch})"
+            );
+        }
+        if let Some(n) = self.n_threads {
+            anyhow::ensure!((1..=256).contains(&n), "n_threads must be 1..=256, got {n}");
+        }
+        if let Some(mode) = &self.flash_attn {
+            anyhow::ensure!(
+                FLASH_ATTN_MODES.contains(&mode.as_str()),
+                "flash_attn must be one of auto|on|off, got {mode}"
+            );
+        }
+        for (field, value) in [
+            ("cache_type_k", &self.cache_type_k),
+            ("cache_type_v", &self.cache_type_v),
+        ] {
+            if let Some(t) = value {
+                anyhow::ensure!(
+                    CACHE_TYPES.contains(&t.as_str()),
+                    "{field} must be one of f32|f16|bf16|q8_0|q4_0|q4_1|iq4_nl, got {t}"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// Lenient construction from a JSON object, for the CLI routes that
+    /// build a request field-by-field (VibeMark, prewarm): absent fields
+    /// take the serde defaults and wrong-typed fields fall back to the
+    /// default instead of failing the whole request. The strict
+    /// `/api/load` path keeps using `serde_json::from_str`, which
+    /// rejects wrong types.
+    pub fn from_json_value(value: &serde_json::Value) -> LoadRequest {
+        LoadRequest {
+            path: value["path"].as_str().unwrap_or("").to_string(),
+            backend: value["backend"].as_str().unwrap_or("cpu").to_string(),
+            ngl: value["ngl"].as_u64().unwrap_or(0) as u32,
+            ctx: value["ctx"].as_u64().unwrap_or(0) as u32,
+            draft_model_path: value["draft_model_path"].as_str().map(String::from),
+            draft_ngl: value["draft_ngl"].as_i64().map(|v| v as i32),
+            draft_max: value["draft_max"].as_u64().map(|v| v as u32),
+            mmproj_path: value["mmproj_path"].as_str().map(String::from),
+            embedding: value["embedding"].as_bool().unwrap_or(false),
+            backend_kind: serde_json::from_value::<Option<BackendKind>>(
+                value["backend_kind"].clone(),
+            )
+            .unwrap_or(None),
+            n_batch: value["n_batch"].as_u64().map(|v| v as u32),
+            n_ubatch: value["n_ubatch"].as_u64().map(|v| v as u32),
+            n_threads: value["n_threads"].as_u64().map(|v| v as u32),
+            use_mlock: value["use_mlock"].as_bool(),
+            use_mmap: value["use_mmap"].as_bool(),
+            flash_attn: value["flash_attn"].as_str().map(String::from),
+            cache_type_k: value["cache_type_k"].as_str().map(String::from),
+            cache_type_v: value["cache_type_v"].as_str().map(String::from),
+        }
+    }
 }
 
 fn is_false(v: &bool) -> bool {
@@ -234,6 +349,131 @@ impl<'de> serde::Deserialize<'de> for ChatMessage {
     }
 }
 
+/// Sampling controls for one chat generation.
+///
+/// Every field is optional: absent means "the engine default", which is
+/// exactly today's behaviour (llama-server gets `temperature: 0.0` and no
+/// other sampling key). The Kotlin `GenerationSettings` object serializes
+/// to the same field names (`temperature`, `top_p`, `top_k`, `min_p`,
+/// `repeat_penalty`, `presence_penalty`, `frequency_penalty`, `seed`).
+///
+/// `max_tokens` is deliberately NOT part of this struct: it already
+/// travels as its own parameter on `chat_messages` / `EngineCommand::Chat`
+/// (and the thermal governor halves it under throttle), so it stays the
+/// single source of truth there.
+///
+/// The builtin-microeval fallback ignores these fields — it is a
+/// deterministic template engine and cannot sample. It does honour
+/// `max_tokens` (its reply is truncated to the token cap). Sampling is
+/// only ever forwarded to a real llama-server.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct SamplingParams {
+    /// 0.0..=2.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temperature: Option<f64>,
+    /// 0.0 < top_p <= 1.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top_p: Option<f64>,
+    /// 0..=1000 (0 = disabled, per llama.cpp).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top_k: Option<i64>,
+    /// 0.0..=1.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_p: Option<f64>,
+    /// 0.0..=2.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat_penalty: Option<f64>,
+    /// -2.0..=2.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub presence_penalty: Option<f64>,
+    /// -2.0..=2.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frequency_penalty: Option<f64>,
+    /// -1 = random, otherwise 0..=u32::MAX.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<i64>,
+}
+
+impl SamplingParams {
+    /// Validate every set field against the ranges llama-server accepts.
+    /// Rejects out-of-range / non-finite values with a field-naming error;
+    /// absent fields are never an error. (A range check on f64 already
+    /// rejects NaN and infinities: neither is contained in any range.)
+    pub fn validate(&self) -> anyhow::Result<()> {
+        if let Some(t) = self.temperature {
+            anyhow::ensure!(
+                (0.0..=2.0).contains(&t),
+                "temperature {t} is out of range (0.0..=2.0)"
+            );
+        }
+        if let Some(p) = self.top_p {
+            anyhow::ensure!(
+                p > 0.0 && p <= 1.0,
+                "top_p {p} is out of range (0.0 < top_p <= 1.0)"
+            );
+        }
+        if let Some(k) = self.top_k {
+            anyhow::ensure!(
+                (0..=1000).contains(&k),
+                "top_k {k} is out of range (0..=1000)"
+            );
+        }
+        if let Some(p) = self.min_p {
+            anyhow::ensure!(
+                (0.0..=1.0).contains(&p),
+                "min_p {p} is out of range (0.0..=1.0)"
+            );
+        }
+        if let Some(p) = self.repeat_penalty {
+            anyhow::ensure!(
+                (0.0..=2.0).contains(&p),
+                "repeat_penalty {p} is out of range (0.0..=2.0)"
+            );
+        }
+        if let Some(p) = self.presence_penalty {
+            anyhow::ensure!(
+                (-2.0..=2.0).contains(&p),
+                "presence_penalty {p} is out of range (-2.0..=2.0)"
+            );
+        }
+        if let Some(p) = self.frequency_penalty {
+            anyhow::ensure!(
+                (-2.0..=2.0).contains(&p),
+                "frequency_penalty {p} is out of range (-2.0..=2.0)"
+            );
+        }
+        if let Some(s) = self.seed {
+            anyhow::ensure!(
+                s == -1 || (0..=i64::from(u32::MAX)).contains(&s),
+                "seed {s} is out of range (-1 = random, otherwise 0..=4294967295)"
+            );
+        }
+        Ok(())
+    }
+
+    /// Parse from a JSON object (extra keys, e.g. `max_tokens`, are
+    /// ignored) and validate. An empty/blank string is the default.
+    pub fn from_json_str(raw: &str) -> anyhow::Result<Self> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return Ok(Self::default());
+        }
+        let params: Self = serde_json::from_str(trimmed)
+            .map_err(|e| anyhow::anyhow!("invalid sampling JSON: {e}"))?;
+        params.validate()?;
+        Ok(params)
+    }
+
+    /// Parse from an already-decoded JSON value (a request body: extra
+    /// keys are ignored) and validate.
+    pub fn from_json_value(value: &serde_json::Value) -> anyhow::Result<Self> {
+        let params: Self = serde_json::from_value(value.clone())
+            .map_err(|e| anyhow::anyhow!("invalid sampling fields: {e}"))?;
+        params.validate()?;
+        Ok(params)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EngineStatus {
     pub loaded_model: Option<String>,
@@ -274,6 +514,7 @@ enum EngineCommand {
         messages: Vec<ChatMessage>,
         strip: bool,
         max_tokens: u32,
+        sampling: SamplingParams,
         resp: SyncSender<anyhow::Result<ChatReply>>,
     },
     VibeMark {
@@ -373,16 +614,46 @@ impl Engine {
     }
 
     pub fn chat(&self, prompt: &str, strip: bool, max_tokens: u32) -> anyhow::Result<ChatReply> {
-        self.chat_messages(vec![ChatMessage::text("user", prompt)], strip, max_tokens)
+        self.chat_with_sampling(prompt, strip, max_tokens, SamplingParams::default())
+    }
+
+    /// Single-turn chat with explicit sampling controls.
+    pub fn chat_with_sampling(
+        &self,
+        prompt: &str,
+        strip: bool,
+        max_tokens: u32,
+        sampling: SamplingParams,
+    ) -> anyhow::Result<ChatReply> {
+        self.chat_messages_with_sampling(
+            vec![ChatMessage::text("user", prompt)],
+            strip,
+            max_tokens,
+            sampling,
+        )
     }
 
     /// Multi-turn chat: the full OpenAI message array reaches llama-server
     /// intact; the builtin fallback flattens it (labeled builtin-microeval).
+    /// Uses the default sampling (temperature 0.0, no other sampling keys).
     pub fn chat_messages(
         &self,
         messages: Vec<ChatMessage>,
         strip: bool,
         max_tokens: u32,
+    ) -> anyhow::Result<ChatReply> {
+        self.chat_messages_with_sampling(messages, strip, max_tokens, SamplingParams::default())
+    }
+
+    /// Multi-turn chat with explicit sampling controls. Boundary validation
+    /// (messages, roles, sampling ranges) happens before the worker is
+    /// touched, so an invalid request fails fast without queueing.
+    pub fn chat_messages_with_sampling(
+        &self,
+        messages: Vec<ChatMessage>,
+        strip: bool,
+        max_tokens: u32,
+        sampling: SamplingParams,
     ) -> anyhow::Result<ChatReply> {
         anyhow::ensure!(!messages.is_empty(), "messages must not be empty");
         for m in &messages {
@@ -392,11 +663,13 @@ impl Engine {
                 m.role
             );
         }
+        sampling.validate()?;
         self.call(
             |tx| EngineCommand::Chat {
                 messages,
                 strip,
                 max_tokens,
+                sampling,
                 resp: tx,
             },
             Duration::from_secs(300),
@@ -545,6 +818,7 @@ fn worker_loop(
                     messages,
                     strip,
                     max_tokens,
+                    sampling,
                     resp,
                 } => {
                     thermal.poll();
@@ -569,6 +843,7 @@ fn worker_loop(
                                 &messages,
                                 strip,
                                 effective_max.max(16),
+                                &sampling,
                                 &micro,
                                 config.internal_port,
                             )
@@ -663,11 +938,79 @@ fn unload_model(loaded: &mut Option<LoadedModel>) {
     }
 }
 
+/// Build the llama-server command-line arguments for a load. Pure, so
+/// tests can assert the forwarding without spawning a server. A request
+/// with no advanced fields set produces exactly today's argument list.
+fn server_args(req: &LoadRequest, internal_port: u16) -> Vec<String> {
+    let mut args = vec![
+        "-m".to_string(),
+        req.path.clone(),
+        "--host".to_string(),
+        "127.0.0.1".to_string(),
+        "--port".to_string(),
+        internal_port.to_string(),
+        "-ngl".to_string(),
+        req.ngl.to_string(),
+        "-c".to_string(),
+        req.ctx.to_string(),
+        "-np".to_string(),
+        "1".to_string(),
+    ];
+    if let Some(n) = req.n_batch {
+        args.push("--batch-size".into());
+        args.push(n.to_string());
+    }
+    if let Some(n) = req.n_ubatch {
+        args.push("--ubatch-size".into());
+        args.push(n.to_string());
+    }
+    if let Some(n) = req.n_threads {
+        args.push("--threads".into());
+        args.push(n.to_string());
+    }
+    if req.use_mlock == Some(true) {
+        args.push("--mlock".into());
+    }
+    if req.use_mmap == Some(false) {
+        args.push("--no-mmap".into());
+    }
+    if let Some(mode) = &req.flash_attn {
+        args.push("--flash-attn".into());
+        args.push(mode.clone());
+    }
+    if let Some(t) = &req.cache_type_k {
+        args.push("--cache-type-k".into());
+        args.push(t.clone());
+    }
+    if let Some(t) = &req.cache_type_v {
+        args.push("--cache-type-v".into());
+        args.push(t.clone());
+    }
+    if let Some(draft) = &req.draft_model_path {
+        args.push("--model-draft".into());
+        args.push(draft.clone());
+        args.push("--gpu-layers-draft".into());
+        args.push(req.draft_ngl.unwrap_or(0).to_string());
+        args.push("--draft-max".into());
+        args.push(req.draft_max.unwrap_or(DEFAULT_DRAFT_MAX).to_string());
+    }
+    if let Some(mmproj) = &req.mmproj_path {
+        args.push("--mmproj".into());
+        args.push(mmproj.clone());
+    }
+    if req.embedding {
+        args.push("--embedding".into());
+    }
+    args
+}
+
 fn load_model(
     req: &LoadRequest,
     config: &EngineConfig,
     micro: &MicroEval,
 ) -> anyhow::Result<LoadedModel> {
+    // Fail fast on a bad advanced parameter before touching the disk.
+    req.validate()?;
     // The supervisor only spawns llama-server. A non-Llama backend kind
     // is a configuration error here, not a fallback to llama-server:
     // silently serving an SDT/bitnet/NPU model on the wrong runtime would
@@ -714,31 +1057,8 @@ fn load_model(
     };
 
     let mut cmd = Command::new(&binary);
-    cmd.arg("-m")
-        .arg(&req.path)
-        .arg("--host")
-        .arg("127.0.0.1")
-        .arg("--port")
-        .arg(config.internal_port.to_string())
-        .arg("-ngl")
-        .arg(req.ngl.to_string())
-        .arg("-c")
-        .arg(req.ctx.to_string())
-        .arg("-np")
-        .arg("1");
-    if let Some(draft) = &req.draft_model_path {
-        cmd.arg("--model-draft")
-            .arg(draft)
-            .arg("--gpu-layers-draft")
-            .arg(req.draft_ngl.unwrap_or(0).to_string())
-            .arg("--draft-max")
-            .arg(req.draft_max.unwrap_or(DEFAULT_DRAFT_MAX).to_string());
-    }
-    if let Some(mmproj) = &req.mmproj_path {
-        cmd.arg("--mmproj").arg(mmproj);
-    }
-    if req.embedding {
-        cmd.arg("--embedding");
+    for arg in server_args(&req, config.internal_port) {
+        cmd.arg(arg);
     }
     cmd.stdout(Stdio::null()).stderr(Stdio::null());
     match req.backend.as_str() {
@@ -788,23 +1108,59 @@ fn load_model(
     })
 }
 
+/// Build the llama-server `/v1/chat/completions` request body for one
+/// generation. Absent sampling fields fall back to exactly today's body
+/// (`temperature: 0.0`, no other sampling keys), so callers passing
+/// `SamplingParams::default()` get byte-identical behaviour. Kept as a
+/// pure function so tests can assert the forwarding without a live server.
+fn chat_completions_body(
+    messages: &[ChatMessage],
+    max_tokens: u32,
+    sampling: &SamplingParams,
+) -> serde_json::Value {
+    let mut body = serde_json::json!({
+        "messages": messages,
+        "max_tokens": max_tokens,
+        "temperature": sampling.temperature.unwrap_or(0.0),
+        "stream": false,
+    });
+    if let Some(v) = sampling.top_p {
+        body["top_p"] = serde_json::json!(v);
+    }
+    if let Some(v) = sampling.top_k {
+        body["top_k"] = serde_json::json!(v);
+    }
+    if let Some(v) = sampling.min_p {
+        body["min_p"] = serde_json::json!(v);
+    }
+    if let Some(v) = sampling.repeat_penalty {
+        body["repeat_penalty"] = serde_json::json!(v);
+    }
+    if let Some(v) = sampling.presence_penalty {
+        body["presence_penalty"] = serde_json::json!(v);
+    }
+    if let Some(v) = sampling.frequency_penalty {
+        body["frequency_penalty"] = serde_json::json!(v);
+    }
+    if let Some(v) = sampling.seed {
+        body["seed"] = serde_json::json!(v);
+    }
+    body
+}
+
 fn chat_with(
     model: &mut LoadedModel,
     messages: &[ChatMessage],
     strip: bool,
     max_tokens: u32,
+    sampling: &SamplingParams,
     micro: &MicroEval,
     port: u16,
 ) -> anyhow::Result<ChatReply> {
     let start = Instant::now();
     let (text, tokens) = if model.engine == "llama-server" {
         let url = format!("http://127.0.0.1:{port}/v1/chat/completions");
-        let body = serde_json::json!({
-            "messages": messages,
-            "max_tokens": max_tokens,
-            "temperature": 0.0,
-            "stream": false,
-        });
+        let body = chat_completions_body(messages, max_tokens, sampling);
         let resp = ureq::AgentBuilder::new()
             .timeout(Duration::from_secs(240))
             .build()
@@ -819,7 +1175,10 @@ fn chat_with(
         (text, tokens)
     } else {
         // Builtin fallback has no chat template: flatten like the Vibe-Link
-        // server's extract_prompt (System: prefix + user turns).
+        // server's extract_prompt (System: prefix + user turns). It is
+        // deterministic, so the sampling fields cannot apply and are
+        // ignored — never pretend it samples. It does honour max_tokens:
+        // the reply is truncated to the token cap.
         let mut parts = Vec::new();
         for m in messages {
             if m.role == "system" {
@@ -828,7 +1187,7 @@ fn chat_with(
                 parts.push(m.content.clone());
             }
         }
-        let text = micro.generate_text(&parts.join("\n"));
+        let text = truncate_to_tokens(&micro.generate_text(&parts.join("\n")), max_tokens as usize);
         let tokens = tokenize(&text).len() as u64;
         (text, tokens)
     };
@@ -1081,15 +1440,7 @@ mod tests {
         engine
             .load(LoadRequest {
                 path: model_path.to_string_lossy().into_owned(),
-                backend: "cpu".into(),
-                ngl: 0,
-                ctx: 2048,
-                draft_model_path: None,
-                draft_ngl: None,
-                draft_max: None,
-                mmproj_path: None,
-                embedding: false,
-                backend_kind: None,
+                ..req_for(2048, 0, "cpu")
             })
             .unwrap();
         let status = engine.status().unwrap();
@@ -1139,15 +1490,7 @@ mod tests {
         engine
             .load(LoadRequest {
                 path: model_path.to_string_lossy().into_owned(),
-                backend: "cpu".into(),
-                ngl: 0,
-                ctx: 0,
-                draft_model_path: None,
-                draft_ngl: None,
-                draft_max: None,
-                mmproj_path: None,
-                embedding: false,
-                backend_kind: None,
+                ..req_for(0, 0, "cpu")
             })
             .unwrap();
         let reply = engine
@@ -1217,6 +1560,319 @@ mod tests {
     }
 
     #[test]
+    fn sampling_params_validation_ranges() {
+        // Boundaries are valid.
+        let ok = SamplingParams {
+            temperature: Some(0.0),
+            top_p: Some(1.0),
+            top_k: Some(0),
+            min_p: Some(0.0),
+            repeat_penalty: Some(2.0),
+            presence_penalty: Some(-2.0),
+            frequency_penalty: Some(2.0),
+            seed: Some(-1),
+        };
+        assert!(ok.validate().is_ok());
+        let ok = SamplingParams {
+            temperature: Some(2.0),
+            top_p: Some(0.5),
+            top_k: Some(1000),
+            min_p: Some(1.0),
+            repeat_penalty: Some(0.0),
+            presence_penalty: Some(2.0),
+            frequency_penalty: Some(-2.0),
+            seed: Some(i64::from(u32::MAX)),
+        };
+        assert!(ok.validate().is_ok());
+        // Default (everything absent) is valid.
+        assert!(SamplingParams::default().validate().is_ok());
+        // Each field rejects out-of-range values with a field-naming error.
+        for (params, field) in [
+            (
+                SamplingParams {
+                    temperature: Some(2.5),
+                    ..Default::default()
+                },
+                "temperature",
+            ),
+            (
+                SamplingParams {
+                    temperature: Some(-0.1),
+                    ..Default::default()
+                },
+                "temperature",
+            ),
+            (
+                SamplingParams {
+                    temperature: Some(f64::NAN),
+                    ..Default::default()
+                },
+                "temperature",
+            ),
+            (
+                SamplingParams {
+                    temperature: Some(f64::INFINITY),
+                    ..Default::default()
+                },
+                "temperature",
+            ),
+            (
+                SamplingParams {
+                    top_p: Some(0.0),
+                    ..Default::default()
+                },
+                "top_p",
+            ),
+            (
+                SamplingParams {
+                    top_p: Some(1.5),
+                    ..Default::default()
+                },
+                "top_p",
+            ),
+            (
+                SamplingParams {
+                    top_k: Some(-1),
+                    ..Default::default()
+                },
+                "top_k",
+            ),
+            (
+                SamplingParams {
+                    top_k: Some(1001),
+                    ..Default::default()
+                },
+                "top_k",
+            ),
+            (
+                SamplingParams {
+                    min_p: Some(-0.1),
+                    ..Default::default()
+                },
+                "min_p",
+            ),
+            (
+                SamplingParams {
+                    min_p: Some(1.1),
+                    ..Default::default()
+                },
+                "min_p",
+            ),
+            (
+                SamplingParams {
+                    repeat_penalty: Some(2.1),
+                    ..Default::default()
+                },
+                "repeat_penalty",
+            ),
+            (
+                SamplingParams {
+                    presence_penalty: Some(2.1),
+                    ..Default::default()
+                },
+                "presence_penalty",
+            ),
+            (
+                SamplingParams {
+                    frequency_penalty: Some(-2.1),
+                    ..Default::default()
+                },
+                "frequency_penalty",
+            ),
+            (
+                SamplingParams {
+                    seed: Some(-2),
+                    ..Default::default()
+                },
+                "seed",
+            ),
+            (
+                SamplingParams {
+                    seed: Some(i64::from(u32::MAX) + 1),
+                    ..Default::default()
+                },
+                "seed",
+            ),
+        ] {
+            let err = params.validate().unwrap_err();
+            assert!(
+                err.to_string().contains(field),
+                "error for {field} should name it, got {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn sampling_params_json_round_trip() {
+        // Default serializes to an empty object: absence = today's behavior.
+        assert_eq!(
+            serde_json::to_value(SamplingParams::default()).unwrap(),
+            serde_json::json!({})
+        );
+        let full = SamplingParams {
+            temperature: Some(0.7),
+            top_p: Some(0.9),
+            top_k: Some(40),
+            min_p: Some(0.05),
+            repeat_penalty: Some(1.1),
+            presence_penalty: Some(0.3),
+            frequency_penalty: Some(-0.2),
+            seed: Some(42),
+        };
+        let wire = serde_json::to_value(&full).unwrap();
+        let back: SamplingParams = serde_json::from_value(wire).unwrap();
+        assert_eq!(back, full);
+        // Extra keys (e.g. max_tokens from the Kotlin object) are ignored.
+        let parsed = SamplingParams::from_json_value(
+            &serde_json::json!({"temperature": 0.7, "max_tokens": 256, "unknown": 1}),
+        )
+        .unwrap();
+        assert_eq!(parsed.temperature, Some(0.7));
+        // Empty/blank input is the default; malformed input is an error.
+        assert_eq!(
+            SamplingParams::from_json_str("").unwrap(),
+            SamplingParams::default()
+        );
+        assert_eq!(
+            SamplingParams::from_json_str("   ").unwrap(),
+            SamplingParams::default()
+        );
+        assert!(SamplingParams::from_json_str("{not json").is_err());
+        assert!(SamplingParams::from_json_str(r#"{"temperature": "hot"}"#).is_err());
+        assert!(SamplingParams::from_json_str(r#"{"temperature": 5.0}"#).is_err());
+    }
+
+    #[test]
+    fn chat_completions_body_defaults_match_old_body() {
+        let body = chat_completions_body(
+            &[ChatMessage::text("user", "hi")],
+            512,
+            &SamplingParams::default(),
+        );
+        // Exactly the body chat_with sent before sampling existed.
+        assert_eq!(
+            body,
+            serde_json::json!({
+                "messages": [{"role": "user", "content": "hi"}],
+                "max_tokens": 512,
+                "temperature": 0.0,
+                "stream": false,
+            })
+        );
+    }
+
+    #[test]
+    fn chat_completions_body_forwards_sampling() {
+        let body = chat_completions_body(
+            &[ChatMessage::text("user", "hi")],
+            256,
+            &SamplingParams {
+                temperature: Some(0.7),
+                top_p: Some(0.9),
+                top_k: Some(40),
+                min_p: Some(0.05),
+                repeat_penalty: Some(1.1),
+                presence_penalty: Some(0.3),
+                frequency_penalty: Some(-0.2),
+                seed: Some(42),
+            },
+        );
+        assert_eq!(body["temperature"], serde_json::json!(0.7));
+        assert_eq!(body["top_p"], serde_json::json!(0.9));
+        assert_eq!(body["top_k"], serde_json::json!(40));
+        assert_eq!(body["min_p"], serde_json::json!(0.05));
+        assert_eq!(body["repeat_penalty"], serde_json::json!(1.1));
+        assert_eq!(body["presence_penalty"], serde_json::json!(0.3));
+        assert_eq!(body["frequency_penalty"], serde_json::json!(-0.2));
+        assert_eq!(body["seed"], serde_json::json!(42));
+        assert_eq!(body["max_tokens"], serde_json::json!(256));
+    }
+
+    #[test]
+    fn chat_messages_with_sampling_builtin() {
+        let engine = Engine::start(EngineConfig::default());
+        // Invalid sampling fails fast, before the worker is touched: no
+        // model is loaded here, yet the error names the field.
+        let err = engine
+            .chat_messages_with_sampling(
+                vec![ChatMessage::text("user", "hi")],
+                true,
+                64,
+                SamplingParams {
+                    temperature: Some(5.0),
+                    ..Default::default()
+                },
+            )
+            .unwrap_err();
+        assert!(err.to_string().contains("temperature"), "got {err}");
+        if find_llama_server(None).is_some() {
+            engine.shutdown();
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let model_path = dir.path().join("tiny-Q4_K_M.gguf");
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&vibe_local_core::gguf::GGUF_MAGIC.to_le_bytes());
+        bytes.extend_from_slice(&3u32.to_le_bytes());
+        bytes.extend_from_slice(&0u64.to_le_bytes());
+        bytes.extend_from_slice(&1u64.to_le_bytes());
+        let key = b"general.architecture";
+        bytes.extend_from_slice(&(key.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(key);
+        bytes.extend_from_slice(&8u32.to_le_bytes());
+        let val = b"llama";
+        bytes.extend_from_slice(&(val.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(val);
+        std::fs::write(&model_path, bytes).unwrap();
+        engine
+            .load(LoadRequest {
+                path: model_path.to_string_lossy().into_owned(),
+                ..req_for(0, 0, "cpu")
+            })
+            .unwrap();
+        // Valid sampling is accepted; the builtin stays deterministic and
+        // labeled, and the arithmetic path still works.
+        let reply = engine
+            .chat_messages_with_sampling(
+                vec![ChatMessage::text("user", "What is 21 * 2?")],
+                true,
+                128,
+                SamplingParams {
+                    temperature: Some(0.7),
+                    top_p: Some(0.9),
+                    seed: Some(42),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert!(reply.text.contains("42"), "got {}", reply.text);
+        assert_eq!(reply.engine, "builtin-microeval");
+        // max_tokens IS honoured by the builtin: a long echo reply is cut
+        // to the token cap (the worker clamps the floor at 16).
+        let long_prompt = "The quick brown fox jumps over the lazy dog. \
+            Pack my box with five dozen liquor jugs. \
+            How vexingly quick daft zebras jump! \
+            What is the weather today?";
+        let reply = engine
+            .chat_messages_with_sampling(
+                vec![ChatMessage::text("user", long_prompt)],
+                true,
+                16,
+                SamplingParams::default(),
+            )
+            .unwrap();
+        assert_eq!(reply.engine, "builtin-microeval");
+        assert!(
+            tokenize(&reply.text).len() <= 16,
+            "reply has {} tokens: {}",
+            tokenize(&reply.text).len(),
+            reply.text
+        );
+        assert_eq!(reply.tokens_generated, tokenize(&reply.text).len() as u64);
+        engine.shutdown();
+    }
+
+    #[test]
     fn chat_messages_multimodal_builtin_uses_text_part() {
         if find_llama_server(None).is_some() {
             return; // builtin-only assertion
@@ -1240,15 +1896,7 @@ mod tests {
         engine
             .load(LoadRequest {
                 path: model_path.to_string_lossy().into_owned(),
-                backend: "cpu".into(),
-                ngl: 0,
-                ctx: 0,
-                draft_model_path: None,
-                draft_ngl: None,
-                draft_max: None,
-                mmproj_path: None,
-                embedding: false,
-                backend_kind: None,
+                ..req_for(0, 0, "cpu")
             })
             .unwrap();
         let msg = ChatMessage::from_openai(&serde_json::json!({
@@ -1272,15 +1920,7 @@ mod tests {
         let err = engine
             .load(LoadRequest {
                 path: "/nonexistent/model.gguf".into(),
-                backend: "cpu".into(),
-                ngl: 0,
-                ctx: 2048,
-                draft_model_path: None,
-                draft_ngl: None,
-                draft_max: None,
-                mmproj_path: None,
-                embedding: false,
-                backend_kind: None,
+                ..req_for(2048, 0, "cpu")
             })
             .unwrap_err();
         assert!(err.to_string().contains("not found"));
@@ -1352,6 +1992,14 @@ mod tests {
             mmproj_path: None,
             embedding: false,
             backend_kind: None,
+            n_batch: None,
+            n_ubatch: None,
+            n_threads: None,
+            use_mlock: None,
+            use_mmap: None,
+            flash_attn: None,
+            cache_type_k: None,
+            cache_type_v: None,
         }
     }
 
@@ -1424,6 +2072,153 @@ mod tests {
                 .unwrap()
                 .contains("\"backend_kind\":\"sdt\"")
         );
+        // Advanced load fields default to None and round-trip when set.
+        assert!(req.n_batch.is_none());
+        assert!(req.flash_attn.is_none());
+        let adv: LoadRequest = serde_json::from_str(
+            r#"{"path":"m.gguf","n_batch":1024,"n_ubatch":512,"n_threads":4,"use_mlock":true,"use_mmap":false,"flash_attn":"on","cache_type_k":"q8_0","cache_type_v":"q4_0"}"#,
+        )
+        .unwrap();
+        assert_eq!(adv.n_batch, Some(1024));
+        assert_eq!(adv.n_ubatch, Some(512));
+        assert_eq!(adv.n_threads, Some(4));
+        assert_eq!(adv.use_mlock, Some(true));
+        assert_eq!(adv.use_mmap, Some(false));
+        assert_eq!(adv.flash_attn.as_deref(), Some("on"));
+        assert_eq!(adv.cache_type_k.as_deref(), Some("q8_0"));
+        assert_eq!(adv.cache_type_v.as_deref(), Some("q4_0"));
+        let adv_json = serde_json::to_string(&adv).unwrap();
+        assert!(adv_json.contains("\"n_batch\":1024"));
+        assert!(adv_json.contains("\"flash_attn\":\"on\""));
+        assert!(!plain.contains("n_batch"));
+    }
+
+    #[test]
+    fn load_request_validate_rejects_bad_advanced_params() {
+        let mut req = req_for(2048, 0, "cpu");
+        assert!(req.validate().is_ok(), "all-absent must validate");
+        req.n_batch = Some(0);
+        assert!(req.validate().unwrap_err().to_string().contains("n_batch"));
+        req.n_batch = Some(4097);
+        assert!(req.validate().unwrap_err().to_string().contains("n_batch"));
+        req.n_batch = Some(512);
+        req.n_ubatch = Some(0);
+        assert!(req.validate().unwrap_err().to_string().contains("n_ubatch"));
+        req.n_ubatch = Some(1024);
+        assert!(
+            req.validate().unwrap_err().to_string().contains("n_ubatch"),
+            "ubatch above batch must fail"
+        );
+        req.n_ubatch = Some(512);
+        req.n_threads = Some(0);
+        assert!(
+            req.validate()
+                .unwrap_err()
+                .to_string()
+                .contains("n_threads")
+        );
+        req.n_threads = Some(257);
+        assert!(
+            req.validate()
+                .unwrap_err()
+                .to_string()
+                .contains("n_threads")
+        );
+        req.n_threads = Some(4);
+        req.flash_attn = Some("maybe".into());
+        assert!(
+            req.validate()
+                .unwrap_err()
+                .to_string()
+                .contains("flash_attn")
+        );
+        req.flash_attn = Some("auto".into());
+        req.cache_type_k = Some("q8_1".into());
+        assert!(
+            req.validate()
+                .unwrap_err()
+                .to_string()
+                .contains("cache_type_k")
+        );
+        req.cache_type_k = Some("q8_0".into());
+        req.cache_type_v = Some("fp8".into());
+        assert!(
+            req.validate()
+                .unwrap_err()
+                .to_string()
+                .contains("cache_type_v")
+        );
+        req.cache_type_v = Some("f16".into());
+        assert!(req.validate().is_ok(), "a full valid set must validate");
+    }
+
+    #[test]
+    fn server_args_defaults_match_today() {
+        let args = server_args(&req_for(4096, 99, "cpu"), 20129);
+        assert_eq!(
+            args,
+            vec![
+                "-m",
+                "m.gguf",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                "20129",
+                "-ngl",
+                "99",
+                "-c",
+                "4096",
+                "-np",
+                "1",
+            ],
+            "no advanced fields set must produce exactly today's args"
+        );
+    }
+
+    #[test]
+    fn server_args_forward_advanced_params() {
+        let mut req = req_for(4096, 0, "cpu");
+        req.n_batch = Some(1024);
+        req.n_ubatch = Some(512);
+        req.n_threads = Some(4);
+        req.use_mlock = Some(true);
+        req.use_mmap = Some(false);
+        req.flash_attn = Some("on".into());
+        req.cache_type_k = Some("q8_0".into());
+        req.cache_type_v = Some("q4_0".into());
+        let args = server_args(&req, 20129);
+        let joined = args.join(" ");
+        assert!(joined.contains("--batch-size 1024"), "{joined}");
+        assert!(joined.contains("--ubatch-size 512"), "{joined}");
+        assert!(joined.contains("--threads 4"), "{joined}");
+        assert!(joined.contains("--mlock"), "{joined}");
+        assert!(joined.contains("--no-mmap"), "{joined}");
+        assert!(joined.contains("--flash-attn on"), "{joined}");
+        assert!(joined.contains("--cache-type-k q8_0"), "{joined}");
+        assert!(joined.contains("--cache-type-v q4_0"), "{joined}");
+        // Explicit false/true the other way round must NOT emit the flags.
+        let mut req2 = req_for(4096, 0, "cpu");
+        req2.use_mlock = Some(false);
+        req2.use_mmap = Some(true);
+        let joined2 = server_args(&req2, 20129).join(" ");
+        assert!(!joined2.contains("--mlock"), "{joined2}");
+        assert!(!joined2.contains("--no-mmap"), "{joined2}");
+    }
+
+    #[test]
+    fn load_request_from_json_value_is_lenient() {
+        let value = serde_json::json!({
+            "path": "m.gguf",
+            "n_batch": 512,
+            "n_threads": "not-a-number",
+            "flash_attn": "off",
+        });
+        let req = LoadRequest::from_json_value(&value);
+        assert_eq!(req.path, "m.gguf");
+        assert_eq!(req.n_batch, Some(512));
+        assert_eq!(req.n_threads, None, "wrong-typed falls back to None");
+        assert_eq!(req.flash_attn.as_deref(), Some("off"));
+        assert!(req.n_ubatch.is_none());
     }
 
     #[test]

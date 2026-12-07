@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
+import com.vibelocal.app.data.AppPrefs
 import com.vibelocal.app.data.GenerationSettings
 import androidx.compose.material3.MaterialTheme
 import com.vibelocal.app.ui.theme.TextSecondary
@@ -54,6 +55,7 @@ fun SettingsScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var genSheet by remember { mutableStateOf(false) }
+    var showAdvanced by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
 
     LazyColumn(
@@ -114,6 +116,111 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,
                 )
+            }
+        }
+
+        item {
+            SectionCard(title = stringResource(R.string.settings_advanced_title)) {
+                Text(
+                    text = stringResource(R.string.settings_advanced_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                )
+                if (!showAdvanced) {
+                    TextButton(onClick = { showAdvanced = true }) {
+                        Text(stringResource(R.string.settings_advanced_show))
+                    }
+                } else {
+                    TextButton(onClick = { showAdvanced = false }) {
+                        Text(stringResource(R.string.settings_advanced_hide))
+                    }
+                    NumberField(
+                        label = stringResource(R.string.settings_n_batch),
+                        value = state.defaultNBatch?.toString() ?: "",
+                        onChange = { text ->
+                            text.toIntOrNull()?.let(viewModel::setDefaultNBatch)
+                                ?: viewModel.setDefaultNBatch(null)
+                        },
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_n_batch_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                    NumberField(
+                        label = stringResource(R.string.settings_n_ubatch),
+                        value = state.defaultNUbatch?.toString() ?: "",
+                        onChange = { text ->
+                            text.toIntOrNull()?.let(viewModel::setDefaultNUbatch)
+                                ?: viewModel.setDefaultNUbatch(null)
+                        },
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_n_ubatch_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                    NumberField(
+                        label = stringResource(R.string.settings_n_threads),
+                        value = state.defaultNThreads?.toString() ?: "",
+                        onChange = { text ->
+                            text.toIntOrNull()?.let(viewModel::setDefaultNThreads)
+                                ?: viewModel.setDefaultNThreads(null)
+                        },
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_n_threads_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                    OptionDropdown(
+                        label = stringResource(R.string.settings_mlock),
+                        value = state.defaultMlock,
+                        options = listOf(
+                            null to stringResource(R.string.settings_option_default),
+                            "on" to stringResource(R.string.settings_option_on),
+                            "off" to stringResource(R.string.settings_option_off),
+                        ),
+                        onSelect = viewModel::setDefaultMlock,
+                    )
+                    OptionDropdown(
+                        label = stringResource(R.string.settings_mmap),
+                        value = state.defaultMmap,
+                        options = listOf(
+                            null to stringResource(R.string.settings_option_default),
+                            "on" to stringResource(R.string.settings_option_on),
+                            "off" to stringResource(R.string.settings_option_off),
+                        ),
+                        onSelect = viewModel::setDefaultMmap,
+                    )
+                    OptionDropdown(
+                        label = stringResource(R.string.settings_flash_attn),
+                        value = state.defaultFlashAttn,
+                        options = listOf(
+                            null to stringResource(R.string.settings_option_default),
+                            "auto" to stringResource(R.string.settings_option_auto),
+                            "on" to stringResource(R.string.settings_option_on),
+                            "off" to stringResource(R.string.settings_option_off),
+                        ),
+                        onSelect = viewModel::setDefaultFlashAttn,
+                    )
+                    OptionDropdown(
+                        label = stringResource(R.string.settings_cache_k),
+                        value = state.defaultCacheTypeK,
+                        options = listOf(
+                            null to stringResource(R.string.settings_option_default),
+                        ) + AppPrefs.CACHE_TYPES.map { it to it },
+                        onSelect = viewModel::setDefaultCacheTypeK,
+                    )
+                    OptionDropdown(
+                        label = stringResource(R.string.settings_cache_v),
+                        value = state.defaultCacheTypeV,
+                        options = listOf(
+                            null to stringResource(R.string.settings_option_default),
+                        ) + AppPrefs.CACHE_TYPES.map { it to it },
+                        onSelect = viewModel::setDefaultCacheTypeV,
+                    )
+                }
             }
         }
 
@@ -322,5 +429,32 @@ private fun NumberField(label: String, value: String, onChange: (String) -> Unit
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth(0.35f),
         )
+    }
+}
+
+/** A label + dropdown for a tri-state (or multi-state) setting. */
+@Composable
+private fun OptionDropdown(
+    label: String,
+    value: String?,
+    options: List<Pair<String?, String>>,
+    onSelect: (String?) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(text = label, modifier = Modifier.weight(1f))
+        Box {
+            TextButton(onClick = { expanded = true }) {
+                Text(options.firstOrNull { it.first == value }?.second ?: value ?: "")
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                options.forEach { (stored, display) ->
+                    DropdownMenuItem(
+                        text = { Text(display) },
+                        onClick = { expanded = false; onSelect(stored) },
+                    )
+                }
+            }
+        }
     }
 }

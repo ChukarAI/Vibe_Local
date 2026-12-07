@@ -110,12 +110,34 @@ class VibeHttpClient {
     suspend fun status(base: String): Result<ServerStatus> =
         getJson(base, "/api/status").mapCatching { ServerStatus.fromJson(it as JSONObject) }
 
-    suspend fun load(base: String, path: String, backend: String?, ngl: Int, ctx: Int): Result<Unit> {
+    suspend fun load(
+        base: String,
+        path: String,
+        backend: String?,
+        ngl: Int,
+        ctx: Int,
+        nBatch: Int? = null,
+        nUbatch: Int? = null,
+        nThreads: Int? = null,
+        useMlock: Boolean? = null,
+        useMmap: Boolean? = null,
+        flashAttn: String? = null,
+        cacheTypeK: String? = null,
+        cacheTypeV: String? = null,
+    ): Result<Unit> {
         val body = JSONObject()
             .put("path", path)
             .put("ngl", ngl)
             .put("ctx", ctx)
         if (!backend.isNullOrBlank()) body.put("backend", backend)
+        nBatch?.let { body.put("n_batch", it) }
+        nUbatch?.let { body.put("n_ubatch", it) }
+        nThreads?.let { body.put("n_threads", it) }
+        useMlock?.let { body.put("use_mlock", it) }
+        useMmap?.let { body.put("use_mmap", it) }
+        flashAttn?.takeIf { it.isNotBlank() }?.let { body.put("flash_attn", it) }
+        cacheTypeK?.takeIf { it.isNotBlank() }?.let { body.put("cache_type_k", it) }
+        cacheTypeV?.takeIf { it.isNotBlank() }?.let { body.put("cache_type_v", it) }
         return postJson(base, "/api/load", body).map { }
     }
 
@@ -133,12 +155,22 @@ class VibeHttpClient {
         messages: JSONArray,
         model: String?,
         stripThink: Boolean,
+        sampling: GenerationSettings? = null,
     ): Result<String> {
         val body = JSONObject()
             .put("messages", messages)
             .put("stream", false)
             .put("strip_think", stripThink)
         if (!model.isNullOrBlank()) body.put("model", model)
+        // Forward the sampling fields (absent = server default); the
+        // remote Vibe-Link server accepts the same fields.
+        sampling?.toSamplingJson()?.let { s ->
+            val keys = s.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                body.put(key, s.get(key))
+            }
+        }
         return postJson(base, "/v1/chat/completions", body).mapCatching {
             extractChatContent(it) ?: throw JSONException("No assistant content in response")
         }

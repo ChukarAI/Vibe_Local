@@ -49,7 +49,14 @@ class ChatHistoryStore(private val dataDirs: DataDirManager) {
 
     private fun chatsDir(): File = File(dataDirs.dataDirPath, "chats").apply { mkdirs() }
 
-    private fun fileFor(id: String): File = File(chatsDir(), "$id.json")
+    private fun fileFor(id: String): File {
+        // Defense in depth: ids are our own UUIDs, but importJson feeds
+        // user-supplied ids here — strip anything that could escape
+        // <dataDir>/chats/ (e.g. "../"). Valid ids pass through unchanged.
+        val safe = id.replace(Regex("[^A-Za-z0-9_-]"), "_").take(64)
+            .takeIf { it.isNotBlank() } ?: newId()
+        return File(chatsDir(), "$safe.json")
+    }
 
     fun newId(): String = UUID.randomUUID().toString()
 
@@ -161,6 +168,8 @@ class ChatHistoryStore(private val dataDirs: DataDirManager) {
     /**
      * Imports sessions from an export document. Sessions whose id already
      * exists get a fresh id. Returns the number of sessions imported.
+     * An id that is not a plain [A-Za-z0-9_-] token is rejected (a crafted
+     * export could otherwise smuggle `../` into a filename — see [fileFor]).
      */
     suspend fun importJson(raw: String): Int = withContext(Dispatchers.IO) {
         val doc = runCatching { JSONObject(raw) }.getOrNull() ?: return@withContext 0
@@ -169,7 +178,11 @@ class ChatHistoryStore(private val dataDirs: DataDirManager) {
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val rawId = o.optString("id")
-            val id = if (rawId.isBlank() || fileFor(rawId).exists()) newId() else rawId
+            val id = if (rawId.isBlank() || !ID_REGEX.matches(rawId) || fileFor(rawId).exists()) {
+                newId()
+            } else {
+                rawId
+            }
             o.put("id", id)
             runCatching {
                 fileFor(id).writeText(o.toString())
@@ -180,6 +193,8 @@ class ChatHistoryStore(private val dataDirs: DataDirManager) {
     }
 
     companion object {
+        /** Session ids are UUIDs; imports must match this to be kept. */
+        private val ID_REGEX = Regex("^[A-Za-z0-9_-]{1,64}$")
         /** Title from the first user turn, truncated to a readable length. */
         fun deriveTitle(messages: List<ChatMessage>): String {
             val first = messages.firstOrNull { it.role == ChatRoles.USER && !it.isError }

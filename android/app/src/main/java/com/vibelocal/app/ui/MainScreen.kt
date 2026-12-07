@@ -3,6 +3,7 @@ package com.vibelocal.app.ui
 import android.content.Intent
 import android.os.PowerManager
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -49,6 +50,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +78,7 @@ import com.vibelocal.app.ui.leaderboard.LeaderboardScreen
 import com.vibelocal.app.ui.leaderboard.LeaderboardViewModel
 import com.vibelocal.app.ui.models.ModelsScreen
 import com.vibelocal.app.ui.models.ModelsViewModel
+import com.vibelocal.app.ui.onboarding.OnboardingScreen
 import com.vibelocal.app.ui.pals.PalsScreen
 import com.vibelocal.app.ui.pals.PalsViewModel
 import com.vibelocal.app.ui.scan.ScanMatchScreen
@@ -133,6 +136,30 @@ fun MainScreen() {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val chatState by chatVm.state.collectAsStateWithLifecycle()
 
+    // First run: one welcome screen, then never again.
+    var showOnboarding by rememberSaveable { mutableStateOf(!container.prefs.onboardingDone) }
+
+    // Back closes the drawer instead of leaving the app.
+    BackHandler(enabled = drawerState.isOpen) {
+        scope.launch { drawerState.close() }
+    }
+
+    // Each screen re-reads shared prefs/files when it is shown: values
+    // edited on another screen (Settings, Models) must not stay stale.
+    // (Chat refreshes itself in ChatScreen; it is not listed here.)
+    LaunchedEffect(destination) {
+        when (destination) {
+            VibeDestination.MODELS -> modelsVm.refreshModels()
+            VibeDestination.PALS -> palsVm.refresh()
+            VibeDestination.VIBEMARK -> {
+                vibeMarkVm.refreshModels()
+                vibeMarkVm.refreshHistory()
+            }
+            VibeDestination.SETTINGS -> settingsVm.refresh()
+            else -> Unit
+        }
+    }
+
     fun shareText(text: String) {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
@@ -165,6 +192,20 @@ fun MainScreen() {
     fun navigateTo(dest: VibeDestination) {
         destination = dest
         scope.launch { drawerState.close() }
+    }
+
+    fun finishOnboarding(dest: VibeDestination) {
+        container.prefs.onboardingDone = true
+        showOnboarding = false
+        navigateTo(dest)
+    }
+
+    if (showOnboarding) {
+        OnboardingScreen(
+            onBrowseModels = { finishOnboarding(VibeDestination.MODELS) },
+            onStartChatting = { finishOnboarding(VibeDestination.CHAT) },
+        )
+        return
     }
 
     ModalNavigationDrawer(
@@ -335,8 +376,10 @@ private fun DrawerContent(
     onDeleteSelected: () -> Unit,
     onExportSelected: () -> Unit,
 ) {
-    var renameTarget by remember { mutableStateOf<ChatSessionMeta?>(null) }
-    var renameText by remember { mutableStateOf("") }
+    // The rename target is an id (not the whole meta) so the dialog and
+    // its typed text survive rotation.
+    var renameTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var renameText by rememberSaveable { mutableStateOf("") }
 
     LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         item {
@@ -464,7 +507,7 @@ private fun DrawerContent(
                             text = { Text(stringResource(R.string.drawer_rename)) },
                             onClick = {
                                 menuExpanded = false
-                                renameTarget = session
+                                renameTargetId = session.id
                                 renameText = session.title
                             },
                         )
@@ -495,9 +538,12 @@ private fun DrawerContent(
         item { Spacer(Modifier.height(16.dp)) }
     }
 
-    renameTarget?.let { session ->
+    val renameSession = renameTargetId?.let { id ->
+        chatState.sessions.firstOrNull { it.id == id }
+    }
+    renameSession?.let { session ->
         AlertDialog(
-            onDismissRequest = { renameTarget = null },
+            onDismissRequest = { renameTargetId = null },
             title = { Text(stringResource(R.string.chat_rename_title)) },
             text = {
                 OutlinedTextField(
@@ -510,11 +556,11 @@ private fun DrawerContent(
             confirmButton = {
                 TextButton(onClick = {
                     onRenameSession(session.id, renameText)
-                    renameTarget = null
+                    renameTargetId = null
                 }) { Text(stringResource(R.string.common_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { renameTarget = null }) {
+                TextButton(onClick = { renameTargetId = null }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             },

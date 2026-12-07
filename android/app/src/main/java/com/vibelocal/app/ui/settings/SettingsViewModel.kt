@@ -29,6 +29,15 @@ data class SettingsUiState(
     val remoteHost: String = AppPrefs.DEFAULT_REMOTE_HOST,
     val remoteToken: String = "",
     val showMemoryUsage: Boolean = false,
+    // Advanced load defaults (null = llama-server default).
+    val defaultNBatch: Int? = null,
+    val defaultNUbatch: Int? = null,
+    val defaultNThreads: Int? = null,
+    val defaultMlock: String? = null,
+    val defaultMmap: String? = null,
+    val defaultFlashAttn: String? = null,
+    val defaultCacheTypeK: String? = null,
+    val defaultCacheTypeV: String? = null,
     val lanState: LanWorkerController.LanWorkerState = LanWorkerController.LanWorkerState(),
     val dataDirPath: String = "",
     val modelsDirPath: String = "",
@@ -48,6 +57,14 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             remoteHost = container.prefs.remoteHost,
             remoteToken = container.prefs.remoteToken,
             showMemoryUsage = container.prefs.showMemoryUsage,
+            defaultNBatch = container.prefs.defaultNBatch,
+            defaultNUbatch = container.prefs.defaultNUbatch,
+            defaultNThreads = container.prefs.defaultNThreads,
+            defaultMlock = container.prefs.defaultMlock,
+            defaultMmap = container.prefs.defaultMmap,
+            defaultFlashAttn = container.prefs.defaultFlashAttn,
+            defaultCacheTypeK = container.prefs.defaultCacheTypeK,
+            defaultCacheTypeV = container.prefs.defaultCacheTypeV,
             dataDirPath = container.dataDirs.dataDirPath,
             modelsDirPath = container.dataDirs.modelsDirFile()?.absolutePath ?: "",
         ),
@@ -65,6 +82,92 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun refreshModels() {
         _state.update { it.copy(models = container.repository.listModels()) }
+    }
+
+    /**
+     * Re-reads every preference (they can change on the Chat screen — the
+     * strip-think switch, the draft model — or in the Models screen's
+     * remote-server dialog). Called when the Settings screen is shown.
+     */
+    fun refresh() {
+        _state.update {
+            it.copy(
+                defaultNgl = container.prefs.defaultNgl,
+                defaultCtx = container.prefs.defaultCtx,
+                draftModelPath = container.prefs.draftModelPath,
+                generationPreset = GenerationSettings.fromJsonString(container.prefs.generationPresetJson),
+                stripThink = container.prefs.stripThink,
+                hfToken = container.prefs.hfToken,
+                idleTimeoutSecs = container.prefs.idleTimeoutSecs,
+                remoteHost = container.prefs.remoteHost,
+                remoteToken = container.prefs.remoteToken,
+                showMemoryUsage = container.prefs.showMemoryUsage,
+                defaultNBatch = container.prefs.defaultNBatch,
+                defaultNUbatch = container.prefs.defaultNUbatch,
+                defaultNThreads = container.prefs.defaultNThreads,
+                defaultMlock = container.prefs.defaultMlock,
+                defaultMmap = container.prefs.defaultMmap,
+                defaultFlashAttn = container.prefs.defaultFlashAttn,
+                defaultCacheTypeK = container.prefs.defaultCacheTypeK,
+                defaultCacheTypeV = container.prefs.defaultCacheTypeV,
+                dataDirPath = container.dataDirs.dataDirPath,
+                modelsDirPath = container.dataDirs.modelsDirFile()?.absolutePath ?: "",
+            )
+        }
+        refreshModels()
+    }
+
+    // ------------------------------------------------- advanced load defaults
+
+    /** Null clears the override (back to the server default). */
+    fun setDefaultNBatch(value: Int?) {
+        val clamped = value?.coerceIn(1, 4096)
+        container.prefs.defaultNBatch = clamped
+        _state.update { it.copy(defaultNBatch = clamped) }
+    }
+
+    fun setDefaultNUbatch(value: Int?) {
+        val clamped = value?.coerceIn(1, 4096)
+        container.prefs.defaultNUbatch = clamped
+        _state.update { it.copy(defaultNUbatch = clamped) }
+    }
+
+    fun setDefaultNThreads(value: Int?) {
+        val clamped = value?.coerceIn(1, 256)
+        container.prefs.defaultNThreads = clamped
+        _state.update { it.copy(defaultNThreads = clamped) }
+    }
+
+    /** "on" / "off" / null (server default); anything else is ignored. */
+    fun setDefaultMlock(value: String?) {
+        val clean = value?.takeIf { it == "on" || it == "off" }
+        container.prefs.defaultMlock = clean
+        _state.update { it.copy(defaultMlock = clean) }
+    }
+
+    fun setDefaultMmap(value: String?) {
+        val clean = value?.takeIf { it == "on" || it == "off" }
+        container.prefs.defaultMmap = clean
+        _state.update { it.copy(defaultMmap = clean) }
+    }
+
+    /** "auto" / "on" / "off" / null (server default). */
+    fun setDefaultFlashAttn(value: String?) {
+        val clean = value?.takeIf { it in AppPrefs.FLASH_ATTN_MODES }
+        container.prefs.defaultFlashAttn = clean
+        _state.update { it.copy(defaultFlashAttn = clean) }
+    }
+
+    fun setDefaultCacheTypeK(value: String?) {
+        val clean = value?.takeIf { it in AppPrefs.CACHE_TYPES }
+        container.prefs.defaultCacheTypeK = clean
+        _state.update { it.copy(defaultCacheTypeK = clean) }
+    }
+
+    fun setDefaultCacheTypeV(value: String?) {
+        val clean = value?.takeIf { it in AppPrefs.CACHE_TYPES }
+        container.prefs.defaultCacheTypeV = clean
+        _state.update { it.copy(defaultCacheTypeV = clean) }
     }
 
     // ------------------------------------------------------------ model init

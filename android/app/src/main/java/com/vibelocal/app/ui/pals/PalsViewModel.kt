@@ -40,17 +40,29 @@ class PalsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun startCreate() {
+    /** Template for a new assistant: blank, or a roleplay partner. */
+    enum class PalTemplate { ASSISTANT, ROLEPLAY }
+
+    fun startCreate(template: PalTemplate = PalTemplate.ASSISTANT) {
         _state.update {
             it.copy(
                 editing = Pal(
                     id = container.pals.newId(),
                     name = "",
                     description = "",
-                    systemPrompt = "",
+                    systemPrompt = when (template) {
+                        PalTemplate.ASSISTANT -> ""
+                        PalTemplate.ROLEPLAY -> ROLEPLAY_SYSTEM_PROMPT
+                    },
                     defaultModelPath = null,
-                    greeting = null,
-                    suggestedPrompts = emptyList(),
+                    greeting = when (template) {
+                        PalTemplate.ASSISTANT -> null
+                        PalTemplate.ROLEPLAY -> ROLEPLAY_GREETING
+                    },
+                    suggestedPrompts = when (template) {
+                        PalTemplate.ASSISTANT -> emptyList()
+                        PalTemplate.ROLEPLAY -> ROLEPLAY_PROMPTS
+                    },
                     colorHex = PalStore.PALETTE.first(),
                 ),
             )
@@ -82,6 +94,18 @@ class PalsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     companion object {
+        /** Seeded system prompt for a roleplay partner. */
+        const val ROLEPLAY_SYSTEM_PROMPT =
+            "You are a roleplay partner. Stay in character as the character the user " +
+                "describes, keep replies vivid and in the moment, and never break " +
+                "character unless the user asks you to."
+        const val ROLEPLAY_GREETING = "Who shall I be today? Describe a character or a scene."
+        val ROLEPLAY_PROMPTS = listOf(
+            "Be a pirate captain",
+            "A detective in 1940s Paris",
+            "A wise mentor in a fantasy tavern",
+        )
+
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as VibeLocalApp

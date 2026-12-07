@@ -229,7 +229,36 @@ fn api_load_model(config_json: &str) -> Value {
     }))
 }
 
-fn api_chat_messages(messages_json: &str, strip_think: bool) -> Value {
+/// Parse the sampling JSON the Kotlin side sends (the `GenerationSettings`
+/// object): the eight sampling fields plus optional `max_tokens`.
+/// Empty string = defaults (max_tokens 1024, today's behaviour).
+fn parse_chat_sampling(
+    sampling_json: &str,
+) -> anyhow::Result<(vibe_local_engine::SamplingParams, u32)> {
+    let trimmed = sampling_json.trim();
+    if trimmed.is_empty() {
+        return Ok((vibe_local_engine::SamplingParams::default(), 1024));
+    }
+    let value: serde_json::Value =
+        serde_json::from_str(trimmed).map_err(|e| anyhow::anyhow!("invalid sampling JSON: {e}"))?;
+    let sampling = vibe_local_engine::SamplingParams::from_json_value(&value)?;
+    let max_tokens = match value.get("max_tokens") {
+        None => 1024,
+        Some(v) => {
+            let n = v
+                .as_u64()
+                .ok_or_else(|| anyhow::anyhow!("max_tokens must be an integer"))?;
+            anyhow::ensure!(
+                (1..=8192).contains(&n),
+                "max_tokens {n} is out of range (1..=8192)"
+            );
+            n as u32
+        }
+    };
+    Ok((sampling, max_tokens))
+}
+
+fn api_chat_messages(messages_json: &str, strip_think: bool, sampling_json: &str) -> Value {
     wrap(with_state(None, |s| {
         let messages: Vec<vibe_local_engine::ChatMessage> = serde_json::from_str(messages_json)
             .map_err(|e| {
@@ -237,7 +266,10 @@ fn api_chat_messages(messages_json: &str, strip_think: bool) -> Value {
                     "invalid messages JSON (expected [{{\"role\":...,\"content\":...}}]): {e}"
                 )
             })?;
-        let reply = s.engine.chat_messages(messages, strip_think, 1024)?;
+        let (sampling, max_tokens) = parse_chat_sampling(sampling_json)?;
+        let reply =
+            s.engine
+                .chat_messages_with_sampling(messages, strip_think, max_tokens, sampling)?;
         Ok(serde_json::to_value(reply)?)
     }))
 }
@@ -435,10 +467,14 @@ pub extern "system" fn Java_com_vibelocal_app_core_VibeLocalBridge_chatMessages(
     _class: JClass,
     messages_json: JString,
     strip_think: jboolean,
+    sampling_json: JString,
 ) -> jstring {
     let messages = jstr(&mut env, &messages_json);
+    let sampling = jstr(&mut env, &sampling_json);
     let strip = strip_think != 0;
-    guarded(&mut env, move || api_chat_messages(&messages, strip))
+    guarded(&mut env, move || {
+        api_chat_messages(&messages, strip, &sampling)
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -853,14 +889,31 @@ pub unsafe extern "C" fn vibe_local_load_model(config_json: *const c_char) -> *m
 
 /// # Safety
 /// `messages_json` must be a valid NUL-terminated C string containing a JSON
-/// array of OpenAI-style {"role","content"} messages.
+/// array of OpenAI-style {"role","content"} messages. Uses the default
+/// sampling (temperature 0.0) and max_tokens 1024.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vibe_local_chat_messages(
     messages_json: *const c_char,
     strip_think: u8,
 ) -> *mut c_char {
     let messages = unsafe { cstr_opt(messages_json) }.unwrap_or_default();
-    to_c_string(api_chat_messages(&messages, strip_think != 0))
+    to_c_string(api_chat_messages(&messages, strip_think != 0, ""))
+}
+
+/// # Safety
+/// `messages_json` must be a valid NUL-terminated C string containing a JSON
+/// array of OpenAI-style {"role","content"} messages; `sampling_json` a
+/// NUL-terminated C string with the sampling object (same fields as the
+/// Kotlin `GenerationSettings`, plus optional `max_tokens`).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vibe_local_chat_messages_with_sampling(
+    messages_json: *const c_char,
+    strip_think: u8,
+    sampling_json: *const c_char,
+) -> *mut c_char {
+    let messages = unsafe { cstr_opt(messages_json) }.unwrap_or_default();
+    let sampling = unsafe { cstr_opt(sampling_json) }.unwrap_or_default();
+    to_c_string(api_chat_messages(&messages, strip_think != 0, &sampling))
 }
 
 /// C-ABI mirror of the JNI `clusterDiscoverJson`: broadcast
@@ -956,14 +1009,16 @@ mod tests {
         let no_model = parse(to_c_string(api_chat_messages(
             r#"[{"role":"user","content":"hi"}]"#,
             true,
+            "",
         )));
         assert_eq!(no_model["ok"], false);
         let bad_role = parse(to_c_string(api_chat_messages(
             r#"[{"role":"tool","content":"x"}]"#,
             true,
+            "",
         )));
         assert_eq!(bad_role["ok"], false);
-        let empty = parse(to_c_string(api_chat_messages("[]", true)));
+        let empty = parse(to_c_string(api_chat_messages("[]", true, "")));
         assert_eq!(empty["ok"], false);
 
         // Builtin path: synthetic GGUF loads, multi-turn array stays intact.
@@ -993,15 +1048,97 @@ mod tests {
             {"role": "system", "content": "You are a calculator."},
             {"role": "user", "content": "What is 21 * 2?"}
         ]);
-        let reply = parse(to_c_string(api_chat_messages(&msgs.to_string(), true)));
+        let reply = parse(to_c_string(api_chat_messages(&msgs.to_string(), true, "")));
         assert_eq!(reply["ok"], true, "{reply}");
         assert!(!reply["data"]["text"].as_str().unwrap().is_empty());
         assert_eq!(reply["data"]["engine"], "builtin-microeval");
         // Single user turn keeps the builtin arithmetic path.
         let single = json!([{"role": "user", "content": "What is 21 * 2?"}]);
-        let reply = parse(to_c_string(api_chat_messages(&single.to_string(), true)));
+        let reply = parse(to_c_string(api_chat_messages(
+            &single.to_string(),
+            true,
+            "",
+        )));
         assert_eq!(reply["ok"], true, "{reply}");
         assert!(reply["data"]["text"].as_str().unwrap().contains("42"));
+        let unloaded = api_unload();
+        assert_eq!(unloaded["ok"], true);
+    }
+
+    #[test]
+    fn api_chat_messages_sampling() {
+        let _guard = TEST_LOCK.lock().unwrap();
+        temp_data_dir();
+        let single = r#"[{"role":"user","content":"What is 21 * 2?"}]"#;
+        // Invalid sampling is a clean error envelope naming the field.
+        let bad_temp = parse(to_c_string(api_chat_messages(
+            single,
+            true,
+            r#"{"temperature": 5.0}"#,
+        )));
+        assert_eq!(bad_temp["ok"], false);
+        assert!(
+            bad_temp["error"].as_str().unwrap().contains("temperature"),
+            "{bad_temp}"
+        );
+        let bad_json = parse(to_c_string(api_chat_messages(single, true, "{nope")));
+        assert_eq!(bad_json["ok"], false);
+        let bad_max = parse(to_c_string(api_chat_messages(
+            single,
+            true,
+            r#"{"max_tokens": 0}"#,
+        )));
+        assert_eq!(bad_max["ok"], false);
+        assert!(
+            bad_max["error"].as_str().unwrap().contains("max_tokens"),
+            "{bad_max}"
+        );
+
+        if vibe_local_engine::supervisor::find_llama_server(None).is_some() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tiny-Q4_K_M.gguf");
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&vibe_local_core::gguf::GGUF_MAGIC.to_le_bytes());
+        bytes.extend_from_slice(&3u32.to_le_bytes());
+        bytes.extend_from_slice(&0u64.to_le_bytes());
+        bytes.extend_from_slice(&1u64.to_le_bytes());
+        let key = b"general.architecture";
+        bytes.extend_from_slice(&(key.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(key);
+        bytes.extend_from_slice(&8u32.to_le_bytes());
+        let val = b"llama";
+        bytes.extend_from_slice(&(val.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(val);
+        std::fs::write(&path, bytes).unwrap();
+        let cfg = json!({"path": path.to_string_lossy(), "backend": "cpu", "ngl": 0});
+        let loaded = parse(to_c_string(api_load_model(&cfg.to_string())));
+        assert_eq!(loaded["ok"], true, "{loaded}");
+        // Valid sampling is accepted; the builtin stays deterministic.
+        let reply = parse(to_c_string(api_chat_messages(
+            single,
+            true,
+            r#"{"temperature": 0.7, "top_p": 0.9, "seed": 42}"#,
+        )));
+        assert_eq!(reply["ok"], true, "{reply}");
+        assert!(reply["data"]["text"].as_str().unwrap().contains("42"));
+        assert_eq!(reply["data"]["engine"], "builtin-microeval");
+        // max_tokens from the sampling object caps the builtin reply (the
+        // worker floor is 16, so use a long echo reply and cap at 16).
+        let long = json!([{"role": "user", "content": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs. How vexingly quick daft zebras jump! What is the weather today?"}]);
+        let capped = parse(to_c_string(api_chat_messages(
+            &long.to_string(),
+            true,
+            r#"{"max_tokens": 16}"#,
+        )));
+        assert_eq!(capped["ok"], true, "{capped}");
+        let text = capped["data"]["text"].as_str().unwrap();
+        assert!(
+            vibe_local_engine::microeval::tokenize(text).len() <= 16,
+            "reply has {} tokens: {text}",
+            vibe_local_engine::microeval::tokenize(text).len()
+        );
         let unloaded = api_unload();
         assert_eq!(unloaded["ok"], true);
     }

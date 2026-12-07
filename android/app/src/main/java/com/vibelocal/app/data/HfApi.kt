@@ -70,7 +70,9 @@ class HfApi {
         token: String? = null,
     ): Result<List<HfModel>> = withContext(Dispatchers.IO) {
         val q = URLEncoder.encode(query.trim(), "UTF-8")
-        val url = "$BASE/models?search=$q&sort=${sort.param}&limit=$limit"
+        // filter=gguf: only repos tagged GGUF are returned, so the user
+        // never opens a model that has no GGUF files to download.
+        val url = "$BASE/models?search=$q&filter=gguf&sort=${sort.param}&limit=$limit"
         get(url, token).mapCatching { parsed ->
             val arr = parsed as? JSONArray ?: JSONArray()
             arr.toObjectList().mapNotNull { o ->

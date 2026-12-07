@@ -4,18 +4,28 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.vibelocal.app.R
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +39,8 @@ import com.vibelocal.app.ui.common.SectionCard
 @Composable
 fun AppInfoScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var versionCopied by remember { mutableStateOf(false) }
     val version = remember {
         runCatching {
             val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -66,6 +78,15 @@ fun AppInfoScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
+            Image(
+                painter = painterResource(R.drawable.vibe_local_logo),
+                contentDescription = stringResource(R.string.info_logo_desc),
+                modifier = Modifier
+                    .size(96.dp)
+                    .clip(RoundedCornerShape(16.dp)),
+            )
+        }
+        item {
             Text(
                 text = stringResource(R.string.info_title),
                 style = MaterialTheme.typography.titleMedium,
@@ -74,6 +95,18 @@ fun AppInfoScreen(modifier: Modifier = Modifier) {
         item {
             SectionCard(title = stringResource(R.string.info_version_title)) {
                 Text(stringResource(R.string.info_version, version))
+                TextButton(onClick = {
+                    clipboard.setText(AnnotatedString(context.getString(R.string.info_version, version)))
+                    versionCopied = true
+                }) {
+                    Text(stringResource(R.string.info_version_copy))
+                }
+                if (versionCopied) {
+                    Text(
+                        text = stringResource(R.string.info_version_copied),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 Text(
                     text = stringResource(R.string.info_about),
                     modifier = Modifier.padding(top = 8.dp),

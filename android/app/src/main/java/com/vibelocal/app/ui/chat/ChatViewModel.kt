@@ -64,6 +64,10 @@ data class ChatUiState(
     val selectionMode: Boolean = false,
     val selectedSessionIds: Set<String> = emptySet(),
     val attachedImages: List<AttachedImage> = emptyList(),
+    /** Live free RAM (MB) from the memory guard; null until the first poll. */
+    val availMb: Long? = null,
+    /** Show the live RAM chip in the chat header (Settings toggle). */
+    val showMemoryUsage: Boolean = false,
 )
 
 class ChatViewModel(private val container: AppContainer) : ViewModel() {
@@ -76,6 +80,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             ctx = container.prefs.defaultCtx,
             draftModelPath = container.prefs.draftModelPath,
             generation = GenerationSettings.fromJsonString(container.prefs.generationPresetJson),
+            showMemoryUsage = container.prefs.showMemoryUsage,
         ),
     )
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
@@ -91,6 +96,12 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             container.idleTimer.timeoutSecs.collect { secs ->
                 _state.update { it.copy(idleTimeoutSecs = secs) }
+            }
+        }
+        // Live free-RAM reading for the optional header chip.
+        viewModelScope.launch {
+            container.memoryGuard.state.collect { mem ->
+                _state.update { it.copy(availMb = mem.availMb) }
             }
         }
         // Keep the engine status card fresh while the app is in use.
@@ -116,6 +127,25 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             val selected = it.selectedPath?.takeIf { p -> models.any { m -> m.path == p } }
                 ?: models.firstOrNull()?.path
             it.copy(models = models, selectedPath = selected)
+        }
+    }
+
+    /**
+     * Re-reads the settings another screen may have changed (strip-think,
+     * model defaults, draft model, RAM chip). Called when the chat screen
+     * comes into view; this ViewModel otherwise holds the values it read
+     * at init. Generation settings are deliberately NOT re-read here: the
+     * preset only applies to new chats, and [newChat] reads it fresh.
+     */
+    fun refreshPrefs() {
+        _state.update {
+            it.copy(
+                stripThink = container.prefs.stripThink,
+                ngl = container.prefs.defaultNgl,
+                ctx = container.prefs.defaultCtx,
+                draftModelPath = container.prefs.draftModelPath,
+                showMemoryUsage = container.prefs.showMemoryUsage,
+            )
         }
     }
 
@@ -154,7 +184,13 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         sendJob = viewModelScope.launch {
             try {
                 val payload = buildPayload(history, images)
-                val result = container.repository.chatJson(payload, _state.value.stripThink)
+                // The sheet's "keep thinking in context" is a per-session
+                // opt-out of the global strip-think switch: thinking stays
+                // in context only when the session asked for it; otherwise
+                // the global switch decides.
+                val stripThink = _state.value.stripThink &&
+                    !_state.value.generation.includeThinkingInContext
+                val result = container.repository.chatJson(payload, stripThink, _state.value.generation)
                 container.idleTimer.touch()
                 result.fold(
                     onSuccess = { content ->
@@ -197,6 +233,23 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val msgs = _state.value.messages
         val lastUser = msgs.indexOfLast { it.role == ChatRoles.USER && !it.isError }
         if (lastUser < 0 || _state.value.sending) return
+        val truncated = msgs.subList(0, lastUser + 1)
+        sendInternal(truncated, emptyList())
+    }
+
+    /**
+     * Regenerates the assistant reply at [index]: drops that reply and
+     * everything after it, and generates again from the user turn that
+     * preceded it. (Plain [regenerate] always targets the last turn,
+     * which is wrong for a long-pressed older message.)
+     */
+    fun regenerateFrom(index: Int) {
+        val msgs = _state.value.messages
+        if (index !in msgs.indices || _state.value.sending) return
+        if (msgs[index].role != ChatRoles.ASSISTANT || msgs[index].isError) return
+        val lastUser = msgs.subList(0, index)
+            .indexOfLast { it.role == ChatRoles.USER && !it.isError }
+        if (lastUser < 0) return
         val truncated = msgs.subList(0, lastUser + 1)
         sendInternal(truncated, emptyList())
     }
@@ -338,7 +391,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         _state.update { it.copy(loadingModel = true, loadError = null) }
         viewModelScope.launch {
             val backend = s.backendOverride.takeIf { it.isNotBlank() }
-            val result = container.repository.loadModel(
+            val result = container.repository.loadModelWithDefaults(
                 model.path, backend, s.ngl, s.ctx,
                 draftModelPath = s.draftModelPath,
                 mmprojPath = s.mmprojPath,
@@ -604,7 +657,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val s = _state.value
         if (s.messages.none { it.role == ChatRoles.USER && !it.isError }) return
         val id = s.currentSessionId ?: return
-        val title = if (s.sessionTitle == "New chat" || s.sessionTitle.isBlank()) {
+        val title = if (s.sessionTitle == container.appContext.getString(R.string.chat_new) ||
+            s.sessionTitle.isBlank()
+        ) {
             ChatHistoryStore.deriveTitle(s.messages)
         } else {
             s.sessionTitle

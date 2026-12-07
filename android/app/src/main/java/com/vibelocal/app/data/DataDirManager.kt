@@ -142,12 +142,20 @@ class DataDirManager(
     /**
      * Moves a finished download into "<dataDir>/models". Uses the filesystem
      * when possible and falls back to a DocumentFile stream copy for SAF roots.
+     *
+     * The filename is sanitized to a bare name and the file must start with
+     * the GGUF magic bytes — a download or picked file that is not a GGUF
+     * model is refused here with a clear error instead of importing and
+     * failing confusingly at load time.
      */
     fun importModel(temp: File, filename: String): Result<ModelFile> = runCatching {
+        val safeName = sanitizeModelFilename(filename)
+            ?: error("Refusing to import model with unsafe filename")
+        require(isGgufFile(temp)) { "File is not a GGUF model (bad magic header)" }
         when (val r = _root.value) {
             is Root.Internal -> {
                 val dir = File(r.dir, "models").apply { mkdirs() }
-                val target = File(dir, filename)
+                val target = File(dir, safeName)
                 if (target.exists()) target.delete()
                 if (!temp.renameTo(target)) {
                     temp.copyTo(target, overwrite = true)
@@ -160,7 +168,7 @@ class DataDirManager(
                 // Fast path: direct copy when the volume mount permits it.
                 val direct = runCatching {
                     val dir = File(r.fsPath, "models").apply { mkdirs() }
-                    val target = File(dir, filename)
+                    val target = File(dir, safeName)
                     temp.copyTo(target, overwrite = true)
                     ModelFile(target.name, target.absolutePath, target.length(), saf = true)
                 }.getOrNull()
@@ -174,16 +182,16 @@ class DataDirManager(
                 val modelsDir = tree.findFile("models")
                     ?: tree.createDirectory("models")
                     ?: error("Could not create models directory on the USB volume")
-                modelsDir.findFile(filename)?.delete()
-                val doc = modelsDir.createFile("application/octet-stream", filename)
-                    ?: error("Could not create $filename on the USB volume")
+                modelsDir.findFile(safeName)?.delete()
+                val doc = modelsDir.createFile("application/octet-stream", safeName)
+                    ?: error("Could not create $safeName on the USB volume")
                 context.contentResolver.openOutputStream(doc.uri, "w")?.use { out ->
                     temp.inputStream().use { input -> input.copyTo(out) }
-                } ?: error("Could not open output stream for $filename")
+                } ?: error("Could not open output stream for $safeName")
                 temp.delete()
                 ModelFile(
-                    name = doc.name ?: filename,
-                    path = File(r.fsPath, "models/$filename").absolutePath,
+                    name = doc.name ?: safeName,
+                    path = File(r.fsPath, "models/$safeName").absolutePath,
                     sizeBytes = doc.length(),
                     saf = true,
                 )
@@ -192,9 +200,10 @@ class DataDirManager(
     }
 
     fun deleteModel(name: String): Boolean {
+        val safeName = sanitizeModelFilename(name) ?: return false
         val r = _root.value
         val fsDeleted = runCatching {
-            val f = File(modelsDirFile(), name)
+            val f = File(modelsDirFile(), safeName)
             f.exists() && f.delete()
         }.getOrDefault(false)
         if (fsDeleted) return true
@@ -202,7 +211,7 @@ class DataDirManager(
             return runCatching {
                 DocumentFile.fromTreeUri(context, r.treeUri)
                     ?.findFile("models")
-                    ?.findFile(name)
+                    ?.findFile(safeName)
                     ?.delete() ?: false
             }.getOrDefault(false)
         }
@@ -210,6 +219,34 @@ class DataDirManager(
     }
 
     companion object {
+        /**
+         * Reduces a model filename (from the HF API or a file picker) to a
+         * bare name. Anything with a directory component is flattened to
+         * its last segment; ".", ".." and empty names are rejected (null).
+         * A repo file such as "subdir/model.gguf" therefore lands flat in
+         * the models folder as "model.gguf", and "../evil" can never
+         * escape it.
+         */
+        fun sanitizeModelFilename(name: String): String? {
+            val base = name.substringAfterLast('/').substringAfterLast('\\').trim()
+            if (base.isEmpty() || base == "." || base == "..") return null
+            return base
+        }
+
+        /** True when the file starts with the GGUF magic bytes ("GGUF"). */
+        private fun isGgufFile(f: File): Boolean = runCatching {
+            f.inputStream().use { input ->
+                val magic = ByteArray(4)
+                var read = 0
+                while (read < 4) {
+                    val n = input.read(magic, read, 4 - read)
+                    if (n < 0) return@runCatching false
+                    read += n
+                }
+                magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
+            }
+        }.getOrDefault(false)
+
         /**
          * Derives a filesystem path from an external-storage tree URI.
          * "1234-ABCD:sub/dir" -> /storage/1234-ABCD/sub/dir

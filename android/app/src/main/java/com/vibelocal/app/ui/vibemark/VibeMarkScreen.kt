@@ -89,6 +89,25 @@ fun VibeMarkScreen(vm: VibeMarkViewModel, onShareText: (String) -> Unit = {}) {
         }
 
         item {
+            SectionCard(title = stringResource(R.string.vm_budget_title)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(15, 30, 60).forEach { seconds ->
+                        FilterChip(
+                            selected = state.budgetSecs == seconds,
+                            onClick = { vm.setBudgetSecs(seconds) },
+                            enabled = !state.running,
+                            label = { Text(stringResource(R.string.vm_budget_secs, seconds)) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
             Button(
                 onClick = vm::run,
                 enabled = !state.running && state.selectedPath != null,

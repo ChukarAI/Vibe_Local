@@ -591,12 +591,85 @@ SO_REUSEADDR coexistence), jni 5
   usage data), internet search and tool talents (external APIs + an
   agent runner), onboarding, a paywall (everything is free), per-server
   remote models (host-level fallback already exists). Honest limit
-  stated in the UI: sampling controls are stored per session but the
-  engine still generates with a fixed temperature 0.0 — only max tokens
-  and the thinking toggle take effect today; applying the rest needs a
-  sampling payload on the chat path (`EngineCommand::Chat` +
-  `chat_messages()` + JNI `api_chat_messages` + CLI
-  `/v1/chat/completions`).
+  stated in the UI at the time: sampling controls were stored per
+  session but the engine still generated with a fixed temperature 0.0;
+  closed by Task 8 (see below).
+
+- **Task 8 — sampling payload on the chat path (generation settings
+  take effect)**: new `SamplingParams` in `vibe-local-engine`
+  (`temperature` 0.0..=2.0, `top_p` (0,1], `top_k` 0..=1000,
+  `min_p` 0..=1.0, `repeat_penalty` 0..=2.0, `presence_penalty` /
+  `frequency_penalty` -2.0..=2.0, `seed` -1 or 0..=u32::MAX; all
+  optional, absent = today's defaults). Validation rejects out-of-range
+  / non-finite values with a field-naming error, before the worker is
+  touched. Threaded end to end: `Engine::chat_messages_with_sampling`
+  / `chat_with_sampling` (the old `chat_messages` / `chat` delegate
+  with defaults, so existing callers are unchanged) →
+  `EngineCommand::Chat.sampling` → `chat_with` builds the llama-server
+  `/v1/chat/completions` body through the pure `chat_completions_body`
+  (default sampling reproduces byte-identical the old body) → JNI
+  `api_chat_messages(messages, strip, samplingJson)` (Kotlin
+  `GenerationSettings.toSamplingJson()`; `max_tokens` rides in the
+  same object, default 1024, validated 1..=8192) → CLI
+  `/v1/chat/completions` accepts the same fields (invalid = 400, not
+  500). The builtin-microeval fallback ignores sampling (deterministic,
+  never pretends to sample) but now honours `max_tokens`: its reply is
+  truncated at a token boundary (`microeval::truncate_to_tokens`).
+
+- **Task 8 follow-up — manual bug check, parity gaps, logo (same
+  delivery, uncommitted)**: a line-by-line read of the Android app
+  after the Task 7 rewrite + Task 8 fixed 20 bugs (sampling sheet
+  ranges the engine rejects, `top_k = 0` dropped on load, dead
+  `includeThinkingInContext` toggle, hardcoded `"New chat"` title
+  comparison, regenerate always targeting the last user turn,
+  rotation loss of composer/edit/rename text, auto-scroll yanking the
+  reader, `ChatHistoryStore` path traversal via crafted session ids,
+  `DataDirManager` path traversal + no GGUF magic check on import,
+  broken download retry, stale prefs across screens, remote-token wipe
+  on URL-only edit, dead `showMemoryUsage` toggle, pal colour never
+  shown, drawer rename lost on rotation, search query lost when the
+  Models list scrolled, HF search returning non-GGUF models, EXIF
+  orientation ignored on attached photos). One real find: the
+  `ModelsUiState.remoteToken` field referenced by the token fix never
+  existed — it is now declared. A screen-by-screen comparison against
+  the reference app then closed nine gaps: (A) per-chat Model Settings
+  sheet (GPU layers, context, backend override, mmproj, embedding —
+  wires the previously dead `ChatViewModel` setters); (B) advanced
+  load params end to end — `LoadRequest` gains `n_batch` / `n_ubatch`
+  / `n_threads` / `use_mlock` / `use_mmap` / `flash_attn` /
+  `cache_type_k` / `cache_type_v` (validated in `LoadRequest::validate`,
+  forwarded by the pure `server_args()`; Kotlin `AppPrefs` +
+  `VibeRepository.loadModelWithDefaults` + a collapsed-by-default
+  Settings card; VibeMark keeps its fixed load protocol so results
+  stay comparable); (C) local-import conflict dialog (Replace / Keep
+  both / Cancel — the import no longer silently overwrites); (D)
+  Models refresh button; (E) VibeMark run-length picker (15/30/60 s,
+  submitted with the run); (F) App Info copy-version button (the build
+  number was already shown); (G) pal templates — Assistant / Roleplay
+  (seeded system prompt, greeting, suggested prompts); (H) a single
+  first-run onboarding screen (local-only, needs a model, phone-size
+  safety note; shown once via an `AppPrefs` flag); (I) a hand-rolled
+  Markdown subset in chat (headers, bullet/numbered lists, bold,
+  italic, inline code, code fences — no links in v1, a URL stays plain
+  text). Deliberate differences kept: single remote host (engine
+  design), English-only, Obsidian Dark only, no voice/TTS/ASR/video
+  (no on-device engines), no internet search / tool talents, no
+  paywall, no PalsHub (no backend), no model grouping (flat local
+  list), no benchmark repetitions. **Logo**: the supplied Vibe Local
+  logo (black bird on yellow `#FDCC02`) is now the launcher icon — a
+  vector redraw of the supplied SVG path
+  (`res/drawable/ic_launcher_foreground.xml`, `fillType="evenOdd"`),
+  scaled into the 66 dp adaptive-icon safe zone and optically centred
+  by the mark's visual mass (its centroid sits ~1% up-right of its
+  bounding-box centre), over the logo's own yellow as the adaptive
+  background (`ic_launcher_background` is now `#FDCC02`; the mark is
+  near-black and would be invisible on the Obsidian background). The
+  full logo is `res/drawable/vibe_local_logo.xml` (full-bleed yellow
+  rect — the exported 1-1 PNG's yellow field is 4161 px in a 4167 px
+  canvas, leaving a white strip at the bottom/right, so the vector
+  fixes that defect) and is shown in App Info and on the onboarding
+  screen. Verified by rendering the composed icon under square,
+  circle and squircle masks: the bird is fully visible in all three.
 
 ## 19. Wave 4 verification
 

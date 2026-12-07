@@ -1,12 +1,15 @@
 package com.vibelocal.app.ui.common
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -19,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -28,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.vibelocal.app.ui.theme.AccentCyan
 import com.vibelocal.app.ui.theme.AccentCyanDim
+import com.vibelocal.app.ui.theme.AccentViolet
 import com.vibelocal.app.ui.theme.DangerRed
 import com.vibelocal.app.ui.theme.DangerRedDim
 import com.vibelocal.app.ui.theme.WarnAmber
@@ -150,5 +155,23 @@ fun EmptyHint(text: String, modifier: Modifier = Modifier) {
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
+    )
+}
+
+/**
+ * A small colour dot for an assistant's `colorHex` ("#RRGGBB"). An
+ * unparseable value falls back to the accent violet instead of crashing,
+ * so a hand-edited pals file can never break the UI.
+ */
+@Composable
+fun PalColorDot(colorHex: String, modifier: Modifier = Modifier) {
+    val color = remember(colorHex) {
+        runCatching { Color(android.graphics.Color.parseColor(colorHex)) }
+            .getOrDefault(AccentViolet)
+    }
+    Box(
+        modifier = modifier
+            .size(12.dp)
+            .background(color, shape = CircleShape),
     )
 }

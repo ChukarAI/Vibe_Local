@@ -47,6 +47,7 @@ import com.vibelocal.app.data.DownloadController
 import com.vibelocal.app.data.HfFile
 import com.vibelocal.app.data.HfModel
 import com.vibelocal.app.data.HfSort
+import com.vibelocal.app.ui.models.ImportChoice
 import androidx.compose.material3.MaterialTheme
 import com.vibelocal.app.ui.theme.WarnAmber
 import com.vibelocal.app.ui.theme.TextSecondary
@@ -95,6 +96,14 @@ fun ModelsScreen(
 
         item {
             SectionCard(title = stringResource(R.string.models_ready_title)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = viewModel::refreshModels) {
+                        Text(stringResource(R.string.common_refresh))
+                    }
+                }
                 if (state.models.isEmpty()) {
                     Text(stringResource(R.string.models_ready_empty))
                 } else {
@@ -139,19 +148,19 @@ fun ModelsScreen(
 
         item {
             SectionCard(title = stringResource(R.string.models_search_title)) {
-                var query by remember { mutableStateOf(state.searchQuery) }
                 var sortExpanded by remember { mutableStateOf(false) }
+                // The query lives in the ViewModel, not in a local remember:
+                // this card is a LazyColumn item, so local state would be
+                // lost when it scrolls off-screen and typed text would
+                // vanish before Search is pressed.
                 OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
+                    value = state.searchQuery,
+                    onValueChange = viewModel::setSearchQuery,
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text(stringResource(R.string.models_search_hint)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = {
-                        viewModel.setSearchQuery(query)
-                        viewModel.search()
-                    }),
+                    keyboardActions = KeyboardActions(onSearch = { viewModel.search() }),
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -182,10 +191,7 @@ fun ModelsScreen(
                         }
                     }
                     Spacer(Modifier.weight(1f))
-                    Button(onClick = {
-                        viewModel.setSearchQuery(query)
-                        viewModel.search()
-                    }) { Text(stringResource(R.string.models_search_go)) }
+                    Button(onClick = { viewModel.search() }) { Text(stringResource(R.string.models_search_go)) }
                 }
                 if (state.searching) {
                     CircularProgressIndicator(modifier = Modifier.padding(top = 8.dp))
@@ -243,6 +249,31 @@ fun ModelsScreen(
         )
     }
 
+    // A picked file that collides with an existing model: ask instead of
+    // silently overwriting it.
+    state.importConflict?.let { conflict ->
+        AlertDialog(
+            onDismissRequest = { viewModel.resolveImportConflict(ImportChoice.CANCEL) {} },
+            title = { Text(stringResource(R.string.models_import_exists_title)) },
+            text = { Text(stringResource(R.string.models_import_exists_body, conflict.filename)) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.resolveImportConflict(ImportChoice.REPLACE) {} }) {
+                    Text(stringResource(R.string.models_import_replace))
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { viewModel.resolveImportConflict(ImportChoice.KEEP_BOTH) {} }) {
+                        Text(stringResource(R.string.models_import_keep_both))
+                    }
+                    TextButton(onClick = { viewModel.resolveImportConflict(ImportChoice.CANCEL) {} }) {
+                        Text(stringResource(R.string.common_cancel))
+                    }
+                }
+            },
+        )
+    }
+
     if (state.detailRepoId != null) {
         ModelDetailSheet(
             repoId = state.detailRepoId!!,
@@ -264,6 +295,7 @@ fun ModelsScreen(
     if (showRemoteSheet) {
         RemoteServerDialog(
             initialUrl = state.remoteHost,
+            initialToken = state.remoteToken,
             onSave = { url, apiKey ->
                 if (viewModel.setRemoteHost(url, apiKey)) showRemoteSheet = false
             },
@@ -489,11 +521,14 @@ private fun ModelDetailSheet(
 @Composable
 private fun RemoteServerDialog(
     initialUrl: String,
+    initialToken: String,
     onSave: (String, String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var url by remember { mutableStateOf(initialUrl) }
-    var apiKey by remember { mutableStateOf("") }
+    // Prefilled from the stored token: the field used to start empty, so
+    // saving after editing only the URL silently wiped the stored token.
+    var apiKey by remember { mutableStateOf(initialToken) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.models_remote_title)) },

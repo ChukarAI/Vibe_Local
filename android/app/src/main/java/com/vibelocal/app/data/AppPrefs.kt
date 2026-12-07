@@ -83,6 +83,55 @@ class AppPrefs(context: Context) {
         get() = sp.getString(KEY_GENERATION_PRESET, null)
         set(value) = sp.edit().putString(KEY_GENERATION_PRESET, value).apply()
 
+    /** First-run welcome shown once (null = not completed). */
+    var onboardingDone: Boolean
+        get() = sp.getBoolean(KEY_ONBOARDING_DONE, false)
+        set(value) = sp.edit().putBoolean(KEY_ONBOARDING_DONE, value).apply()
+
+    // ------------------------------------------- advanced load defaults
+    // All nullable: null means "do not pass the flag" (llama-server
+    // default). Integers use -1 as the stored sentinel for null.
+
+    /** Prompt batch size for a fresh model load (1..4096). */
+    var defaultNBatch: Int?
+        get() = sp.getInt(KEY_DEFAULT_N_BATCH, -1).takeIf { it in 1..4096 }
+        set(value) = sp.edit().putInt(KEY_DEFAULT_N_BATCH, value?.coerceIn(1, 4096) ?: -1).apply()
+
+    /** Physical (micro) batch size for a fresh model load (1..4096). */
+    var defaultNUbatch: Int?
+        get() = sp.getInt(KEY_DEFAULT_N_UBATCH, -1).takeIf { it in 1..4096 }
+        set(value) = sp.edit().putInt(KEY_DEFAULT_N_UBATCH, value?.coerceIn(1, 4096) ?: -1).apply()
+
+    /** CPU threads for a fresh model load (1..256). */
+    var defaultNThreads: Int?
+        get() = sp.getInt(KEY_DEFAULT_N_THREADS, -1).takeIf { it in 1..256 }
+        set(value) = sp.edit().putInt(KEY_DEFAULT_N_THREADS, value?.coerceIn(1, 256) ?: -1).apply()
+
+    /** Lock the model in RAM ("on" / "off", null = server default). */
+    var defaultMlock: String?
+        get() = sp.getString(KEY_DEFAULT_MLOCK, null)?.takeIf { it == "on" || it == "off" }
+        set(value) = sp.edit().putString(KEY_DEFAULT_MLOCK, value?.takeIf { it == "on" || it == "off" }).apply()
+
+    /** Memory-map the model file ("on" / "off", null = server default). */
+    var defaultMmap: String?
+        get() = sp.getString(KEY_DEFAULT_MMAP, null)?.takeIf { it == "on" || it == "off" }
+        set(value) = sp.edit().putString(KEY_DEFAULT_MMAP, value?.takeIf { it == "on" || it == "off" }).apply()
+
+    /** Flash attention ("auto" / "on" / "off", null = server default). */
+    var defaultFlashAttn: String?
+        get() = sp.getString(KEY_DEFAULT_FLASH_ATTN, null)?.takeIf { it in FLASH_ATTN_MODES }
+        set(value) = sp.edit().putString(KEY_DEFAULT_FLASH_ATTN, value?.takeIf { it in FLASH_ATTN_MODES }).apply()
+
+    /** KV cache type for keys ("f32" / "f16" / "bf16" / "q8_0" / "q4_0" / "q4_1" / "iq4_nl", null = server default). */
+    var defaultCacheTypeK: String?
+        get() = sp.getString(KEY_DEFAULT_CACHE_K, null)?.takeIf { it in CACHE_TYPES }
+        set(value) = sp.edit().putString(KEY_DEFAULT_CACHE_K, value?.takeIf { it in CACHE_TYPES }).apply()
+
+    /** KV cache type for values (same values as [defaultCacheTypeK]). */
+    var defaultCacheTypeV: String?
+        get() = sp.getString(KEY_DEFAULT_CACHE_V, null)?.takeIf { it in CACHE_TYPES }
+        set(value) = sp.edit().putString(KEY_DEFAULT_CACHE_V, value?.takeIf { it in CACHE_TYPES }).apply()
+
     companion object {
         const val DEFAULT_REMOTE_HOST = "http://127.0.0.1:20129"
         const val DEFAULT_PROFILE = "nothing_phone_2a"
@@ -108,5 +157,20 @@ class AppPrefs(context: Context) {
         private const val KEY_SHOW_MEMORY_USAGE = "show_memory_usage"
         private const val KEY_DRAFT_MODEL = "draft_model_path"
         private const val KEY_GENERATION_PRESET = "generation_preset_json"
+        private const val KEY_ONBOARDING_DONE = "onboarding_done"
+        private const val KEY_DEFAULT_N_BATCH = "default_n_batch"
+        private const val KEY_DEFAULT_N_UBATCH = "default_n_ubatch"
+        private const val KEY_DEFAULT_N_THREADS = "default_n_threads"
+        private const val KEY_DEFAULT_MLOCK = "default_mlock"
+        private const val KEY_DEFAULT_MMAP = "default_mmap"
+        private const val KEY_DEFAULT_FLASH_ATTN = "default_flash_attn"
+        private const val KEY_DEFAULT_CACHE_K = "default_cache_type_k"
+        private const val KEY_DEFAULT_CACHE_V = "default_cache_type_v"
+
+        /** Flash-attention modes the engine accepts. */
+        val FLASH_ATTN_MODES = listOf("auto", "on", "off")
+
+        /** KV cache types the engine accepts. */
+        val CACHE_TYPES = listOf("f32", "f16", "bf16", "q8_0", "q4_0", "q4_1", "iq4_nl")
     }
 }

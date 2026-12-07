@@ -12,12 +12,14 @@ import com.vibelocal.app.R
 import com.vibelocal.app.VibeLocalApp
 import com.vibelocal.app.core.ModelCandidate
 import com.vibelocal.app.core.ModelFile
+import com.vibelocal.app.data.DataDirManager
 import com.vibelocal.app.data.DownloadController
 import com.vibelocal.app.data.HfApi
 import com.vibelocal.app.data.HfFile
 import com.vibelocal.app.data.HfModel
 import com.vibelocal.app.data.HfSort
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,7 +46,15 @@ data class ModelsUiState(
     val inspectError: String? = null,
     val message: String? = null,
     val remoteHost: String = "",
+    val remoteToken: String = "",
+    /** A local import that found a model with the same name already. */
+    val importConflict: ImportConflict? = null,
 )
+
+/** A picked file whose name collides with an existing model. */
+data class ImportConflict(val uri: Uri, val filename: String)
+
+enum class ImportChoice { REPLACE, KEEP_BOTH, CANCEL }
 
 class ModelsViewModel(private val container: AppContainer) : ViewModel() {
 
@@ -54,6 +64,11 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
     val state: StateFlow<ModelsUiState> = _state.asStateFlow()
 
     private val hf = container.hfApi
+
+    /** The in-flight search / detail request; a new one cancels the old so
+     *  a slow earlier response can never overwrite fresher results. */
+    private var searchJob: Job? = null
+    private var detailJob: Job? = null
 
     init {
         refreshModels()
@@ -67,7 +82,16 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun refreshModels() {
-        _state.update { it.copy(models = container.repository.listModels()) }
+        // Re-read the remote host/token too: they can change in the
+        // Settings screen or in this screen's remote-server dialog while
+        // this ViewModel lives.
+        _state.update {
+            it.copy(
+                models = container.repository.listModels(),
+                remoteHost = container.prefs.remoteHost,
+                remoteToken = container.prefs.remoteToken,
+            )
+        }
     }
 
     // ---------------------------------------------------------------- search
@@ -84,9 +108,11 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
     fun search() {
         val query = _state.value.searchQuery.trim()
         if (query.isEmpty()) return
+        val sort = _state.value.searchSort
         _state.update { it.copy(searching = true, searchError = null, searchNeedsToken = false) }
-        viewModelScope.launch {
-            val result = hf.searchModels(query, _state.value.searchSort, token = hfToken())
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            val result = hf.searchModels(query, sort, token = hfToken())
             result.fold(
                 onSuccess = { models ->
                     _state.update { it.copy(searching = false, searchResults = models) }
@@ -112,7 +138,8 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
         _state.update {
             it.copy(detailRepoId = repoId, detailFiles = emptyList(), detailError = null, detailNeedsToken = false, detailLoading = true)
         }
-        viewModelScope.launch {
+        detailJob?.cancel()
+        detailJob = viewModelScope.launch {
             val result = hf.modelFiles(repoId, hfToken())
             result.fold(
                 onSuccess = { detail ->
@@ -172,11 +199,16 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
         container.downloads.cancel(filename)
     }
 
-    /** Re-enqueues a failed download (same repo/file as the detail sheet). */
+    /**
+     * Re-enqueues a failed download. The candidate lives in the
+     * [DownloadController] (the detail sheet that started it is closed by
+     * the time a download fails), so this works from the downloads list.
+     */
     fun retryDownload(filename: String) {
-        val repoId = _state.value.detailRepoId ?: return
-        val file = _state.value.detailFiles.firstOrNull { it.filename == filename } ?: return
-        downloadFile(repoId, file)
+        val error = container.downloads.retry(filename)
+        if (error != null) {
+            _state.update { it.copy(message = error) }
+        }
     }
 
     fun clearFinishedDownloads() {
@@ -188,35 +220,99 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
     /**
      * Imports a GGUF picked with the system file picker: copies the picked
      * content to a temp file, then hands it to DataDirManager (internal
-     * storage or the SAF USB root). Only .gguf files are accepted.
+     * storage or the SAF USB root). Only .gguf files are accepted; the
+     * manager also verifies the GGUF magic header. The temp file is
+     * deleted in all cases (success or failure).
+     *
+     * When a model with the same name already exists, nothing is
+     * overwritten: the screen shows a Replace / Keep both / Cancel
+     * dialog and the import continues in [resolveImportConflict].
      */
     fun importLocal(uri: Uri, onDone: (Boolean) -> Unit) {
         viewModelScope.launch {
-            val ok = runCatching {
-                val filename = displayNameOf(uri)
-                    ?: uri.lastPathSegment?.substringAfterLast("/")?.takeIf { it.isNotBlank() }
-                    ?: return@runCatching false
-                if (!filename.endsWith(".gguf", ignoreCase = true)) return@runCatching false
-                val temp = withContext(Dispatchers.IO) {
-                    val f = File(container.appContext.cacheDir, "import-$filename")
-                    container.appContext.contentResolver.openInputStream(uri)?.use { input ->
-                        f.outputStream().use { output -> input.copyTo(output) }
-                    } ?: return@withContext null
-                    f
-                } ?: return@runCatching false
-                val imported = withContext(Dispatchers.IO) {
-                    container.dataDirs.importModel(temp, filename)
+            val rawName = displayNameOf(uri)
+                ?: uri.lastPathSegment?.substringAfterLast("/")?.takeIf { it.isNotBlank() }
+            val filename = rawName
+                ?.takeIf { it.endsWith(".gguf", ignoreCase = true) }
+                ?.let { DataDirManager.sanitizeModelFilename(it) }
+            if (filename == null) {
+                _state.update {
+                    it.copy(message = container.appContext.getString(R.string.models_import_failed))
                 }
-                imported.isSuccess
-            }.getOrDefault(false)
-            if (ok) refreshModels()
-            _state.update {
-                it.copy(
-                    message = if (ok) null else container.appContext.getString(R.string.models_import_failed),
-                )
+                onDone(false)
+                return@launch
             }
+            if (container.repository.listModels().any { it.name.equals(filename, ignoreCase = true) }) {
+                _state.update { it.copy(importConflict = ImportConflict(uri, filename)) }
+                return@launch // onDone is called by resolveImportConflict
+            }
+            val failureReason = doImport(uri, filename)
+            val ok = failureReason == null
+            if (ok) refreshModels()
+            _state.update { it.copy(message = if (ok) null else failureReason) }
             onDone(ok)
         }
+    }
+
+    /** Continues a conflicted import with the user's choice. */
+    fun resolveImportConflict(choice: ImportChoice, onDone: (Boolean) -> Unit) {
+        val conflict = _state.value.importConflict ?: run { onDone(false); return }
+        _state.update { it.copy(importConflict = null) }
+        if (choice == ImportChoice.CANCEL) {
+            onDone(false)
+            return
+        }
+        viewModelScope.launch {
+            val filename = when (choice) {
+                ImportChoice.REPLACE -> conflict.filename
+                ImportChoice.KEEP_BOTH -> {
+                    // name_1.gguf, name_2.gguf, ... until the name is free.
+                    val base = conflict.filename.substringBeforeLast(".")
+                    var n = 1
+                    var candidate: String
+                    do {
+                        candidate = "${base}_$n.gguf"
+                        n++
+                    } while (container.repository.listModels().any {
+                        it.name.equals(candidate, ignoreCase = true)
+                    })
+                    candidate
+                }
+                ImportChoice.CANCEL -> conflict.filename // unreachable
+            }
+            val failureReason = doImport(conflict.uri, filename)
+            val ok = failureReason == null
+            if (ok) refreshModels()
+            _state.update { it.copy(message = if (ok) null else failureReason) }
+            onDone(ok)
+        }
+    }
+
+    /**
+     * Copies the picked content to a temp file and imports it. Returns
+     * null on success, or the failure reason. The temp file is deleted
+     * in all cases.
+     */
+    private suspend fun doImport(uri: Uri, filename: String): String? {
+        var temp: File? = null
+        var failureReason: String? = null
+        val ok = runCatching {
+            temp = withContext(Dispatchers.IO) {
+                val f = File(container.appContext.cacheDir, "import-$filename")
+                container.appContext.contentResolver.openInputStream(uri)?.use { input ->
+                    f.outputStream().use { output -> input.copyTo(output) }
+                } ?: return@withContext null
+                f
+            } ?: return@runCatching false
+            val imported = withContext(Dispatchers.IO) {
+                container.dataDirs.importModel(temp!!, filename)
+            }
+            imported.exceptionOrNull()?.let { failureReason = it.message }
+            imported.isSuccess
+        }.getOrDefault(false)
+        withContext(Dispatchers.IO) { runCatching { temp?.delete() } }
+        return if (ok) null else failureReason
+            ?: container.appContext.getString(R.string.models_import_failed)
     }
 
     private fun displayNameOf(uri: Uri): String? {
@@ -286,8 +382,17 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
             onDone(false)
             return
         }
+        // Guard #2, same as ChatViewModel.loadSelected: don't load while
+        // the thermal governor has inference paused.
+        if (container.thermalGovernor.state.value.inferencePaused) {
+            _state.update {
+                it.copy(message = container.appContext.getString(R.string.chat_paused_thermal))
+            }
+            onDone(false)
+            return
+        }
         viewModelScope.launch {
-            val result = container.repository.loadModel(
+            val result = container.repository.loadModelWithDefaults(
                 path,
                 backend = null,
                 ngl = container.prefs.defaultNgl,
@@ -330,7 +435,12 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
             return false
         }
         container.repository.setRemoteToken(apiKey?.trim() ?: "")
-        _state.update { it.copy(remoteHost = container.prefs.remoteHost) }
+        _state.update {
+            it.copy(
+                remoteHost = container.prefs.remoteHost,
+                remoteToken = container.prefs.remoteToken,
+            )
+        }
         return true
     }
 

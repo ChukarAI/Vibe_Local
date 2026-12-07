@@ -1,5 +1,6 @@
 package com.vibelocal.app.ui.pals
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,8 +9,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -22,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +39,7 @@ import com.vibelocal.app.data.Pal
 import com.vibelocal.app.data.PalStore
 import androidx.compose.material3.MaterialTheme
 import com.vibelocal.app.ui.theme.TextSecondary
+import com.vibelocal.app.ui.common.PalColorDot
 import com.vibelocal.app.ui.common.SectionCard
 
 
@@ -69,7 +75,16 @@ fun PalsScreen(
             )
         }
         items(state.pals) { pal ->
-            SectionCard(title = pal.name) {
+            SectionCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PalColorDot(colorHex = pal.colorHex)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = pal.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 if (pal.description.isNotBlank()) {
                     Text(pal.description)
                 }
@@ -98,8 +113,13 @@ fun PalsScreen(
             }
         }
         item {
-            Button(onClick = viewModel::startCreate) {
-                Text(stringResource(R.string.pals_create))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { viewModel.startCreate(PalsViewModel.PalTemplate.ASSISTANT) }) {
+                    Text(stringResource(R.string.pals_create))
+                }
+                Button(onClick = { viewModel.startCreate(PalsViewModel.PalTemplate.ROLEPLAY) }) {
+                    Text(stringResource(R.string.pals_create_roleplay))
+                }
             }
         }
     }
@@ -140,13 +160,13 @@ private fun PalEditorSheet(
     onSave: (Pal) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var name by remember { mutableStateOf(pal.name) }
-    var description by remember { mutableStateOf(pal.description) }
-    var systemPrompt by remember { mutableStateOf(pal.systemPrompt) }
-    var greeting by remember { mutableStateOf(pal.greeting ?: "") }
-    var promptsText by remember { mutableStateOf(pal.suggestedPrompts.joinToString("\n")) }
-    var defaultModelPath by remember { mutableStateOf(pal.defaultModelPath) }
-    var colorHex by remember { mutableStateOf(pal.colorHex) }
+    var name by rememberSaveable { mutableStateOf(pal.name) }
+    var description by rememberSaveable { mutableStateOf(pal.description) }
+    var systemPrompt by rememberSaveable { mutableStateOf(pal.systemPrompt) }
+    var greeting by rememberSaveable { mutableStateOf(pal.greeting ?: "") }
+    var promptsText by rememberSaveable { mutableStateOf(pal.suggestedPrompts.joinToString("\n")) }
+    var defaultModelPath by rememberSaveable { mutableStateOf(pal.defaultModelPath) }
+    var colorHex by rememberSaveable { mutableStateOf(pal.colorHex) }
     var modelExpanded by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -158,7 +178,13 @@ private fun PalEditorSheet(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Scrollable: name + description + system prompt + greeting +
+            // prompts + model + colour do not fit a 390px phone otherwise,
+            // and the Save/Cancel buttons would clip off-screen.
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -221,13 +247,21 @@ private fun PalEditorSheet(
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    // Eight colour buttons do not fit a 390px row; scroll
+                    // horizontally instead of overflowing off-screen.
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                ) {
                     Text(stringResource(R.string.pals_field_color))
                     PalStore.PALETTE.forEach { hex ->
                         FilledTonalButton(
                             onClick = { colorHex = hex },
                             modifier = Modifier.height(36.dp),
                         ) {
+                            PalColorDot(colorHex = hex)
+                            Spacer(Modifier.width(4.dp))
                             Text(if (hex == colorHex) "✓" else "·")
                         }
                     }

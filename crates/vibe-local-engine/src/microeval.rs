@@ -289,6 +289,41 @@ fn sentences(text: &str) -> Vec<String> {
     out
 }
 
+/// Truncate `text` to at most `max_tokens` tokens, cutting at a token
+/// boundary (the kept prefix is byte-identical to the input). Used by the
+/// chat path so the deterministic builtin fallback honours the requested
+/// `max_tokens` cap instead of ignoring it.
+pub fn truncate_to_tokens(text: &str, max_tokens: usize) -> String {
+    if max_tokens == 0 {
+        return String::new();
+    }
+    let mut tokens = 0usize;
+    let mut in_token = false;
+    for (i, ch) in text.char_indices() {
+        if ch.is_alphanumeric() || ch == '_' {
+            in_token = true;
+        } else {
+            if in_token {
+                in_token = false;
+                tokens += 1;
+                if tokens >= max_tokens {
+                    return text[..i].trim_end().to_string();
+                }
+            }
+            if !ch.is_whitespace() {
+                // Punctuation is a token of its own (mirrors tokenize).
+                tokens += 1;
+                if tokens >= max_tokens {
+                    return text[..i + ch.len_utf8()].trim_end().to_string();
+                }
+            }
+        }
+    }
+    // Fewer than max_tokens tokens (or the last token runs to the end):
+    // the whole text fits.
+    text.to_string()
+}
+
 impl MicroEval {
     /// Ingest context (real work: tokenization + indexing), returns token count.
     pub fn ingest(&self, prompt: &str) -> usize {
@@ -400,6 +435,25 @@ mod tests {
         // Punctuation-only input still produces a usable vector.
         let p = deterministic_embedding("!!!", DET_EMBED_DIM);
         assert!(p.iter().any(|v| *v != 0.0));
+    }
+
+    #[test]
+    fn truncate_to_tokens_cuts_at_token_boundaries() {
+        // Words and punctuation are separate tokens (mirrors tokenize).
+        assert_eq!(truncate_to_tokens("21 * 2 = 42", 2), "21 *");
+        assert_eq!(truncate_to_tokens("21 * 2 = 42", 5), "21 * 2 = 42");
+        assert_eq!(truncate_to_tokens("21 * 2 = 42", 99), "21 * 2 = 42");
+        assert_eq!(truncate_to_tokens("hello world", 1), "hello");
+        assert_eq!(truncate_to_tokens("hello world", 0), "");
+        assert_eq!(truncate_to_tokens("", 10), "");
+        // Decimal points are punctuation tokens: "12.5" is 3 tokens.
+        assert_eq!(truncate_to_tokens("12.5", 2), "12.");
+        assert_eq!(truncate_to_tokens("12.5", 3), "12.5");
+        // Kept prefix is byte-identical to the input (no re-spacing).
+        assert_eq!(
+            truncate_to_tokens("Micro-eval analysis: done.", 2),
+            "Micro-"
+        );
     }
 
     #[test]
