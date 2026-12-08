@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,37 +18,27 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.Hub
-import androidx.compose.material.icons.outlined.Leaderboard
-import androidx.compose.material.icons.outlined.Memory
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.SmartToy
-import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.Info
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,9 +50,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -71,6 +64,8 @@ import com.vibelocal.app.core.ThermalGovernor
 import com.vibelocal.app.data.ChatSessionMeta
 import com.vibelocal.app.ui.chat.ChatScreen
 import com.vibelocal.app.ui.chat.ChatViewModel
+import com.vibelocal.app.ui.common.ErrorBanner
+import com.vibelocal.app.ui.common.WarningBanner
 import com.vibelocal.app.ui.grid.GridScreen
 import com.vibelocal.app.ui.grid.GridViewModel
 import com.vibelocal.app.ui.info.AppInfoScreen
@@ -85,36 +80,43 @@ import com.vibelocal.app.ui.scan.ScanMatchScreen
 import com.vibelocal.app.ui.scan.ScanViewModel
 import com.vibelocal.app.ui.settings.SettingsScreen
 import com.vibelocal.app.ui.settings.SettingsViewModel
-import com.vibelocal.app.ui.theme.AccentViolet
-import com.vibelocal.app.ui.theme.AccentVioletDim
-import com.vibelocal.app.ui.theme.ObsidianSurface
-import com.vibelocal.app.ui.theme.TextSecondary
-import com.vibelocal.app.ui.common.ErrorBanner
-import com.vibelocal.app.ui.common.WarningBanner
+import com.vibelocal.app.ui.theme.sidebarBackground
+import com.vibelocal.app.ui.theme.sidebarForeground
+import com.vibelocal.app.ui.theme.sidebarPrimary
+import com.vibelocal.app.ui.theme.sidebarPrimaryForeground
 import com.vibelocal.app.ui.vibemark.VibeMarkScreen
 import com.vibelocal.app.ui.vibemark.VibeMarkViewModel
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-enum class VibeTab(val labelRes: Int, val icon: ImageVector) {
-    SCAN(R.string.tab_scan, Icons.Outlined.Memory),
-    LEADERBOARD(R.string.tab_leaderboard, Icons.Outlined.Leaderboard),
-    VIBEMARK(R.string.tab_vibemark, Icons.Outlined.Speed),
-    CHAT(R.string.tab_chat, Icons.Outlined.Forum),
-    GRID(R.string.tab_grid, Icons.Outlined.Hub),
-}
-
-/** Every top-level destination, including the drawer-only ones. */
-enum class VibeDestination(val labelRes: Int, val icon: ImageVector) {
-    CHAT(R.string.tab_chat, Icons.Outlined.Forum),
-    MODELS(R.string.tab_models, Icons.Outlined.Storage),
-    PALS(R.string.tab_pals, Icons.Outlined.SmartToy),
-    SCAN(R.string.tab_scan, Icons.Outlined.Memory),
-    LEADERBOARD(R.string.tab_leaderboard, Icons.Outlined.Leaderboard),
-    VIBEMARK(R.string.tab_vibemark, Icons.Outlined.Speed),
-    GRID(R.string.tab_grid, Icons.Outlined.Hub),
-    SETTINGS(R.string.tab_settings, Icons.Outlined.Settings),
-    INFO(R.string.tab_info, Icons.Outlined.Info),
+/**
+ * Drawer-first navigation (parity spec §1). There is deliberately NO bottom
+ * bar — the reference has none, and the old 5-tab bar (whose "Leaderboard"
+ * label wrapped at 390 px) is deleted. The drawer is the primary nav.
+ *
+ * Destinations present today are the nine the app already has. The §1
+ * route map adds Projects, Hub (from Models), Downloads, Launch,
+ * Connectors, Skills, Local API, Logs and System Monitor — those screens
+ * belong to their own waves; this enum is the extension point, and this
+ * wave adds no dead entries for screens that do not exist yet.
+ *
+ * Icons are Keyline drawables ONLY, each with an EXPLICIT tint (selected /
+ * unselected from the sidebar tokens). The drawables' own
+ * `?android:attr/colorControlNormal` resolves from the framework theme,
+ * not the Compose theme, so an untinted site would be wrong.
+ */
+enum class VibeDestination(val labelRes: Int, val iconRes: Int) {
+    CHAT(R.string.tab_chat, R.drawable.ic_keyline_message_square),
+    // Models is the Hub-to-be; the Hub wave renames the destination and
+    // swaps this for the compass's Hub role (same drawable, §4.3).
+    MODELS(R.string.tab_models, R.drawable.ic_keyline_compass),
+    PALS(R.string.tab_pals, R.drawable.ic_keyline_bot),
+    SCAN(R.string.tab_scan, R.drawable.ic_keyline_scan),
+    LEADERBOARD(R.string.tab_leaderboard, R.drawable.ic_keyline_trophy),
+    VIBEMARK(R.string.tab_vibemark, R.drawable.ic_keyline_zap),
+    GRID(R.string.tab_grid, R.drawable.ic_keyline_grid_2x2),
+    SETTINGS(R.string.tab_settings, R.drawable.ic_keyline_settings),
+    INFO(R.string.tab_info, R.drawable.ic_keyline_info),
 }
 
 @Composable
@@ -211,7 +213,10 @@ fun MainScreen() {
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ModalDrawerSheet(modifier = Modifier.width(320.dp)) {
+            ModalDrawerSheet(
+                modifier = Modifier.width(320.dp),
+                drawerContainerColor = sidebarBackground(),
+            ) {
                 DrawerContent(
                     chatState = chatState,
                     destination = destination,
@@ -252,32 +257,6 @@ fun MainScreen() {
     ) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
-            bottomBar = {
-                NavigationBar(containerColor = ObsidianSurface, tonalElevation = 0.dp) {
-                    VibeTab.entries.forEach { tab ->
-                        val tabDestination = when (tab) {
-                            VibeTab.SCAN -> VibeDestination.SCAN
-                            VibeTab.LEADERBOARD -> VibeDestination.LEADERBOARD
-                            VibeTab.VIBEMARK -> VibeDestination.VIBEMARK
-                            VibeTab.CHAT -> VibeDestination.CHAT
-                            VibeTab.GRID -> VibeDestination.GRID
-                        }
-                        NavigationBarItem(
-                            selected = destination == tabDestination,
-                            onClick = { destination = tabDestination },
-                            icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(stringResource(tab.labelRes)) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = AccentViolet,
-                                selectedTextColor = AccentViolet,
-                                indicatorColor = AccentVioletDim,
-                                unselectedIconColor = TextSecondary,
-                                unselectedTextColor = TextSecondary,
-                            ),
-                        )
-                    }
-                }
-            },
         ) { padding ->
             Column(
                 modifier = Modifier
@@ -383,35 +362,78 @@ private fun DrawerContent(
 
     LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         item {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineSmall,
+            // Brand header: the logo mark + app name. The yellow logo is a
+            // brand moment, not a button colour.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(vertical = 16.dp),
-            )
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.vibe_local_logo),
+                    contentDescription = stringResource(R.string.info_logo_desc),
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(8.dp)),
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = sidebarForeground(),
+                )
+            }
         }
         items(VibeDestination.entries) { dest ->
+            val selected = destination == dest
             NavigationDrawerItem(
-                label = { Text(stringResource(dest.labelRes)) },
-                selected = destination == dest,
+                label = {
+                    Text(
+                        stringResource(dest.labelRes),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                selected = selected,
                 onClick = { onNavigate(dest) },
-                icon = { Icon(dest.icon, contentDescription = null) },
+                icon = {
+                    Icon(
+                        painter = painterResource(dest.iconRes),
+                        contentDescription = null,
+                        tint = if (selected) sidebarPrimaryForeground() else sidebarForeground(),
+                        modifier = Modifier.size(24.dp),
+                    )
+                },
                 colors = NavigationDrawerItemDefaults.colors(
-                    selectedContainerColor = AccentVioletDim,
-                    selectedIconColor = AccentViolet,
-                    selectedTextColor = AccentViolet,
-                    unselectedIconColor = TextSecondary,
-                    unselectedTextColor = TextSecondary,
+                    selectedContainerColor = sidebarPrimary(),
+                    selectedIconColor = sidebarPrimaryForeground(),
+                    selectedTextColor = sidebarPrimaryForeground(),
+                    unselectedContainerColor = sidebarBackground(),
+                    unselectedIconColor = sidebarForeground(),
+                    unselectedTextColor = sidebarForeground(),
                 ),
             )
         }
         item {
-            TextButton(onClick = onNewChat, modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = onNewChat,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_message_square_plus),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.drawer_new_chat))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = stringResource(R.string.drawer_history_title),
                     style = MaterialTheme.typography.titleMedium,
+                    color = sidebarForeground(),
                     modifier = Modifier.weight(1f).padding(top = 12.dp),
                 )
                 TextButton(onClick = onToggleSelectionMode) {
@@ -452,7 +474,7 @@ private fun DrawerContent(
                 Text(
                     text = stringResource(groupLabelRes),
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
                 )
             }
@@ -484,6 +506,8 @@ private fun DrawerContent(
                         Text(
                             text = session.title,
                             style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
                     }
