@@ -266,6 +266,7 @@ fun HubScreen(
                             download = download,
                             onCancel = { viewModel.cancelDownload(download.filename) },
                             onRetry = { viewModel.retryDownload(download.filename) },
+                            onResume = { viewModel.resumeDownload(download.filename) },
                         )
                     }
                     TextButton(onClick = viewModel::clearFinishedDownloads) {
@@ -657,6 +658,7 @@ private fun DownloadRow(
     download: DownloadController.DownloadState,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
+    onResume: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text(download.filename)
@@ -669,6 +671,8 @@ private fun DownloadRow(
             DownloadController.Status.DONE -> stringResource(R.string.models_dl_done)
             DownloadController.Status.FAILED -> download.message
                 ?: stringResource(R.string.models_dl_failed)
+            DownloadController.Status.PAUSED -> download.message
+                ?: stringResource(R.string.download_paused)
         }
         Text(
             text = statusText,
@@ -689,6 +693,9 @@ private fun DownloadRow(
             }
             if (download.status == DownloadController.Status.FAILED) {
                 TextButton(onClick = onRetry) { Text(stringResource(R.string.models_dl_retry)) }
+            }
+            if (download.status == DownloadController.Status.PAUSED) {
+                TextButton(onClick = onResume) { Text(stringResource(R.string.download_resume)) }
             }
         }
     }

@@ -262,6 +262,10 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun resumeDownload(filename: String) {
+        container.downloads.resume(filename)
+    }
+
     fun clearFinishedDownloads() {
         container.downloads.clearFinished()
     }

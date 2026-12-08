@@ -38,6 +38,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
 import com.vibelocal.app.core.ModelFile
 import com.vibelocal.app.data.DownloadController
+import com.vibelocal.app.data.InterruptedDownload
 import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.KeyValueRow
 import com.vibelocal.app.ui.common.SectionCard
@@ -70,6 +71,13 @@ fun DownloadsScreen(
     val shownDownloads = state.downloads.filter { download ->
         (query.isEmpty() || download.filename.lowercase().contains(query)) &&
             (state.filter != DownloadsFilter.LOCAL)
+    }
+    // Interrupted records whose file already has a live (paused) row
+    // are shown there instead — no duplicate Resume buttons.
+    val shownInterrupted = state.interrupted.filter { record ->
+        (query.isEmpty() || record.name.lowercase().contains(query)) &&
+            (state.filter != DownloadsFilter.LOCAL) &&
+            state.downloads.none { it.filename == record.id }
     }
 
     LazyColumn(
@@ -141,12 +149,28 @@ fun DownloadsScreen(
                     download = download,
                     onCancel = { viewModel.cancelDownload(download.filename) },
                     onRetry = { viewModel.retryDownload(download.filename) },
+                    onResume = { viewModel.resumeDownload(download.filename) },
                 )
             }
             item {
                 TextButton(onClick = viewModel::clearFinishedDownloads) {
                     Text(stringResource(R.string.models_downloads_clear))
                 }
+            }
+        }
+
+        if (shownInterrupted.isNotEmpty()) {
+            item {
+                Text(
+                    text = stringResource(R.string.download_interrupted_title),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            items(shownInterrupted, key = { it.id }) { record ->
+                InterruptedRow(
+                    record = record,
+                    onResume = { viewModel.resumeDownload(record.id) },
+                )
             }
         }
 
@@ -177,7 +201,7 @@ fun DownloadsScreen(
             }
         }
 
-        if (shownModels.isEmpty() && shownDownloads.isEmpty()) {
+        if (shownModels.isEmpty() && shownDownloads.isEmpty() && shownInterrupted.isEmpty()) {
             item {
                 EmptyHint(
                     if (query.isNotEmpty()) stringResource(R.string.downloads_no_match)
@@ -232,6 +256,7 @@ private fun DownloadInventoryRow(
     download: DownloadController.DownloadState,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
+    onResume: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text(
@@ -248,6 +273,8 @@ private fun DownloadInventoryRow(
             DownloadController.Status.DONE -> stringResource(R.string.models_dl_done)
             DownloadController.Status.FAILED -> download.message
                 ?: stringResource(R.string.models_dl_failed)
+            DownloadController.Status.PAUSED -> download.message
+                ?: stringResource(R.string.download_paused)
         }
         Text(
             text = statusText,
@@ -269,6 +296,43 @@ private fun DownloadInventoryRow(
             if (download.status == DownloadController.Status.FAILED) {
                 TextButton(onClick = onRetry) { Text(stringResource(R.string.models_dl_retry)) }
             }
+            if (download.status == DownloadController.Status.PAUSED) {
+                TextButton(onClick = onResume) { Text(stringResource(R.string.download_resume)) }
+            }
+        }
+    }
+}
+
+/**
+ * An interrupted download restored from disk (no live state row yet —
+ * e.g. after an app restart). Shows the kept progress and resumes
+ * from the saved plan; never auto-starts.
+ */
+@Composable
+private fun InterruptedRow(
+    record: InterruptedDownload,
+    onResume: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(
+            text = record.name,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = stringResource(
+                R.string.models_dl_progress,
+                (record.progress * 100).toInt(),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        LinearProgressIndicator(
+            progress = { record.progress },
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = onResume) { Text(stringResource(R.string.download_resume)) }
         }
     }
 }

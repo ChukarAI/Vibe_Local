@@ -260,16 +260,86 @@ be checked in the sandbox (no real phone, no CI APK) — record only:
 
 1. `DownloadPlanStore` + `InterruptedDownload` store with strict
    validation + unit tests (plan round-trip, malformed-plan
-   rejection, clamping).
+   rejection, clamping). — **DONE Wave F** (see §9).
 2. HF resolve step: pin commit revision, fill size/sha256, reject
-   on disagreement; the unpinned-revision refusal error.
+   on disagreement; the unpinned-revision refusal error. — **DONE
+   Wave F** (`HfApi.resolveFile` + `parseResolveResponse`; a file
+   with no LFS record fails — no plan is better than an unverifiable
+   one).
 3. `ResumableDownloader`: Range GET, `Content-Range` validation,
    idle-timeout retry (max 5), stage vs progress events, hash
-   verification, import on success.
+   verification, import on success. — **DONE Wave F** (see §9).
 4. `DownloadController.resume()` + paused/restored UI in Hub and
-   Downloads (Resume action on interrupted entries).
+   Downloads (Resume action on interrupted entries). — **DONE Wave
+   F** (see §9; Scan & Match also shows Resume on a paused
+   candidate).
 5. Device check (§7) on a real phone, then record the outcome.
 6. Later, if measured slow on large files: segmented
    multi-connection fetching with a persisted segment map, mirroring
    the reference's `TransferTuning` (§1) — explicitly out of scope
    for v1.
+
+## 9. Wave F implementation notes (2026-12-08)
+
+Steps 1–4 are implemented; §7 stays open (real phone + CI APK +
+gated-model token).
+
+- **Plan store** (`data/DownloadPlanStore.kt`): plans under
+  `<dataDir>/download_plans/<id>.json`, interrupted list in
+  `interrupted_downloads.json`. Strict parse: version 1, non-empty
+  files, size > 0, SHA-256 64-hex, HF URL, pinned 40-hex revision,
+  no `/` in savePath. The URL itself must be the pinned form and
+  agree with `source` (repo/revision/path) — a plan whose URL points
+  at `resolve/main/...` while `source.revision` is pinned is dropped
+  (found by the harness: the revision was validated but the URL was
+  not). Plan ids must already be bare filenames: `planFile`
+  rejects ids sanitization would change (`../x` no longer silently
+  collides with the bare file's plan). Interrupted records clamp
+  progress 0..1 and `current` to `total`.
+- **Resolve** (`data/HfApi.kt`): `resolveFile(repo, filename,
+  token)` GETs `/api/models/<repo>?blobs=true` and reads the pinned
+  `sha` + the sibling's `lfs {oid, size}`. `parseResolveResponse`
+  is the pure, harness-tested half.
+- **Downloader** (`data/ResumableDownloader.kt`): up to 5 attempts,
+  30 s read-idle timeout (stall → `STALLED` stage → retry from the
+  new offset), manual redirects (max 5, `Authorization` re-attached
+  only on HF hosts), `206` + `Content-Range` validation (start must
+  equal bytes held, total must equal the plan), `200` restarts from
+  0, `416` counts as complete only when the partial is whole (a
+  short partial fails fast — retrying cannot help), `401`/`403` /
+  `404` fail keeping partial + plan, SHA-256 verified on completion
+  (mismatch deletes the file, `hashMismatch=true`). Cancellation is
+  never swallowed (`CancellationException` rethrown). The connection
+  is opened through an injectable `openConnection` seam (default: a
+  real `HttpURLConnection`) — see the sandbox note below.
+- **Controller** (`data/DownloadController.kt`): `Status.PAUSED`;
+  `start()` resolves + saves the plan in the background (a failed
+  resolve leaves no plan — resume falls back to a fresh download);
+  `cancel()` and a `STATUS_FAILED` poll write an interrupted record
+  when a plan exists and show PAUSED ("Paused — tap Resume") instead
+  of FAILED; a post-download import failure deletes the plan (no
+  resume can fix a non-GGUF); `resume(filename)` runs the plan
+  verbatim — never re-resolved — then imports, deletes the plan +
+  record, or pauses again on failure (hash mismatch also deletes
+  the plan). `interrupted` flow is loaded at init, pruning records
+  whose plan is gone. Restored downloads never auto-start.
+- **UI**: `DownloadsScreen` (paused rows + an "Interrupted" section
+  with Resume for records restored after a restart), `HubScreen`
+  `DownloadRow`, `ScanMatchScreen` `CandidateCard` (paused branch)
+  all handle `PAUSED`; the three ViewModels expose
+  `resumeDownload(filename)`.
+- **Tests**: `~/workspace/.scratch/ra-orig-agent/kotlin-check/` now
+  covers `DownloadPlanStore`, `ResumableDownloader`, `HfApi`
+  (51 checks, 0 failed): plan round-trip, malformed-plan rejection,
+  interrupted clamping/dropping, resolve parsing, and the
+  downloader against a scripted fake connection (fresh 200, 206
+  resume, 200 fallback, Content-Range mismatch, hash mismatch,
+  404-keeps-partial, 416-short, stall retry, redirect token drop).
+- **Sandbox limit (recorded, not a code gap):** this VM blocks JVM
+  TCP outright (`other_tcp` denied — a Java socket to 127.0.0.1
+  receives the runtime's policy message as its "response", while
+  curl/python connect fine). The downloader therefore cannot be
+  tested against a live local server here, and the real-network
+  behaviour (a true HF `resolve` redirect, a true stall) is verified
+  only by the scripted fake + CI build. A real-phone run (§7) is
+  still the honest end-to-end proof.

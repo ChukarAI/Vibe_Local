@@ -89,6 +89,10 @@ class ScanViewModel(private val container: AppContainer) : ViewModel() {
         container.downloads.cancel(filename)
     }
 
+    fun resumeDownload(filename: String) {
+        container.downloads.resume(filename)
+    }
+
     /** Returns false when the SAF grant/path derivation failed. */
     fun useSafRoot(uri: Uri): Boolean = container.dataDirs.useSafTree(uri)
 

@@ -61,7 +61,61 @@ data class HfModelDetail(
     val mmprojFiles: List<HfFile> get() = files.filter { it.isMmproj }
 }
 
+/** A resolved file for a saved download plan: pinned commit + size + SHA-256. */
+data class ResolvedFile(
+    /** 40-hex commit the download URL is pinned to. */
+    val commit: String,
+    val sizeBytes: Long,
+    /** LFS SHA-256 (`oid`), lowercase hex. */
+    val sha256: String,
+)
+
 class HfApi {
+
+    /**
+     * Resolves one repo file for a saved download plan (design doc §4
+     * step 2): pins the repo's current commit, and reads the file's
+     * size + LFS SHA-256 from the Hub API. A file with no LFS record
+     * (not a large file) cannot be pinned and fails — a plan without a
+     * hash is unverifiable, so no plan is better than a bad one.
+     */
+    suspend fun resolveFile(
+        repoId: String,
+        filename: String,
+        token: String?,
+    ): Result<ResolvedFile> = withContext(Dispatchers.IO) {
+        val encoded = repoId.split("/").joinToString("/") { URLEncoder.encode(it, "UTF-8") }
+        val url = "$BASE/models/$encoded?blobs=true"
+        get(url, token).mapCatching { parsed ->
+            val obj = parsed as? JSONObject ?: JSONObject()
+            parseResolveResponse(obj, filename).getOrThrow()
+        }
+    }
+
+    /** Pure half of [resolveFile], for the standalone check harness. */
+    internal fun parseResolveResponse(obj: JSONObject, filename: String): Result<ResolvedFile> {
+        val commit = obj.optString("sha")
+        if (!Regex("[0-9a-f]{40}").matches(commit)) {
+            return Result.failure(IllegalStateException("Hub did not pin a model commit"))
+        }
+        val siblings = obj.optJSONArray("siblings") ?: JSONArray()
+        for (i in 0 until siblings.length()) {
+            val s = siblings.optJSONObject(i) ?: continue
+            if (s.str("rfilename") != filename) continue
+            val lfs = s.optJSONObject("lfs") ?: return Result.failure(
+                IllegalStateException("Hub lists no checksum for $filename")
+            )
+            val size = lfs.optLong("size", -1)
+            val oid = lfs.optString("oid")
+            if (size <= 0 || !Regex("[0-9a-f]{64}").matches(oid)) {
+                return Result.failure(
+                    IllegalStateException("Hub lists no usable checksum for $filename")
+                )
+            }
+            return Result.success(ResolvedFile(commit, size, oid.lowercase()))
+        }
+        return Result.failure(IllegalStateException("Hub lists no file named $filename"))
+    }
 
     suspend fun searchModels(
         query: String,

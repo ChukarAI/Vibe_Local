@@ -37,9 +37,10 @@ class DownloadController(
      * to another host (a foreign host answers 401 to an HF token).
      */
     private val hfToken: () -> String? = { null },
+    private val hfApi: HfApi = HfApi(),
 ) {
 
-    enum class Status { QUEUED, RUNNING, IMPORTING, DONE, FAILED }
+    enum class Status { QUEUED, RUNNING, IMPORTING, DONE, FAILED, PAUSED }
 
     data class DownloadState(
         val filename: String,
@@ -55,6 +56,17 @@ class DownloadController(
 
     private val _states = MutableStateFlow<Map<String, DownloadState>>(emptyMap())
     val states: StateFlow<Map<String, DownloadState>> = _states.asStateFlow()
+
+    private val plans = DownloadPlanStore(dataDirs)
+    private val downloader = ResumableDownloader()
+
+    /** Interrupted downloads restored from disk (paused, with Resume). */
+    private val _interrupted = MutableStateFlow<List<InterruptedDownload>>(emptyList())
+    val interrupted: StateFlow<List<InterruptedDownload>> = _interrupted.asStateFlow()
+
+    init {
+        scope.launch { refreshInterrupted() }
+    }
 
     private val activeIds = ConcurrentHashMap<String, Long>()
     private val jobs = ConcurrentHashMap<String, Job>()
@@ -110,10 +122,198 @@ class DownloadController(
             meta[filename] = candidate
             put(filename, DownloadState(filename, Status.QUEUED, 0f))
             jobs[filename] = scope.launch { poll(filename, id) }
+            // Save the plan in the background: pin the repo commit and
+            // the file's size/hash so a later interruption can resume
+            // onto exactly this revision. A failed resolve leaves no
+            // plan — resume then falls back to a fresh download.
+            scope.launch { resolveAndSavePlan(candidate, filename) }
             null
         } catch (e: Exception) {
             e.message ?: context.getString(R.string.common_unknown_error)
         }
+    }
+
+    /**
+     * Resolves one file for its saved plan (design doc §4 step 2).
+     * Refuses to save a plan when the Hub will not pin the file —
+     * a plan without a commit + hash is unverifiable.
+     */
+    private suspend fun resolveAndSavePlan(candidate: ModelCandidate, filename: String) {
+        val resolved = hfApi.resolveFile(candidate.hfRepo, candidate.filename, hfToken())
+            .getOrNull() ?: return
+        val file = PlannedFile(
+            url = "https://huggingface.co/${candidate.hfRepo}/resolve/${resolved.commit}/${candidate.filename}",
+            savePath = filename,
+            size = resolved.sizeBytes,
+            sha256 = resolved.sha256,
+            source = PlanSource(candidate.hfRepo, resolved.commit, candidate.filename),
+            purpose = if (candidate.filename.contains("mmproj", ignoreCase = true)) "mmproj" else "model",
+            resumeKey = null,
+            modelId = candidate.hfRepo,
+        )
+        runCatching { plans.savePlan(filename, DownloadPlan(files = listOf(file))) }
+    }
+
+    /**
+     * Resumes an interrupted download from its saved plan (design doc
+     * §4). No plan → a fresh `DownloadManager` download when the
+     * candidate is still remembered, else an honest failure. A saved
+     * plan is used verbatim — never re-resolved — so the resumed bytes
+     * belong to the same pinned revision. Restored downloads never
+     * auto-start: this only runs from an explicit Resume action.
+     */
+    fun resume(filename: String) {
+        if (jobs.containsKey(filename)) return // already running
+        jobs[filename] = scope.launch {
+            try {
+                resumeInternal(filename)
+            } finally {
+                jobs.remove(filename)
+            }
+        }
+    }
+
+    private suspend fun resumeInternal(filename: String) {
+        val plan = plans.loadPlan(filename)
+        val file = plan?.files?.find { it.savePath == filename } ?: plan?.files?.firstOrNull()
+        if (file == null) {
+            // No plan: the unpinned-revision refusal applies to
+            // re-resolution, so fall back to a fresh download when the
+            // candidate is still remembered — never guess a revision.
+            val candidate = meta[filename]
+            if (candidate != null) {
+                start(candidate)
+            } else {
+                put(
+                    filename,
+                    DownloadState(
+                        filename, Status.FAILED, null,
+                        context.getString(R.string.download_resume_no_plan),
+                    ),
+                )
+            }
+            return
+        }
+        put(filename, DownloadState(filename, Status.RUNNING, 0f, context.getString(R.string.download_resume_starting)))
+        val partial = stagingDir().resolve(filename)
+        val headers = DownloadAuth.buildAuthHeaders(listOf(file.url), hfToken())
+        val result = downloader.download(
+            planned = file,
+            partial = partial,
+            authHeaders = headers,
+            onProgress = { done, total ->
+                val progress = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else null
+                put(filename, DownloadState(filename, Status.RUNNING, progress))
+            },
+            onStage = { stage, attempt ->
+                val message = when (stage) {
+                    ResumeStage.CONNECTING -> context.getString(R.string.download_resume_connecting)
+                    ResumeStage.RETRYING -> context.getString(
+                        R.string.download_resume_retrying,
+                        attempt + 1, 5,
+                    )
+                    ResumeStage.STALLED -> context.getString(R.string.download_resume_stalled)
+                }
+                val current = _states.value[filename]
+                put(filename, DownloadState(filename, Status.RUNNING, current?.progress, message))
+            },
+        )
+        result.fold(
+            onSuccess = { completed ->
+                put(filename, DownloadState(filename, Status.IMPORTING, 1f))
+                val imported = dataDirs.importModel(completed, filename)
+                imported.fold(
+                    onSuccess = { model ->
+                        put(
+                            filename,
+                            DownloadState(
+                                filename, Status.DONE, 1f,
+                                context.getString(R.string.download_complete),
+                                model.path,
+                            ),
+                        )
+                        plans.deletePlan(filename)
+                        plans.removeInterrupted(filename)
+                        refreshInterrupted()
+                    },
+                    onFailure = { e ->
+                        // A hash-verified file that is not a GGUF cannot
+                        // be fixed by resuming: drop the plan, fail.
+                        plans.deletePlan(filename)
+                        plans.removeInterrupted(filename)
+                        refreshInterrupted()
+                        fail(
+                            filename,
+                            context.getString(R.string.download_import_failed, e.message ?: "?"),
+                        )
+                    },
+                )
+            },
+            onFailure = { e ->
+                val failed = e as? ResumeFailed
+                if (failed?.hashMismatch == true) {
+                    plans.deletePlan(filename)
+                    plans.removeInterrupted(filename)
+                    refreshInterrupted()
+                    fail(filename, e.message ?: context.getString(R.string.common_unknown_error))
+                } else {
+                    // The partial + plan are kept: pause with Resume.
+                    recordInterruptedFor(filename)
+                    val current = _states.value[filename]
+                    put(
+                        filename,
+                        DownloadState(
+                            filename, Status.PAUSED, current?.progress,
+                            e.message ?: context.getString(R.string.common_unknown_error),
+                        ),
+                    )
+                }
+            },
+        )
+    }
+
+    /** Reloads the interrupted list, dropping records whose plan is gone. */
+    private suspend fun refreshInterrupted() {
+        val records = plans.loadInterrupted()
+        val kept = mutableListOf<InterruptedDownload>()
+        for (record in records) {
+            if (plans.loadPlan(record.id) != null) {
+                kept += record
+            } else {
+                plans.removeInterrupted(record.id)
+            }
+        }
+        _interrupted.value = kept
+    }
+
+    /**
+     * Writes (or refreshes) the interrupted record for a download
+     * whose plan exists, from its current progress. No plan → no
+     * record: a bare partial is unverifiable and never resumes.
+     */
+    private suspend fun recordInterruptedFor(filename: String) {
+        val plan = plans.loadPlan(filename) ?: return
+        val file = plan.files.find { it.savePath == filename } ?: plan.files.firstOrNull() ?: return
+        val current = _states.value[filename]
+        val done = ((current?.progress ?: 0f) * file.size).toLong().coerceIn(0, file.size)
+        plans.recordInterrupted(
+            InterruptedDownload(
+                id = filename,
+                name = filename,
+                current = done,
+                total = file.size,
+                progress = if (file.size > 0) (done.toFloat() / file.size).coerceIn(0f, 1f) else 0f,
+                resume = ResumeInfo(
+                    modelPath = filename,
+                    mmprojPath = null,
+                    modelSha256 = file.sha256,
+                    mmprojSha256 = null,
+                    modelSize = file.size,
+                    mmprojSize = null,
+                ),
+            ),
+        )
+        refreshInterrupted()
     }
 
     /**
@@ -132,7 +332,25 @@ class DownloadController(
         jobs[filename]?.cancel()
         activeIds.remove(filename)
         jobs.remove(filename)
-        put(filename, DownloadState(filename, Status.FAILED, null, context.getString(R.string.download_canceled)))
+        scope.launch {
+            // DownloadManager.remove deletes the DM partial, but the
+            // plan pins the revision + hash, so resume restarts from 0
+            // onto the same revision — the record keeps that alive.
+            recordInterruptedFor(filename)
+            if (plans.loadPlan(filename) != null) {
+                val current = _states.value[filename]
+                put(
+                    filename,
+                    DownloadState(
+                        filename, Status.PAUSED, current?.progress,
+                        context.getString(R.string.download_paused),
+                    ),
+                )
+            } else {
+                meta.remove(filename)
+                put(filename, DownloadState(filename, Status.FAILED, null, context.getString(R.string.download_canceled)))
+            }
+        }
     }
 
     fun clearFinished() {
@@ -192,8 +410,17 @@ class DownloadController(
                                                 model.path,
                                             ),
                                         )
+                                        plans.deletePlan(filename)
+                                        plans.removeInterrupted(filename)
+                                        refreshInterrupted()
                                     },
                                     onFailure = { e ->
+                                        // The file arrived but is not a
+                                        // usable GGUF: no resume can fix
+                                        // it — drop the plan, fail.
+                                        plans.deletePlan(filename)
+                                        plans.removeInterrupted(filename)
+                                        refreshInterrupted()
                                         fail(
                                             filename,
                                             context.getString(R.string.download_import_failed, e.message ?: "?"),
@@ -206,7 +433,19 @@ class DownloadController(
                         DownloadManager.STATUS_FAILED -> {
                             terminal = true
                             val reason = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
-                            fail(filename, context.getString(R.string.download_failed, reasonText(reason)))
+                            val current = _states.value[filename]
+                            recordInterruptedFor(filename)
+                            if (plans.loadPlan(filename) != null) {
+                                put(
+                                    filename,
+                                    DownloadState(
+                                        filename, Status.PAUSED, current?.progress,
+                                        context.getString(R.string.download_failed, reasonText(reason)),
+                                    ),
+                                )
+                            } else {
+                                fail(filename, context.getString(R.string.download_failed, reasonText(reason)))
+                            }
                         }
                     }
                 }

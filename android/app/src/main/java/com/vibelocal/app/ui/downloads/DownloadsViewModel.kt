@@ -11,6 +11,7 @@ import com.vibelocal.app.R
 import com.vibelocal.app.VibeLocalApp
 import com.vibelocal.app.core.ModelFile
 import com.vibelocal.app.data.DownloadController
+import com.vibelocal.app.data.InterruptedDownload
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +23,8 @@ enum class DownloadsFilter { ALL, LOCAL, ACTIVE }
 data class DownloadsUiState(
     val models: List<ModelFile> = emptyList(),
     val downloads: List<DownloadController.DownloadState> = emptyList(),
+    /** Interrupted downloads restored from disk (paused, with Resume). */
+    val interrupted: List<InterruptedDownload> = emptyList(),
     val searchQuery: String = "",
     val filter: DownloadsFilter = DownloadsFilter.ALL,
     /** Total bytes of the data partition (StatFs). */
@@ -49,6 +52,11 @@ class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
                 _state.update {
                     it.copy(downloads = states.values.sortedBy { d -> d.filename.lowercase() })
                 }
+            }
+        }
+        viewModelScope.launch {
+            container.downloads.interrupted.collect { interrupted ->
+                _state.update { it.copy(interrupted = interrupted) }
             }
         }
     }
@@ -83,6 +91,10 @@ class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
     fun retryDownload(filename: String) {
         val error = container.downloads.retry(filename)
         if (error != null) _state.update { it.copy(message = error) }
+    }
+
+    fun resumeDownload(filename: String) {
+        container.downloads.resume(filename)
     }
 
     fun clearFinishedDownloads() {

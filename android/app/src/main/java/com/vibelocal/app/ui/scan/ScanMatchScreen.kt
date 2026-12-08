@@ -141,6 +141,7 @@ fun ScanMatchScreen(vm: ScanViewModel) {
                     download = downloads[candidate.filename],
                     onDownload = { vm.download(candidate) },
                     onCancel = { vm.cancelDownload(candidate.filename) },
+                    onResume = { vm.resumeDownload(candidate.filename) },
                 )
             }
         }
@@ -231,6 +232,7 @@ private fun CandidateCard(
     download: DownloadController.DownloadState?,
     onDownload: () -> Unit,
     onCancel: () -> Unit,
+    onResume: () -> Unit,
 ) {
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -338,6 +340,30 @@ private fun CandidateCard(
                         color = statusOkColor(),
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                }
+            }
+
+            DownloadController.Status.PAUSED -> {
+                download?.progress?.let { progress ->
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = "${(progress * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                download?.message?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = onResume, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.download_resume))
                 }
             }
         }
