@@ -22,7 +22,7 @@ private const val MAX_ARCHIVE_ENTRIES = 512
 private const val MAX_ARCHIVE_FILES = 256
 
 /**
- * The reference's accepted tool names (`src-tauri/src/core/skills/
+ * The reference's accepted tool names (`core/skills/
  * mod.rs`, `available_tool_names`, 48 names). A skill's
  * `requires_tools` entry outside this set is reported as unavailable
  * (reference `registry.rs`); the phone has no agent runtime, so no
@@ -154,8 +154,8 @@ class SkillStore(private val dataDirs: DataDirManager) {
 
     // -- Agent commands (Wave E) -------------------------------------------
     //
-    // Native implementation of the reference's `agent_*_skill` Tauri
-    // commands (`src-tauri/src/core/skills/commands.rs`) against this
+    // Native implementation of the reference's `agent_*_skill` IPC
+    // commands (`core/skills/commands.rs`) against this
     // store's own model (`skills.json`). The IPC contracts (command
     // names + args shapes) are pinned by `crates/vibe-local-agent`
     // (`ipc`); the backend rules and error strings below mirror the

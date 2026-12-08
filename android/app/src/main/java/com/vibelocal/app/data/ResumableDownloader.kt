@@ -21,7 +21,7 @@ import java.security.MessageDigest
  * resumed (the controller falls back to a fresh download).
  *
  * Rules, mirroring the reference (`modelDownloads.ts`,
- * `src-tauri/src/core/downloads/helpers.rs`):
+ * `core/downloads/helpers.rs`):
  * * Resolve, don't re-resolve: the plan's pinned URL is used verbatim
  *   (only the current token is re-attached, via [DownloadAuth]).
  * * `206` + a matching `Content-Range` appends to the partial; a

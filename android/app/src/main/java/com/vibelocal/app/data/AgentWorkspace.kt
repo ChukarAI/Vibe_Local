@@ -10,9 +10,9 @@ import java.security.MessageDigest
 
 /**
  * Agent workspace files (port of the reference
- * `src-tauri/src/core/workspace_files/mod.rs`,
- * `src-tauri/src/core/workspace.rs` and
- * `src-tauri/src/core/chat_exec/workdir.rs`).
+ * `core/workspace_files/mod.rs`,
+ * `core/workspace.rs` and
+ * `core/chat_exec/workdir.rs`).
  *
  * The agent's working directory on this device: by default
  * `<data>/agent-workspace` (created on demand), or a chat workdir

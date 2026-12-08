@@ -2,7 +2,7 @@ package com.vibelocal.app.data
 
 /**
  * `SKILL.md` frontmatter: render + parse (port of the reference
- * `src-tauri/src/core/skills/manifest.rs`).
+ * `core/skills/manifest.rs`).
  *
  * A skill file is YAML frontmatter (`name`, `description`, `version`,
  * `requires_tools`, `requires_scripts`, `dangerous`, `platforms`) +
