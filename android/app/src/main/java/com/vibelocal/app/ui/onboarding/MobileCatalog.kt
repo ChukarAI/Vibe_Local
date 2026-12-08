@@ -4,10 +4,10 @@ import com.vibelocal.app.core.ModelCandidate
 
 /**
  * The reference's published mobile model catalog (Wave B2 resolution
- * of parity spec §8 Q1). Source: `AtomicBot-ai/atomic-chat-conf`,
- * `models/mobile.json`, HEAD `b3830c6`, fetched 2026-12-08: 25 entries,
- * 17 Android (all engine `llama`). The "13-model" figure in older
- * research matches no current source and is not used.
+ * of parity spec §8 Q1). Source: `models/mobile.json` in the
+ * reference's upstream conf repo, HEAD `b3830c6`, fetched 2026-12-08:
+ * 25 entries, 17 Android (all engine `llama`). The "13-model" figure
+ * in older research matches no current source and is not used.
  *
  * CAVEAT: the reference's main clone contains NO loader for
  * `mobile.json` — the released app falls back to a legacy catalog —

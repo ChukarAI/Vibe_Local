@@ -1,7 +1,7 @@
 package com.vibelocal.app.data
 
 /**
- * `SKILL.md` frontmatter: render + parse (port of Atomic Chat
+ * `SKILL.md` frontmatter: render + parse (port of the reference
  * `src-tauri/src/core/skills/manifest.rs`).
  *
  * A skill file is YAML frontmatter (`name`, `description`, `version`,

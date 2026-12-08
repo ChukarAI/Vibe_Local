@@ -4,8 +4,8 @@ import java.net.IDN
 import java.net.URI
 
 /**
- * Hugging Face download auth rules, ported from Atomic Chat
- * `extensions/download-extension/src/index.ts` (Wave D).
+ * Hugging Face download auth rules, ported from the reference
+ * download extension (`extensions/download-extension/src/index.ts`, Wave D).
  *
  * The Rust oracle is `crates/vibe-local-download` (gated: diff 483/483,
  * exact). This is the native Kotlin reimplementation of its two pure

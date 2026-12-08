@@ -3,7 +3,7 @@ package com.vibelocal.app.data
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Agent skill revision counter (port of Atomic Chat
+ * Agent skill revision counter (port of the reference
  * `web-app/src/lib/agent-skill-revision.ts`).
  *
  * A bare process-wide counter, deliberately not a store: the chat

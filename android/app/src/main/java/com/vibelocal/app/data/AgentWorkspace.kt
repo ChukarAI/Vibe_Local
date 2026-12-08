@@ -9,7 +9,7 @@ import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
 
 /**
- * Agent workspace files (port of Atomic Chat
+ * Agent workspace files (port of the reference
  * `src-tauri/src/core/workspace_files/mod.rs`,
  * `src-tauri/src/core/workspace.rs` and
  * `src-tauri/src/core/chat_exec/workdir.rs`).
