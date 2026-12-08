@@ -84,6 +84,30 @@ RAM** only; VRAM (and its absence) is irrelevant on a phone.
   `recommend()` offers only candidates whose file is a **comfortable**
   fit against the phone's actual total RAM (ratio ≤ 0.5), always with
   `fit: "ram"` and `ngl: 0` — there is no GPU-offload tier on a phone.
+- **Candidate ordering (TEMPORARY, user-approved 2026-12-08):**
+  biggest-fitting-first. `order_candidates()` is the single swappable
+  ordering function `recommend()` calls: comfortable-fit candidates
+  first, biggest file first (`size_bytes` descending), then tight-fit
+  candidates (if any are ever admitted), biggest first; `wont_load`
+  never belongs in the list. Today only comfortable candidates are
+  admitted, so the top-12 is simply biggest-first — the largest model
+  that still fits comfortably sits on top, and a fitting 7B is no longer
+  crowded out by 1.5B models. The crowding-out now runs the other way:
+  the smallest models fall off the bottom of the truncated list (e.g. a
+  7B Q4_K_M still misses the top 12 on a 16 GiB phone — it ranks 14th of
+  50 comfortable candidates — while it surfaces 8th on a 12 GiB phone).
+  Ties in `size_bytes` keep registry order (stable sort). The Kotlin
+  Scan screen renders `rec.candidates` in the order it receives them —
+  it does not re-sort or truncate — so the Rust order is authoritative
+  end to end (CLI `scan`, `GET /api/recommendations`, JNI
+  `vibe_local_recommend`, Scan UI).
+- **Future: Vibe Bench overall-score ranking.** The top-12 ordering will
+  switch from biggest-fitting-first to Vibe Bench `vibe_quality_score`
+  overall ranking once the user connects it; the recommender keeps the
+  ordering as the single swappable `order_candidates()` function so the
+  switch is one change. No interface work, D1 reads, or worker calls
+  exist yet — this is a direction note only, recorded in the contract
+  record (`vibe-local-contract.md`, outside the repo) as well.
 - `judge_memory_fit` bands: ratio ≤ 0.5 `comfortable`, 0.5–0.85 `tight`,
   > 0.85 `wont_load`. There is no `spills` band: on a phone there is
   nowhere to spill to.
