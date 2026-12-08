@@ -464,6 +464,7 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
                 onSuccess = {
                     container.idleTimer.arm()
                     container.idleTimer.touch()
+                    container.prefs.lastLoadedModelPath = path
                     onDone(true)
                 },
                 onFailure = { e ->
