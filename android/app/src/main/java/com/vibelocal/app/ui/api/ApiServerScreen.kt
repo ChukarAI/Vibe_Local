@@ -2,6 +2,7 @@ package com.vibelocal.app.ui.api
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -213,6 +214,7 @@ private fun ApiOverview(
 private enum class ApiActivityFilter { ALL, IN_FLIGHT, COMPLETED, ERRORS }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun ApiActivity(
     state: ApiServerUiState,
     viewModel: ApiServerViewModel,

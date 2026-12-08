@@ -3,6 +3,7 @@ package com.vibelocal.app.ui.downloads
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,6 +50,7 @@ import com.vibelocal.app.ui.common.SectionCard
  * system DownloadManager notification is the other progress surface.
  */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 fun DownloadsScreen(
     onNavigateChat: () -> Unit,
     modifier: Modifier = Modifier,

@@ -1,6 +1,7 @@
 package com.vibelocal.app.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -27,6 +28,7 @@ import com.vibelocal.app.R
  * xl 20, 2xl 24, 3xl 30); line heights are 1.5 for body text, ~1.3 for
  * headings.
  */
+@OptIn(ExperimentalTextApi::class)
 private fun interFont(weight: FontWeight, opsz: Float) = Font(
     resId = R.font.inter_variable,
     weight = weight,
