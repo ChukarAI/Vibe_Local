@@ -2,13 +2,16 @@
 //! `/api/*` control routes, the web leaderboard and strict security defaults
 //! (loopback bind, LAN token auth, CSRF content-type guard, CSP).
 
+use std::collections::{HashMap, VecDeque};
 use std::io::Read;
 use std::io::Write;
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+use serde::Serialize;
 use serde_json::json;
 use tiny_http::{Header, Method, Request, Response, Server};
 
@@ -68,6 +71,163 @@ impl Drop for ServerHandle {
     }
 }
 
+/// One request through the Vibe-Link server, as the Local API Activity
+/// tab shows it (parity spec §2.9). Only the method, path, status and
+/// timing are recorded — never the request or response body, so prompts
+/// and replies stay out of the log.
+#[derive(Clone, Serialize)]
+pub struct ActivityEntry {
+    pub id: u64,
+    pub started_unix_ms: u64,
+    pub method: String,
+    pub path: String,
+    /// HTTP status once the response is sent; null while in flight.
+    pub status: Option<u16>,
+    /// Milliseconds from receipt to response; null while in flight.
+    pub duration_ms: Option<u64>,
+}
+
+/// In-memory ring buffer of recent requests plus the live in-flight set.
+/// Bounded (last 100 finished requests) and process-local: restarting the
+/// server starts a fresh log, and nothing is written to disk.
+pub struct ActivityLog {
+    entries: Mutex<VecDeque<ActivityEntry>>,
+    in_flight: Mutex<HashMap<u64, ActivityEntry>>,
+    next_id: AtomicU64,
+    total: AtomicU64,
+    completed: AtomicU64,
+    errors: AtomicU64,
+}
+
+/// Requests kept in the finished ring buffer.
+const ACTIVITY_CAP: usize = 100;
+
+impl ActivityLog {
+    pub fn new() -> Self {
+        ActivityLog {
+            entries: Mutex::new(VecDeque::new()),
+            in_flight: Mutex::new(HashMap::new()),
+            next_id: AtomicU64::new(1),
+            total: AtomicU64::new(0),
+            completed: AtomicU64::new(0),
+            errors: AtomicU64::new(0),
+        }
+    }
+
+    /// Registers a request as in flight; returns its id for [Self::finish].
+    pub fn begin(&self, method: &str, path: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        let entry = ActivityEntry {
+            id,
+            started_unix_ms: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0),
+            method: method.to_string(),
+            path: path.to_string(),
+            status: None,
+            duration_ms: None,
+        };
+        self.in_flight.lock().unwrap().insert(id, entry);
+        id
+    }
+
+    /// Moves an in-flight request to the finished ring buffer.
+    /// `status` is `None` when the connection went away before a response
+    /// was sent (recorded as unfinished, counted in `requests` only).
+    pub fn finish(&self, id: u64, status: Option<u16>, duration_ms: u64) {
+        let mut entry = match self.in_flight.lock().unwrap().remove(&id) {
+            Some(entry) => entry,
+            None => return,
+        };
+        entry.status = status;
+        entry.duration_ms = Some(duration_ms);
+        self.total.fetch_add(1, Ordering::SeqCst);
+        match status {
+            Some(s) if s < 400 => {
+                self.completed.fetch_add(1, Ordering::SeqCst);
+            }
+            Some(_) => {
+                self.errors.fetch_add(1, Ordering::SeqCst);
+            }
+            None => {}
+        }
+        let mut entries = self.entries.lock().unwrap();
+        entries.push_back(entry);
+        while entries.len() > ACTIVITY_CAP {
+            entries.pop_front();
+        }
+    }
+
+    /// The `GET /api/activity` payload: live counters plus the in-flight
+    /// requests and the finished entries, newest first. `avg_latency_ms`
+    /// is the mean handler time of the finished entries currently kept
+    /// (null when none have finished yet).
+    pub fn snapshot(&self) -> serde_json::Value {
+        let in_flight: Vec<ActivityEntry> =
+            self.in_flight.lock().unwrap().values().cloned().collect();
+        let entries: Vec<ActivityEntry> =
+            self.entries.lock().unwrap().iter().rev().cloned().collect();
+        let durations: Vec<u64> = entries.iter().filter_map(|e| e.duration_ms).collect();
+        let avg_latency_ms = if durations.is_empty() {
+            None
+        } else {
+            Some(durations.iter().sum::<u64>() / durations.len() as u64)
+        };
+        json!({
+            "in_flight": in_flight.len(),
+            "requests": self.total.load(Ordering::SeqCst),
+            "completed": self.completed.load(Ordering::SeqCst),
+            "errors": self.errors.load(Ordering::SeqCst),
+            "avg_latency_ms": avg_latency_ms,
+            "in_flight_entries": in_flight,
+            "entries": entries,
+        })
+    }
+
+    /// Clears the finished entries and resets the counters (the "Clear
+    /// log" action). In-flight requests are untouched.
+    pub fn clear(&self) {
+        self.entries.lock().unwrap().clear();
+        self.total.store(0, Ordering::SeqCst);
+        self.completed.store(0, Ordering::SeqCst);
+        self.errors.store(0, Ordering::SeqCst);
+    }
+}
+
+impl Default for ActivityLog {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Finishes the activity entry when the request is done, even on an early
+/// return (host/auth/CSRF guard). Dropping without `finish` records the
+/// entry as unfinished: the client went away before a response was sent.
+struct ActivityGuard<'a> {
+    log: &'a ActivityLog,
+    id: Option<u64>,
+    started: Instant,
+}
+
+impl<'a> ActivityGuard<'a> {
+    fn finish(&mut self, status: u16) {
+        if let Some(id) = self.id.take() {
+            self.log
+                .finish(id, Some(status), self.started.elapsed().as_millis() as u64);
+        }
+    }
+}
+
+impl Drop for ActivityGuard<'_> {
+    fn drop(&mut self) {
+        if let Some(id) = self.id.take() {
+            self.log
+                .finish(id, None, self.started.elapsed().as_millis() as u64);
+        }
+    }
+}
+
 pub fn start_server(config: ServerConfig) -> anyhow::Result<Arc<ServerHandle>> {
     let bind: SocketAddr = if config.lan {
         ([0, 0, 0, 0], config.port).into()
@@ -88,6 +248,7 @@ pub fn start_server(config: ServerConfig) -> anyhow::Result<Arc<ServerHandle>> {
         stop: Arc::clone(&stop),
         vibemark_running: AtomicBool::new(false),
         prewarm_running: Arc::new(AtomicBool::new(false)),
+        activity: ActivityLog::new(),
     });
     let mut workers = Vec::new();
     for i in 0..WORKER_THREADS {
@@ -119,6 +280,7 @@ struct AppState {
     stop: Arc<AtomicBool>,
     vibemark_running: AtomicBool,
     prewarm_running: Arc<AtomicBool>,
+    activity: ActivityLog,
 }
 
 // ---------------------------------------------------------------------------
@@ -293,12 +455,24 @@ fn handle_request(mut request: Request, state: &AppState) {
     let path = url.split('?').next().unwrap_or("/").to_string();
     let method = request.method().clone();
 
+    // The activity feed does not record its own reads (GET /api/activity,
+    // POST /api/activity/clear) or the internal shutdown wake-ups:
+    // polling would drown real traffic in its own entries.
+    let record = !path.starts_with("/api/activity") && path != "/__vibe_shutdown";
+    let mut activity = ActivityGuard {
+        log: &state.activity,
+        id: record.then(|| state.activity.begin(method.as_str(), &path)),
+        started: Instant::now(),
+    };
+
     if state.stop.load(Ordering::SeqCst) {
+        activity.finish(503);
         let _ = request.respond(err_json(503, "server shutting down"));
         return;
     }
 
     if !host_ok(&request) {
+        activity.finish(421);
         let _ = request.respond(err_json(
             421,
             "Host header must name this machine (IP, localhost or hostname) — DNS-rebinding guard",
@@ -313,6 +487,7 @@ fn handle_request(mut request: Request, state: &AppState) {
         .and_then(|v| v.parse::<u64>().ok())
         .is_some_and(|n| n > MAX_BODY_BYTES)
     {
+        activity.finish(413);
         let _ = request.respond(err_json(
             413,
             &format!("body exceeds {MAX_BODY_BYTES} bytes"),
@@ -324,6 +499,7 @@ fn handle_request(mut request: Request, state: &AppState) {
     // every API/v1 route is token-gated when LAN is enabled.
     let is_api = path.starts_with("/api/") || path.starts_with("/v1/");
     if is_api && !authorized(&request, state) {
+        activity.finish(401);
         let _ = request.respond(err_json(
             401,
             "missing or invalid X-Vibe-Local-Token / Bearer token",
@@ -332,6 +508,7 @@ fn handle_request(mut request: Request, state: &AppState) {
     }
     let mutating = matches!(method, Method::Post | Method::Delete);
     if is_api && mutating && !csrf_ok(&request) {
+        activity.finish(415);
         let _ = request.respond(err_json(
             415,
             "state-mutating requests require Content-Type: application/json or X-Vibe-Admin: 1",
@@ -347,6 +524,7 @@ fn handle_request(mut request: Request, state: &AppState) {
         }
         Err(e) => err_json(500, &format!("{e:#}")),
     };
+    activity.finish(response.status_code().0);
     let _ = request.respond(response);
 }
 
@@ -387,6 +565,15 @@ fn route(
                 "lan": state.config.lan,
                 "port": state.config.port,
             })))
+        }
+        // Request history for the Local API Activity tab (parity spec
+        // §2.9). The feed never records its own reads (see
+        // handle_request), and never records bodies — method, path,
+        // status and timing only.
+        (Method::Get, "/api/activity") => Ok(ok_json(state.activity.snapshot())),
+        (Method::Post, "/api/activity/clear") => {
+            state.activity.clear();
+            Ok(ok_json(json!({"ok": true})))
         }
         (Method::Get, "/api/leaderboard") => {
             let profile = query_param(url, "profile").unwrap_or_default();
@@ -1780,5 +1967,87 @@ mod tests {
             Some("qwen coder")
         );
         assert_eq!(query_param("/api/x", "y"), None);
+    }
+
+    fn activity(base: &str) -> serde_json::Value {
+        get(&format!("{base}/api/activity")).into_json().unwrap()
+    }
+
+    #[test]
+    fn activity_log_records_requests() {
+        let (_h, base) = test_state(false, None);
+        let before = activity(&base);
+        assert_eq!(before["requests"].as_u64().unwrap(), 0);
+        // The activity read itself is not recorded.
+        assert!(before["entries"].as_array().unwrap().is_empty());
+
+        let _ = get(&format!("{base}/api/status"));
+        let after = activity(&base);
+        assert_eq!(after["requests"].as_u64().unwrap(), 1);
+        assert_eq!(after["completed"].as_u64().unwrap(), 1);
+        assert_eq!(after["errors"].as_u64().unwrap(), 0);
+        assert_eq!(after["in_flight"].as_u64().unwrap(), 0);
+        let entries = after["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 1);
+        let entry = &entries[0];
+        assert_eq!(entry["method"].as_str().unwrap(), "GET");
+        assert_eq!(entry["path"].as_str().unwrap(), "/api/status");
+        assert_eq!(entry["status"].as_u64().unwrap(), 200);
+        assert!(entry["duration_ms"].as_u64().is_some());
+        assert!(after["avg_latency_ms"].as_u64().is_some());
+    }
+
+    #[test]
+    fn activity_log_counts_errors() {
+        let (_h, base) = test_state(false, None);
+        // Unknown /api/ route -> 404 (an unknown static path answers
+        // 503 with no web root, so the error case uses an /api/ path).
+        let err = ureq::post(&format!("{base}/api/no-such-route"))
+            .set("Content-Type", "application/json")
+            .send_string("{}")
+            .unwrap_err();
+        assert!(matches!(err, ureq::Error::Status(404, _)));
+        let after = activity(&base);
+        assert_eq!(after["requests"].as_u64().unwrap(), 1);
+        assert_eq!(after["completed"].as_u64().unwrap(), 0);
+        assert_eq!(after["errors"].as_u64().unwrap(), 1);
+        let entry = &after["entries"].as_array().unwrap()[0];
+        assert_eq!(entry["path"].as_str().unwrap(), "/api/no-such-route");
+        assert_eq!(entry["status"].as_u64().unwrap(), 404);
+    }
+
+    #[test]
+    fn activity_clear_empties_log() {
+        let (_h, base) = test_state(false, None);
+        let _ = get(&format!("{base}/api/status"));
+        assert_eq!(activity(&base)["requests"].as_u64().unwrap(), 1);
+        let resp = ureq::post(&format!("{base}/api/activity/clear"))
+            .set("Content-Type", "application/json")
+            .send_string("{}")
+            .unwrap();
+        assert_eq!(resp.status(), 200);
+        let after = activity(&base);
+        assert_eq!(after["requests"].as_u64().unwrap(), 0);
+        assert_eq!(after["completed"].as_u64().unwrap(), 0);
+        assert_eq!(after["errors"].as_u64().unwrap(), 0);
+        assert!(after["entries"].as_array().unwrap().is_empty());
+        assert!(after["avg_latency_ms"].is_null());
+    }
+
+    #[test]
+    fn activity_ring_buffer_caps_at_100() {
+        let log = ActivityLog::new();
+        for i in 0..150 {
+            let id = log.begin("GET", &format!("/probe/{i}"));
+            log.finish(id, Some(200), 1);
+        }
+        let snap = log.snapshot();
+        assert_eq!(snap["requests"].as_u64().unwrap(), 150);
+        assert_eq!(snap["completed"].as_u64().unwrap(), 150);
+        let entries = snap["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 100);
+        // Newest first; the oldest kept entry is /probe/50.
+        assert_eq!(entries[0]["path"].as_str().unwrap(), "/probe/149");
+        assert_eq!(entries[99]["path"].as_str().unwrap(), "/probe/50");
     }
 }

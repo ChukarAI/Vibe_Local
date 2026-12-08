@@ -2,18 +2,22 @@ package com.vibelocal.app.ui.api
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,6 +27,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import android.widget.Toast
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -35,12 +40,19 @@ import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.ui.logs.AppLogList
 import com.vibelocal.app.ui.logs.LogFilter
 import com.vibelocal.app.ui.logs.LogsViewModel
+import com.vibelocal.app.ui.theme.statusWarningColor
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Local API server (parity spec §2.9): Overview / Activity /
  * Connections / Current model / Logs tabs on Vibe Local's port 20129.
- * Activity has no request log to show yet — the screen says so
- * instead of inventing traffic (see the report's remaining gaps).
+ * Activity is a real request log: the Vibe-Link server records every
+ * request (method, path, status, handler time — never bodies) in an
+ * in-memory ring buffer served by `GET /api/activity` (see
+ * `crates/vibe-local-cli/src/server.rs`, `ActivityLog`).
  */
 @Composable
 fun ApiServerScreen(
@@ -49,6 +61,18 @@ fun ApiServerScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(ApiTab.OVERVIEW) }
+
+    // Poll the activity feed while its tab is open (3 s, like Logs).
+    // The poll reads /api/activity, which the server never logs, so the
+    // feed cannot drown in its own reads.
+    LaunchedEffect(tab) {
+        if (tab == ApiTab.ACTIVITY) {
+            while (true) {
+                viewModel.refreshActivity()
+                delay(3000)
+            }
+        }
+    }
 
     Column(modifier = modifier.fillMaxSize().padding(12.dp)) {
         Text(
@@ -70,7 +94,7 @@ fun ApiServerScreen(
         }
         when (tab) {
             ApiTab.OVERVIEW -> ApiOverview(state, viewModel, Modifier.weight(1f))
-            ApiTab.ACTIVITY -> ApiActivity(Modifier.weight(1f))
+            ApiTab.ACTIVITY -> ApiActivity(state, viewModel, Modifier.weight(1f))
             ApiTab.CONNECTIONS -> ApiConnections(state, viewModel, Modifier.weight(1f))
             ApiTab.MODEL -> ApiCurrentModel(state, Modifier.weight(1f))
             ApiTab.LOGS -> ApiLogs(Modifier.weight(1f))
@@ -130,10 +154,24 @@ private fun ApiOverview(
         }
         item {
             SectionCard(title = stringResource(R.string.api_stats_title)) {
-                KeyValueRow(stringResource(R.string.api_stat_requests), stringResource(R.string.common_not_available))
-                KeyValueRow(stringResource(R.string.api_stat_completed), stringResource(R.string.common_not_available))
-                KeyValueRow(stringResource(R.string.api_stat_errors), stringResource(R.string.common_not_available))
-                KeyValueRow(stringResource(R.string.api_stat_latency), stringResource(R.string.common_not_available))
+                val activity = state.activity
+                KeyValueRow(
+                    stringResource(R.string.api_stat_requests),
+                    activity?.requests?.toString() ?: stringResource(R.string.common_not_available),
+                )
+                KeyValueRow(
+                    stringResource(R.string.api_stat_completed),
+                    activity?.completed?.toString() ?: stringResource(R.string.common_not_available),
+                )
+                KeyValueRow(
+                    stringResource(R.string.api_stat_errors),
+                    activity?.errors?.toString() ?: stringResource(R.string.common_not_available),
+                )
+                KeyValueRow(
+                    stringResource(R.string.api_stat_latency),
+                    activity?.avgLatencyMs?.let { "$it ms" }
+                        ?: stringResource(R.string.common_not_available),
+                )
                 KeyValueRow(stringResource(R.string.api_stat_throughput), stringResource(R.string.common_not_available))
                 Text(
                     text = stringResource(R.string.api_stats_note),
@@ -171,14 +209,117 @@ private fun ApiOverview(
     }
 }
 
+/** The reference's Activity filters (spec §2.9): All / In flight / Completed / Errors. */
+private enum class ApiActivityFilter { ALL, IN_FLIGHT, COMPLETED, ERRORS }
+
 @Composable
-private fun ApiActivity(modifier: Modifier = Modifier) {
+private fun ApiActivity(
+    state: ApiServerUiState,
+    viewModel: ApiServerViewModel,
+    modifier: Modifier = Modifier,
+) {
+    var filter by rememberSaveable { mutableStateOf(ApiActivityFilter.ALL) }
+    val activity = state.activity
+    val entries = activity?.entries ?: emptyList()
+    val shown = entries.filter { entry ->
+        when (filter) {
+            ApiActivityFilter.ALL -> true
+            ApiActivityFilter.IN_FLIGHT -> entry.status == null
+            ApiActivityFilter.COMPLETED -> entry.status != null && entry.status < 400
+            ApiActivityFilter.ERRORS -> entry.status != null && entry.status >= 400
+        }
+    }
     Column(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        EmptyHint(stringResource(R.string.api_activity_empty))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ApiActivityFilter.entries.forEach { f ->
+                FilterChip(
+                    selected = filter == f,
+                    onClick = { filter = f },
+                    label = { Text(activityFilterLabel(f)) },
+                )
+            }
+            TextButton(
+                onClick = viewModel::clearActivity,
+                enabled = activity != null,
+            ) {
+                Text(stringResource(R.string.api_activity_clear))
+            }
+        }
+        if (activity == null || entries.isEmpty()) {
+            EmptyHint(stringResource(R.string.api_activity_empty))
+        } else if (shown.isEmpty()) {
+            EmptyHint(stringResource(R.string.api_activity_no_match))
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(shown, key = { it.id }) { entry ->
+                    ActivityRow(entry)
+                }
+            }
+        }
         InfoBanner(stringResource(R.string.api_activity_note))
+    }
+}
+
+@Composable
+private fun activityFilterLabel(filter: ApiActivityFilter): String = when (filter) {
+    ApiActivityFilter.ALL -> stringResource(R.string.logs_filter_all)
+    ApiActivityFilter.IN_FLIGHT -> stringResource(R.string.api_activity_filter_inflight)
+    ApiActivityFilter.COMPLETED -> stringResource(R.string.api_activity_filter_completed)
+    ApiActivityFilter.ERRORS -> stringResource(R.string.api_activity_filter_errors)
+}
+
+@Composable
+private fun ActivityRow(entry: ApiActivityEntry) {
+    val time = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+        .format(Date(entry.startedUnixMs))
+    val statusText = if (entry.status == null) {
+        stringResource(R.string.api_activity_filter_inflight)
+    } else {
+        stringResource(
+            R.string.api_activity_status,
+            entry.status,
+            entry.durationMs ?: 0L,
+        )
+    }
+    val statusColor = when {
+        entry.status == null -> statusWarningColor()
+        entry.status >= 400 -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row {
+            Text(
+                text = entry.method,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(end = 8.dp),
+            )
+            Text(
+                text = entry.path,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row {
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.bodySmall,
+                color = statusColor,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = time,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

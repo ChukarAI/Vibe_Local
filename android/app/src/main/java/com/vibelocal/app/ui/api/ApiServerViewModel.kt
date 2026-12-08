@@ -17,9 +17,69 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
+/** One recorded request in the Vibe-Link activity log (`GET /api/activity`). */
+data class ApiActivityEntry(
+    val id: Long,
+    val startedUnixMs: Long,
+    val method: String,
+    val path: String,
+    /** HTTP status once finished; null while the request is in flight. */
+    val status: Int?,
+    /** Handler time in ms; null while in flight. */
+    val durationMs: Long?,
+) {
+    companion object {
+        fun fromJson(o: JSONObject): ApiActivityEntry = ApiActivityEntry(
+            id = o.optLong("id"),
+            startedUnixMs = o.optLong("started_unix_ms"),
+            method = o.optString("method"),
+            path = o.optString("path"),
+            status = if (o.isNull("status")) null else o.optInt("status"),
+            durationMs = if (o.isNull("duration_ms")) null else o.optLong("duration_ms"),
+        )
+    }
+}
+
+/** The `GET /api/activity` payload: live counters + the request log. */
+data class ApiActivityState(
+    val inFlight: Int = 0,
+    val requests: Long = 0,
+    val completed: Long = 0,
+    val errors: Long = 0,
+    /** Mean handler time of the finished entries kept; null when none. */
+    val avgLatencyMs: Long? = null,
+    /** In-flight entries first, then finished entries, newest first. */
+    val entries: List<ApiActivityEntry> = emptyList(),
+) {
+    companion object {
+        fun fromJson(o: JSONObject): ApiActivityState {
+            val entries = mutableListOf<ApiActivityEntry>()
+            o.optJSONArray("in_flight_entries")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    arr.optJSONObject(i)?.let { entries += ApiActivityEntry.fromJson(it) }
+                }
+            }
+            o.optJSONArray("entries")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    arr.optJSONObject(i)?.let { entries += ApiActivityEntry.fromJson(it) }
+                }
+            }
+            return ApiActivityState(
+                inFlight = o.optInt("in_flight"),
+                requests = o.optLong("requests"),
+                completed = o.optLong("completed"),
+                errors = o.optLong("errors"),
+                avgLatencyMs = if (o.isNull("avg_latency_ms")) null else o.optLong("avg_latency_ms"),
+                entries = entries,
+            )
+        }
+    }
+}
+
 data class ApiServerUiState(
     val lanState: LanWorkerController.LanWorkerState = LanWorkerController.LanWorkerState(),
     val serverStatus: ServerStatus? = null,
+    val activity: ApiActivityState? = null,
     val testRunning: Boolean = false,
     val testResult: String? = null,
     val testError: String? = null,
@@ -51,6 +111,39 @@ class ApiServerViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val status = container.repository.status().getOrNull()
             _state.update { it.copy(serverStatus = status) }
+        }
+        refreshActivity()
+    }
+
+    /**
+     * Reads `GET /api/activity` when the loopback server is up. The
+     * server is NOT started for this read: when it is stopped the tab
+     * shows the honest empty state instead.
+     */
+    fun refreshActivity() {
+        viewModelScope.launch {
+            val status = container.repository.status().getOrNull()
+            if (status == null || !status.ok || status.port <= 0) return@launch
+            val result = container.http.getJson(VibeRepository.LOCAL_BASE, "/api/activity")
+            result.fold(
+                onSuccess = { data ->
+                    (data as? JSONObject)?.let { json ->
+                        _state.update { it.copy(activity = ApiActivityState.fromJson(json)) }
+                    }
+                },
+                onFailure = { /* server went away; keep the previous state */ },
+            )
+        }
+    }
+
+    /** Clears the server-side log (`POST /api/activity/clear`). */
+    fun clearActivity() {
+        viewModelScope.launch {
+            container.http.postJson(
+                VibeRepository.LOCAL_BASE,
+                "/api/activity/clear",
+                JSONObject(),
+            ).onSuccess { refreshActivity() }
         }
     }
 
