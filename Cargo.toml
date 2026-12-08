@@ -6,6 +6,7 @@ members = [
     "crates/vibe-local-cli",
     "crates/vibe-local-jni",
     "crates/vibe-local-cluster",
+    "crates/vibe-local-types",
 ]
 
 [workspace.package]
