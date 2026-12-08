@@ -64,6 +64,7 @@ import com.vibelocal.app.core.ChatMessage
 import com.vibelocal.app.core.ChatRoles
 import com.vibelocal.app.data.Pal
 import androidx.compose.material3.MaterialTheme
+import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.PalColorDot
 import com.vibelocal.app.ui.common.SectionCard
 
@@ -198,6 +199,16 @@ fun ChatScreen(
                     )
                 }
             }
+        }
+
+        // Temporary chat (spec §2.2): the transcript is never saved. The
+        // banner is the only thing marking the mode — the title alone
+        // ("Temporary Chat") is too easy to miss.
+        if (state.temporary) {
+            InfoBanner(
+                text = stringResource(R.string.chat_temporary_desc),
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
         }
 
         state.activePal?.let { pal ->

@@ -325,6 +325,8 @@
     <string name="chat_no_model_loaded">none loaded</string>
     <string name="chat_lan_on">LAN worker online on port %1$d</string>
     <string name="chat_new">New chat</string>
+    <string name="chat_temporary">Temporary Chat</string>
+    <string name="chat_temporary_desc">Start a temporary conversation that won\'t be saved to your chat history.</string>
     <string name="chat_rename_title">Rename chat</string>
     <string name="chat_export_title">Export chat</string>
     <string name="chat_export_body">Export this chat as Markdown to share or save elsewhere.</string>
@@ -791,6 +793,7 @@
 
     <!-- Navigation drawer -->
     <string name="drawer_new_chat">New chat</string>
+    <string name="drawer_temporary_chat">Temporary chat</string>
     <string name="drawer_history_title">Chats</string>
     <string name="drawer_done">Done</string>
     <string name="drawer_select">Select</string>

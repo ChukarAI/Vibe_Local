@@ -57,6 +57,8 @@ data class ChatUiState(
     val currentSessionId: String? = null,
     val currentCreatedAtMs: Long = 0L,
     val currentPinned: Boolean = false,
+    /** Temporary chat: the transcript is never persisted (spec §2.2). */
+    val temporary: Boolean = false,
     val sessionTitle: String = "New chat",
     val activePal: Pal? = null,
     val systemPrompt: String? = null,
@@ -457,6 +459,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 currentSessionId = container.chatHistory.newId(),
                 currentCreatedAtMs = System.currentTimeMillis(),
                 currentPinned = false,
+                temporary = false,
                 sessionTitle = container.appContext.getString(R.string.chat_new),
                 activePal = null,
                 systemPrompt = null,
@@ -464,6 +467,19 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 attachedImages = emptyList(),
                 selectionMode = false,
                 selectedSessionIds = emptySet(),
+            )
+        }
+    }
+
+    /** A chat that is never saved to history (spec §2.2). Sending in it
+     * still works; [persistCurrent] skips it, so it never appears in the
+     * drawer. Starting any other chat ends temporary mode. */
+    fun newTemporaryChat() {
+        newChat()
+        _state.update {
+            it.copy(
+                temporary = true,
+                sessionTitle = container.appContext.getString(R.string.chat_temporary),
             )
         }
     }
@@ -480,6 +496,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     currentSessionId = session.id,
                     currentCreatedAtMs = session.createdAtMs,
                     currentPinned = session.pinned,
+                    temporary = false,
                     sessionTitle = session.title,
                     activePal = pal,
                     systemPrompt = session.systemPrompt,
@@ -495,6 +512,12 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     fun renameSession(id: String, title: String) {
         val trimmed = title.trim()
         if (trimmed.isEmpty()) return
+        // A temporary chat has no stored session to rename — retitle the
+        // live transcript only.
+        if (_state.value.temporary && id == _state.value.currentSessionId) {
+            _state.update { it.copy(sessionTitle = trimmed) }
+            return
+        }
         viewModelScope.launch {
             val session = container.chatHistory.load(id) ?: return@launch
             container.chatHistory.save(session.copy(title = trimmed, updatedAtMs = System.currentTimeMillis()))
@@ -655,6 +678,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     /** Persists the current session (no-op until it has a real user turn). */
     private fun persistCurrent() {
         val s = _state.value
+        if (s.temporary) return
         if (s.messages.none { it.role == ChatRoles.USER && !it.isError }) return
         val id = s.currentSessionId ?: return
         val title = if (s.sessionTitle == container.appContext.getString(R.string.chat_new) ||

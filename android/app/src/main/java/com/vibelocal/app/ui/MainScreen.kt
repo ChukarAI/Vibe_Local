@@ -258,6 +258,10 @@ fun MainScreen() {
                         chatVm.newChat()
                         navigateTo(VibeDestination.CHAT)
                     },
+                    onNewTemporaryChat = {
+                        chatVm.newTemporaryChat()
+                        navigateTo(VibeDestination.CHAT)
+                    },
                     onOpenSession = { id ->
                         chatVm.openSession(id)
                         navigateTo(VibeDestination.CHAT)
@@ -401,6 +405,7 @@ private fun DrawerContent(
     destination: VibeDestination,
     onNavigate: (VibeDestination) -> Unit,
     onNewChat: () -> Unit,
+    onNewTemporaryChat: () -> Unit,
     onOpenSession: (String) -> Unit,
     onRenameSession: (String, String) -> Unit,
     onDuplicateSession: (String) -> Unit,
@@ -488,6 +493,19 @@ private fun DrawerContent(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.drawer_new_chat))
+            }
+            TextButton(
+                onClick = onNewTemporaryChat,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_history),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.drawer_temporary_chat))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
