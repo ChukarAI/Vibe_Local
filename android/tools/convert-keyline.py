@@ -115,7 +115,7 @@ ICONS = sorted(
     send-horizontal server server-off settings share shield shield-alert
     shield-check sliders-horizontal smartphone sparkles square
     square-arrow-out-up-right sun sun-moon terminal thermometer
-    thermometer-sun triangle-alert trophy upload user-cog users wifi wrench x
+    thermometer-sun triangle-alert trophy upload user-cog users volume wifi wrench x
     zap
     """.split()
 )

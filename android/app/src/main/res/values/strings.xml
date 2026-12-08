@@ -303,7 +303,6 @@
 
     <!-- Chat (rewritten) -->
     <string name="chat_open_menu">Open menu</string>
-    <string name="chat_pick_model_pal">Pick model or assistant</string>
     <string name="chat_more">More options</string>
     <string name="chat_menu_generation">Generation settings</string>
     <string name="chat_menu_model_settings">Model settings</string>
@@ -363,11 +362,12 @@
     <string name="chat_input_hint">Ask me anything...</string>
     <string name="chat_stop">Stop</string>
     <string name="chat_interrupted">Interrupted.</string>
-    <string name="chat_empty_title">How can I help you today?</string>
-    <string name="chat_empty_body">Load a model, pick an assistant, or just type below.</string>
-    <string name="chat_empty_suggest_1">What can you do?</string>
-    <string name="chat_empty_suggest_2">Explain a difficult idea simply</string>
-    <string name="chat_empty_browse">Browse models</string>
+    <string name="chat_home_greeting">Hi Mohmmad,\nlet\'s build something</string>
+    <string name="chat_select_model">Select Model</string>
+    <string name="chat_voice_input">Voice input</string>
+    <string name="chat_voice_input_unavailable">Voice input is not available yet.</string>
+    <string name="chat_voice_output">Read aloud</string>
+    <string name="chat_voice_output_unavailable">Voice output is not available yet.</string>
     <string name="chat_ram_free">RAM free: %1$d MB</string>
 
     <!-- Generation settings -->

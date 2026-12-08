@@ -1,9 +1,11 @@
 package com.vibelocal.app.ui.chat
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -22,6 +24,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -33,6 +37,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -55,6 +61,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -95,6 +103,7 @@ fun ChatScreen(
     val lanState by viewModel.lanState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
 
     var menuExpanded by remember { mutableStateOf(false) }
     var pickerSheet by remember { mutableStateOf(false) }
@@ -135,6 +144,13 @@ fun ChatScreen(
     BackHandler(enabled = menuExpanded) { menuExpanded = false }
 
     Column(modifier = modifier.fillMaxSize().imePadding().padding(12.dp)) {
+        // Home top bar (redesign): hamburger left, model-picker pill
+        // centre, speaker right. The pill shows the loaded model, the
+        // selected model, or "Select Model", and opens the existing
+        // model+pal picker sheet. The session title no longer sits here
+        // — the session is named in the drawer history and renamed from
+        // the ⋮ menu, which stays at the far right: it is the only
+        // access to generation / model settings on this screen.
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -146,15 +162,25 @@ fun ChatScreen(
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            Text(
-                text = state.sessionTitle,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
+            val loadedName = state.status?.loadedModel
+            val selectedName = state.models.firstOrNull { it.path == state.selectedPath }?.name
+            ModelPill(
+                label = loadedName ?: selectedName ?: stringResource(R.string.chat_select_model),
+                onClick = { pickerSheet = true },
+                modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
             )
-            IconButton(onClick = { pickerSheet = true }) {
+            // Voice output (TTS): no engine yet — an honest toast, never
+            // a dead button or a fake working state.
+            IconButton(onClick = {
+                Toast.makeText(
+                    context,
+                    R.string.chat_voice_output_unavailable,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_keyline_bot),
-                    contentDescription = stringResource(R.string.chat_pick_model_pal),
+                    painter = painterResource(R.drawable.ic_keyline_volume),
+                    contentDescription = stringResource(R.string.chat_voice_output),
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
@@ -266,13 +292,12 @@ fun ChatScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (state.messages.isEmpty()) {
+                // Home empty state: the centered greeting fills the list
+                // height. No mascot, no Upgrade Plan pill, no
+                // suggested-prompt chips — the pal's prompts stay in the
+                // pal itself.
                 item {
-                    EmptyChatHint(
-                        pal = state.activePal,
-                        onSuggestion = { input = it },
-                        onBrowseModels = onNavigateModels,
-                        hasModels = state.models.isNotEmpty(),
-                    )
+                    HomeGreeting(modifier = Modifier.fillParentMaxHeight())
                 }
             }
             itemsIndexed(state.messages) { index, message ->
@@ -341,6 +366,13 @@ fun ChatScreen(
                 photoPicker.launch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                 )
+            },
+            onVoiceInput = {
+                Toast.makeText(
+                    context,
+                    R.string.chat_voice_input_unavailable,
+                    Toast.LENGTH_SHORT,
+                ).show()
             },
         )
 
@@ -539,33 +571,54 @@ private fun PalChip(pal: Pal, onClear: () -> Unit, modifier: Modifier = Modifier
     }
 }
 
+/**
+ * Home empty state (redesign): the centered greeting only. The type is
+ * the app's headlineMedium token (24sp SemiBold) — the reference's
+ * light-weight greeting is not reproducible here because the project
+ * ships no Light face, and synthesising one from SemiBold would
+ * distort it. No mascot, no Upgrade Plan pill, no suggested-prompt
+ * chips — the pal's prompts stay in the pal itself.
+ */
 @Composable
-private fun EmptyChatHint(
-    pal: Pal?,
-    onSuggestion: (String) -> Unit,
-    onBrowseModels: () -> Unit,
-    hasModels: Boolean,
-) {
-    SectionCard(title = pal?.name ?: stringResource(R.string.chat_empty_title)) {
-        Text(pal?.greeting ?: stringResource(R.string.chat_empty_body))
-        val suggestions = pal?.suggestedPrompts ?: listOf(
-            stringResource(R.string.chat_empty_suggest_1),
-            stringResource(R.string.chat_empty_suggest_2),
+private fun HomeGreeting(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = stringResource(R.string.chat_home_greeting),
+            style = MaterialTheme.typography.headlineMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(8.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            suggestions.forEach { suggestion ->
-                FilledTonalButton(onClick = { onSuggestion(suggestion) }) {
-                    Text(suggestion)
-                }
-            }
-        }
-        if (!hasModels) {
-            Spacer(Modifier.height(8.dp))
-            Button(onClick = onBrowseModels) {
-                Text(stringResource(R.string.chat_empty_browse))
-            }
-        }
+    }
+}
+
+/**
+ * Model picker pill (home redesign): the loaded model, the selected
+ * model, or "Select Model". Taps open the existing model+pal picker
+ * sheet. The label truncates with an ellipsis; the full name is in
+ * the sheet. 44 dp tall (11 dp padding + 22 sp line-height), so the
+ * touch target holds.
+ */
+@Composable
+private fun ModelPill(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
+        )
     }
 }
 
@@ -1012,6 +1065,7 @@ private fun Composer(
     onSend: () -> Unit,
     onStop: () -> Unit,
     onAttach: () -> Unit,
+    onVoiceInput: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1019,7 +1073,7 @@ private fun Composer(
     ) {
         IconButton(onClick = onAttach) {
             Icon(
-                painter = painterResource(R.drawable.ic_keyline_paperclip),
+                painter = painterResource(R.drawable.ic_keyline_plus),
                 contentDescription = stringResource(R.string.chat_attach),
                 tint = MaterialTheme.colorScheme.onSurface,
             )
@@ -1032,7 +1086,17 @@ private fun Composer(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { onSend() }),
             maxLines = 5,
+            shape = RoundedCornerShape(24.dp),
         )
+        // Voice input (mic): no engine yet — an honest toast, never a
+        // dead button or a fake working state.
+        IconButton(onClick = onVoiceInput) {
+            Icon(
+                painter = painterResource(R.drawable.ic_keyline_mic),
+                contentDescription = stringResource(R.string.chat_voice_input),
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
         Spacer(Modifier.width(8.dp))
         if (sending) {
             Button(onClick = onStop) { Text(stringResource(R.string.chat_stop)) }
