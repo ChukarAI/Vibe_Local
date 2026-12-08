@@ -282,14 +282,22 @@ private fun CandidateCard(
         KeyValueRow(stringResource(R.string.candidate_est_ram), stringResource(R.string.units_mb, candidate.estRamMb))
         KeyValueRow(stringResource(R.string.candidate_fit), candidate.fit)
         KeyValueRow(stringResource(R.string.candidate_ngl), candidate.ngl.toString())
+        // The projector filename + size does not fit the narrow value
+        // column of a KeyValueRow at 390 px (the size orphaned onto its
+        // own line) — it gets its own label + full-width line instead.
         candidate.mmprojFilename?.let { mmproj ->
-            KeyValueRow(
-                stringResource(R.string.candidate_mmproj),
-                if (candidate.mmprojSizeBytes > 0L) {
+            Text(
+                text = stringResource(R.string.candidate_mmproj),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = if (candidate.mmprojSizeBytes > 0L) {
                     "$mmproj · ${formatBytes(candidate.mmprojSizeBytes)}"
                 } else {
                     mmproj
                 },
+                style = MaterialTheme.typography.bodyMedium,
             )
         }
         if (candidate.forceCpu) {
