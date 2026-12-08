@@ -18,6 +18,7 @@
     <!-- Common -->
     <string name="common_retry">Retry</string>
     <string name="common_cancel">Cancel</string>
+    <string name="common_clear">Clear</string>
     <string name="common_copy">Copy</string>
     <string name="common_copied">Copied to clipboard</string>
     <string name="common_apply">Apply</string>
@@ -723,6 +724,11 @@
     <string name="settings_group_prefs">Preferences</string>
     <string name="settings_group_workspace">Workspace</string>
     <string name="settings_group_engine">Engine &amp; network</string>
+    <string name="settings_section_models">Models &amp; downloads</string>
+    <string name="settings_section_services">Local services</string>
+    <string name="settings_section_diagnostics">Diagnostics</string>
+    <string name="settings_section_benchmark">Benchmark</string>
+    <string name="settings_section_about">About</string>
     <string name="settings_page_general">General</string>
     <string name="settings_page_providers">Providers</string>
     <string name="settings_page_attachments">Attachments</string>
@@ -895,6 +901,20 @@
     <string name="drawer_delete">Delete</string>
     <string name="drawer_import_failed">Could not import that file.</string>
     <string name="drawer_import_done">Imported %1$d chat(s).</string>
+    <string name="drawer_models">Models</string>
+    <string name="drawer_search_chats">Search chats</string>
+
+    <!-- Drawer live status strip -->
+    <string name="strip_cpu">CPU</string>
+    <string name="strip_ram">RAM</string>
+    <string name="strip_battery">Battery</string>
+    <string name="strip_temp">Temp</string>
+    <string name="strip_npu">NPU</string>
+    <string name="strip_npu_not_detected">Not detected</string>
+
+    <!-- Chats (thread list) -->
+    <string name="chats_empty">No chats yet. Start a new chat to see it here.</string>
+    <string name="chats_no_match">No chats match \"%1$s\".</string>
 
     <!-- Onboarding (§2.1): verified reference strings, name replaced by "Vibe Local" -->
     <string name="onboarding_title">Meet Vibe Local.</string>

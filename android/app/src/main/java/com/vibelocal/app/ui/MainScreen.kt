@@ -6,14 +6,12 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,22 +21,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,9 +57,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
 import com.vibelocal.app.VibeLocalApp
 import com.vibelocal.app.core.ThermalGovernor
-import com.vibelocal.app.data.ChatSessionMeta
 import com.vibelocal.app.ui.api.ApiServerScreen
 import com.vibelocal.app.ui.api.ApiServerViewModel
+import com.vibelocal.app.ui.chats.ChatsScreen
 import com.vibelocal.app.ui.chat.ChatScreen
 import com.vibelocal.app.ui.chat.ChatViewModel
 import com.vibelocal.app.ui.common.ErrorBanner
@@ -83,7 +79,9 @@ import com.vibelocal.app.ui.leaderboard.LeaderboardScreen
 import com.vibelocal.app.ui.leaderboard.LeaderboardViewModel
 import com.vibelocal.app.ui.logs.LogsScreen
 import com.vibelocal.app.ui.logs.LogsViewModel
+import com.vibelocal.app.ui.monitor.MonitorUiState
 import com.vibelocal.app.ui.monitor.SystemMonitorScreen
+import com.vibelocal.app.ui.monitor.SystemMonitorViewModel
 import com.vibelocal.app.ui.onboarding.OnboardingScreen
 import com.vibelocal.app.ui.pals.PalsScreen
 import com.vibelocal.app.ui.pals.PalsViewModel
@@ -102,16 +100,18 @@ import com.vibelocal.app.ui.theme.sidebarPrimaryForeground
 import com.vibelocal.app.ui.vibebench.VibeBenchScreen
 import com.vibelocal.app.ui.vibebench.VibeBenchViewModel
 import kotlinx.coroutines.launch
-import java.util.Calendar
 
 /**
  * Drawer-first navigation (parity spec §1). There is deliberately NO bottom
  * bar — the reference has none, and the old 5-tab bar (whose "Leaderboard"
  * label wrapped at 390 px) is deleted. The drawer is the primary nav.
  *
- * Destinations are the full §1 route map (Wave C): Chat, Projects, Hub,
- * Downloads, Launch, Assistants, Scan, Leaderboard, Vibe Bench, Vibe Grid,
- * Connectors, Skills, Local API, Logs, System Monitor, Settings, App Info.
+ * The drawer itself holds only five items (redesign): Models, Skills,
+ * Connectors, Projects, Chats — plus New Chat and the live status strip
+ * at the top, and the chat search bar + Settings pinned at the bottom.
+ * Every other destination moved into Settings as a grouped-card row, so
+ * all 35 PARITY routes stay reachable; the thread history moved to the
+ * Chats screen.
  *
  * Icons are stroke drawables ONLY, each with an EXPLICIT tint (selected /
  * unselected from the sidebar tokens). The drawables' own
@@ -120,6 +120,9 @@ import java.util.Calendar
  */
 enum class VibeDestination(val labelRes: Int, val iconRes: Int) {
     CHAT(R.string.tab_chat, R.drawable.ic_keyline_message_square),
+    /** The chat-threads list. The drawer shows this as "Chats"; the
+     * chat home itself stays CHAT. */
+    CHATS(R.string.drawer_history_title, R.drawable.ic_keyline_message_square),
     PROJECTS(R.string.tab_projects, R.drawable.ic_keyline_folder),
     // Hub: the curated mobile catalog first (§2.3), HF search secondary.
     HUB(R.string.tab_hub, R.drawable.ic_keyline_compass),
@@ -159,11 +162,21 @@ fun MainScreen() {
     val apiVm: ApiServerViewModel = viewModel(factory = ApiServerViewModel.Factory)
     val logsVm: LogsViewModel = viewModel(factory = LogsViewModel.Factory)
     // System Monitor polls itself every 5 s; its ViewModel is created
-    // by the screen, not here.
+    // here (not by the screen) so the drawer live strip reads the SAME
+    // state — one /proc/stat reader, not two. The screen below gets
+    // this same instance.
+    val monitorVm: SystemMonitorViewModel = viewModel(factory = SystemMonitorViewModel.Factory)
+    val monitorState by monitorVm.state.collectAsStateWithLifecycle()
     val connectorsVm: ConnectorsViewModel = viewModel(factory = ConnectorsViewModel.Factory)
     val skillsVm: SkillsViewModel = viewModel(factory = SkillsViewModel.Factory)
 
     var destination by rememberSaveable { mutableStateOf(VibeDestination.CHAT) }
+    // Chat search query, shared by the drawer search bar and the
+    // Chats screen's search field (the drawer bar only focuses it).
+    var chatSearchQuery by rememberSaveable { mutableStateOf("") }
+    // Incremented when the drawer search bar is tapped; the Chats
+    // screen focuses its search field on a change.
+    var chatSearchFocusToken by rememberSaveable { mutableStateOf(0) }
     // The destination the user came from, so a detail screen's back
     // arrow can return there (App Info has no drawer of its own — its
     // only way back used to be the system gesture).
@@ -262,45 +275,18 @@ fun MainScreen() {
                 drawerContainerColor = sidebarBackground(),
             ) {
                 DrawerContent(
-                    sessions = chatState.sessions,
-                    selectionMode = chatState.selectionMode,
-                    selectedSessionIds = chatState.selectedSessionIds,
+                    monitorState = monitorState,
                     destination = destination,
                     onNavigate = ::navigateTo,
                     onNewChat = {
                         chatVm.newChat()
                         navigateTo(VibeDestination.CHAT)
                     },
-                    onNewTemporaryChat = {
-                        chatVm.newTemporaryChat()
-                        navigateTo(VibeDestination.CHAT)
+                    onSearchChats = {
+                        chatSearchFocusToken++
+                        navigateTo(VibeDestination.CHATS)
                     },
-                    onOpenSession = { id ->
-                        chatVm.openSession(id)
-                        navigateTo(VibeDestination.CHAT)
-                    },
-                    onRenameSession = { id, title -> chatVm.renameSession(id, title) },
-                    onDuplicateSession = { id -> chatVm.duplicateSession(id) },
-                    onDeleteSession = { id -> chatVm.deleteSession(id) },
-                    onPinSession = { id, pinned -> chatVm.pinSession(id, pinned) },
-                    onExportSession = { id ->
-                        scope.launch {
-                            chatVm.exportSessionMarkdown(id)?.let { shareText(it) }
-                        }
-                    },
-                    onExportAll = {
-                        scope.launch { shareText(chatVm.exportAllJson()) }
-                    },
-                    onImport = { importLauncher.launch("*/*") },
-                    onToggleSelectionMode = chatVm::toggleSelectionMode,
-                    onToggleSelectSession = chatVm::toggleSelectSession,
-                    onSelectAllSessions = chatVm::selectAllSessions,
-                    onDeleteSelected = chatVm::deleteSelected,
-                    onExportSelected = {
-                        scope.launch {
-                            chatVm.exportSelectedMarkdown()?.let { shareText(it) }
-                        }
-                    },
+                    onNavigateSettings = { navigateTo(VibeDestination.SETTINGS) },
                 )
             }
         },
@@ -331,6 +317,49 @@ fun MainScreen() {
                             onNavigateSettings = { destination = VibeDestination.SETTINGS },
                             onShareText = ::shareText,
                             viewModel = chatVm,
+                        )
+                        VibeDestination.CHATS -> ChatsScreen(
+                            sessions = chatState.sessions,
+                            selectionMode = chatState.selectionMode,
+                            selectedSessionIds = chatState.selectedSessionIds,
+                            searchQuery = chatSearchQuery,
+                            onSearchQueryChange = { chatSearchQuery = it },
+                            searchFocusToken = chatSearchFocusToken,
+                            onOpenDrawer = openDrawer,
+                            onNewChat = {
+                                chatVm.newChat()
+                                destination = VibeDestination.CHAT
+                            },
+                            onNewTemporaryChat = {
+                                chatVm.newTemporaryChat()
+                                destination = VibeDestination.CHAT
+                            },
+                            onOpenSession = { id ->
+                                chatVm.openSession(id)
+                                destination = VibeDestination.CHAT
+                            },
+                            onRenameSession = { id, title -> chatVm.renameSession(id, title) },
+                            onDuplicateSession = { id -> chatVm.duplicateSession(id) },
+                            onDeleteSession = { id -> chatVm.deleteSession(id) },
+                            onPinSession = { id, pinned -> chatVm.pinSession(id, pinned) },
+                            onExportSession = { id ->
+                                scope.launch {
+                                    chatVm.exportSessionMarkdown(id)?.let { shareText(it) }
+                                }
+                            },
+                            onExportAll = {
+                                scope.launch { shareText(chatVm.exportAllJson()) }
+                            },
+                            onImport = { importLauncher.launch("*/*") },
+                            onToggleSelectionMode = chatVm::toggleSelectionMode,
+                            onToggleSelectSession = chatVm::toggleSelectSession,
+                            onSelectAllSessions = chatVm::selectAllSessions,
+                            onDeleteSelected = chatVm::deleteSelected,
+                            onExportSelected = {
+                                scope.launch {
+                                    chatVm.exportSelectedMarkdown()?.let { shareText(it) }
+                                }
+                            },
                         )
                         VibeDestination.GRID -> GridScreen(gridVm, onOpenDrawer = openDrawer)
                         VibeDestination.HUB -> HubScreen(
@@ -373,14 +402,26 @@ fun MainScreen() {
                             onOpenDrawer = openDrawer,
                             viewModel = logsVm,
                         )
-                        VibeDestination.SYSTEM_MONITOR -> SystemMonitorScreen(onOpenDrawer = openDrawer)
+                        VibeDestination.SYSTEM_MONITOR -> SystemMonitorScreen(
+                            onOpenDrawer = openDrawer,
+                            viewModel = monitorVm,
+                        )
                         VibeDestination.SETTINGS -> SettingsScreen(
                             onNavigateAssistants = { destination = VibeDestination.PALS },
                             onNavigateConnectors = { destination = VibeDestination.CONNECTORS },
                             onNavigateSkills = { destination = VibeDestination.SKILLS },
                             onNavigateApi = { destination = VibeDestination.LOCAL_API },
                             onNavigateMonitor = { destination = VibeDestination.SYSTEM_MONITOR },
-                            onOpenDrawer = openDrawer,
+                            onNavigateHub = { destination = VibeDestination.HUB },
+                            onNavigateDownloads = { destination = VibeDestination.DOWNLOADS },
+                            onNavigateScan = { destination = VibeDestination.SCAN },
+                            onNavigateLaunch = { destination = VibeDestination.LAUNCH },
+                            onNavigateGrid = { destination = VibeDestination.GRID },
+                            onNavigateVibeBench = { destination = VibeDestination.VIBEBENCH },
+                            onNavigateLogs = { destination = VibeDestination.LOGS },
+                            onNavigateProjects = { destination = VibeDestination.PROJECTS },
+                            onNavigateInfo = { destination = VibeDestination.INFO },
+                            onBack = { navigateTo(previousDestination ?: VibeDestination.CHAT) },
                             viewModel = settingsVm,
                         )
                         VibeDestination.INFO -> AppInfoScreen(
@@ -435,312 +476,249 @@ private fun SafetyBanners(container: AppContainer) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+/**
+ * Drawer (redesign): five items only — Models, Skills, Connectors,
+ * Projects, Chats — in that order. No brand header, no history, no
+ * Upgrade Plan, no profile row. Top: New Chat + the live status
+ * strip. Bottom (pinned, not scrolling): the chat search bar +
+ * Settings. Everything else that used to live here now lives in
+ * Settings (destinations) or the Chats screen (thread history).
+ *
+ * The live strip reads the shared System Monitor state (5 s poll,
+ * one /proc/stat reader for the whole app), so opening the drawer
+ * adds no second sampler.
+ */
 @Composable
 private fun DrawerContent(
-    sessions: List<ChatSessionMeta>,
-    selectionMode: Boolean,
-    selectedSessionIds: Set<String>,
+    monitorState: MonitorUiState,
     destination: VibeDestination,
     onNavigate: (VibeDestination) -> Unit,
     onNewChat: () -> Unit,
-    onNewTemporaryChat: () -> Unit,
-    onOpenSession: (String) -> Unit,
-    onRenameSession: (String, String) -> Unit,
-    onDuplicateSession: (String) -> Unit,
-    onDeleteSession: (String) -> Unit,
-    onPinSession: (String, Boolean) -> Unit,
-    onExportSession: (String) -> Unit,
-    onExportAll: () -> Unit,
-    onImport: () -> Unit,
-    onToggleSelectionMode: () -> Unit,
-    onToggleSelectSession: (String) -> Unit,
-    onSelectAllSessions: () -> Unit,
-    onDeleteSelected: () -> Unit,
-    onExportSelected: () -> Unit,
+    onSearchChats: () -> Unit,
+    onNavigateSettings: () -> Unit,
 ) {
-    // The rename target is an id (not the whole meta) so the dialog and
-    // its typed text survive rotation.
-    var renameTargetId by rememberSaveable { mutableStateOf<String?>(null) }
-    var renameText by rememberSaveable { mutableStateOf("") }
-
-    LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-        item {
-            // Brand header: the logo mark + app name. The yellow logo is a
-            // brand moment, not a button colour.
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(vertical = 16.dp),
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.vibe_local_logo),
-                    contentDescription = stringResource(R.string.info_logo_desc),
+    // The Hub destination is labelled "Models" here (the Hub screen
+    // itself keeps its name); the rest use their tab labels.
+    val drawerItems = listOf(
+        VibeDestination.HUB to R.string.drawer_models,
+        VibeDestination.SKILLS to R.string.tab_skills,
+        VibeDestination.CONNECTORS to R.string.tab_connectors,
+        VibeDestination.PROJECTS to R.string.tab_projects,
+        VibeDestination.CHATS to R.string.drawer_history_title,
+    )
+    Column(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 12.dp),
+        ) {
+            item {
+                Button(
+                    onClick = onNewChat,
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(8.dp)),
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_keyline_message_square_plus),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.drawer_new_chat))
+                }
+            }
+            item {
+                LiveStatusStrip(
+                    state = monitorState,
+                    modifier = Modifier.padding(vertical = 12.dp),
                 )
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = sidebarForeground(),
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            }
+            items(drawerItems, key = { it.first.name }) { (dest, labelRes) ->
+                val selected = destination == dest
+                NavigationDrawerItem(
+                    label = {
+                        Text(
+                            stringResource(labelRes),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    selected = selected,
+                    onClick = { onNavigate(dest) },
+                    icon = {
+                        Icon(
+                            painter = painterResource(dest.iconRes),
+                            contentDescription = null,
+                            tint = if (selected) sidebarPrimaryForeground() else sidebarForeground(),
+                            modifier = Modifier.size(24.dp),
+                        )
+                    },
+                    colors = NavigationDrawerItemDefaults.colors(
+                        selectedContainerColor = sidebarPrimary(),
+                        selectedIconColor = sidebarPrimaryForeground(),
+                        selectedTextColor = sidebarPrimaryForeground(),
+                        unselectedContainerColor = sidebarBackground(),
+                        unselectedIconColor = sidebarForeground(),
+                        unselectedTextColor = sidebarForeground(),
+                    ),
                 )
             }
         }
-        items(VibeDestination.entries, key = { it.name }) { dest ->
-            val selected = destination == dest
-            NavigationDrawerItem(
-                label = {
+        // Bottom, pinned: the chat search bar + Settings. The search
+        // bar opens the Chats screen and focuses its search field;
+        // the query itself lives in MainScreen and is shared.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 4.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                onClick = onSearchChats,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_keyline_search),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
                     Text(
-                        stringResource(dest.labelRes),
+                        text = stringResource(R.string.drawer_search_chats),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                },
-                selected = selected,
-                onClick = { onNavigate(dest) },
-                icon = {
-                    Icon(
-                        painter = painterResource(dest.iconRes),
-                        contentDescription = null,
-                        tint = if (selected) sidebarPrimaryForeground() else sidebarForeground(),
-                        modifier = Modifier.size(24.dp),
-                    )
-                },
-                colors = NavigationDrawerItemDefaults.colors(
-                    selectedContainerColor = sidebarPrimary(),
-                    selectedIconColor = sidebarPrimaryForeground(),
-                    selectedTextColor = sidebarPrimaryForeground(),
-                    unselectedContainerColor = sidebarBackground(),
-                    unselectedIconColor = sidebarForeground(),
-                    unselectedTextColor = sidebarForeground(),
-                ),
-            )
-        }
-        item {
-            Button(
-                onClick = onNewChat,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_keyline_message_square_plus),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.drawer_new_chat))
+                }
             }
-            TextButton(
-                onClick = onNewTemporaryChat,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            Spacer(Modifier.width(4.dp))
+            IconButton(onClick = onNavigateSettings) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_keyline_history),
-                    contentDescription = null,
+                    painter = painterResource(R.drawable.ic_keyline_settings),
+                    contentDescription = stringResource(R.string.tab_settings),
                     tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(24.dp),
                 )
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.drawer_temporary_chat))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.drawer_history_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = sidebarForeground(),
-                    modifier = Modifier.weight(1f).padding(top = 12.dp),
-                )
-                TextButton(onClick = onToggleSelectionMode) {
-                    Text(
-                        if (selectionMode) stringResource(R.string.drawer_done)
-                        else stringResource(R.string.drawer_select),
-                    )
-                }
-            }
-            if (selectionMode) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = onSelectAllSessions) {
-                        Text(stringResource(R.string.drawer_select_all))
-                    }
-                    TextButton(
-                        onClick = onDeleteSelected,
-                        enabled = selectedSessionIds.isNotEmpty(),
-                    ) { Text(stringResource(R.string.drawer_delete_selected)) }
-                    TextButton(
-                        onClick = onExportSelected,
-                        enabled = selectedSessionIds.isNotEmpty(),
-                    ) { Text(stringResource(R.string.drawer_export_selected)) }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = onExportAll) {
-                    Text(stringResource(R.string.drawer_export_all))
-                }
-                TextButton(onClick = onImport) {
-                    Text(stringResource(R.string.drawer_import))
-                }
             }
         }
-
-        val groups = remember(sessions) { groupSessions(sessions) }
-        groups.forEach { (groupLabelRes, sessions) ->
-            item {
-                Text(
-                    text = stringResource(groupLabelRes),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
-                )
-            }
-            items(sessions, key = { it.id }) { session ->
-                var menuExpanded by remember { mutableStateOf(false) }
-                Box {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .combinedClickable(
-                                onClick = {
-                                    if (selectionMode) {
-                                        onToggleSelectSession(session.id)
-                                    } else {
-                                        onOpenSession(session.id)
-                                    }
-                                },
-                                onLongClick = { menuExpanded = true },
-                            )
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (selectionMode) {
-                            Checkbox(
-                                checked = session.id in selectedSessionIds,
-                                onCheckedChange = { onToggleSelectSession(session.id) },
-                            )
-                        }
-                        Text(
-                            text = session.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    if (session.pinned) stringResource(R.string.drawer_unpin)
-                                    else stringResource(R.string.drawer_pin),
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onPinSession(session.id, !session.pinned)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.drawer_rename)) },
-                            onClick = {
-                                menuExpanded = false
-                                renameTargetId = session.id
-                                renameText = session.title
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.drawer_duplicate)) },
-                            onClick = { menuExpanded = false; onDuplicateSession(session.id) },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.drawer_export)) },
-                            onClick = { menuExpanded = false; onExportSession(session.id) },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.drawer_select_item)) },
-                            onClick = {
-                                menuExpanded = false
-                                if (!selectionMode) onToggleSelectionMode()
-                                onToggleSelectSession(session.id)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.drawer_delete)) },
-                            onClick = { menuExpanded = false; onDeleteSession(session.id) },
-                        )
-                    }
-                }
-            }
-        }
-        item { Spacer(Modifier.height(16.dp)) }
     }
+}
 
-    val renameSession = renameTargetId?.let { id ->
-        sessions.firstOrNull { it.id == id }
-    }
-    renameSession?.let { session ->
-        AlertDialog(
-            onDismissRequest = { renameTargetId = null },
-            title = { Text(stringResource(R.string.chat_rename_title)) },
-            text = {
-                OutlinedTextField(
-                    value = renameText,
-                    onValueChange = { renameText = it },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    onRenameSession(session.id, renameText)
-                    renameTargetId = null
-                }) { Text(stringResource(R.string.common_save)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { renameTargetId = null }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            },
+/**
+ * Live status strip: five cells — CPU, RAM, battery, temperature,
+ * NPU — each with a Keyline icon, a small vertical bar above it
+ * acting as a level meter, and the live value. Values come from the
+ * shared System Monitor state and refresh every 5 s while the app
+ * runs, so the strip is live the moment the drawer opens.
+ *
+ * Bar scales: CPU / RAM / battery are 0–100 %; temperature maps
+ * 15–45 °C to 0–1 (a battery at 25–40 °C sits mid-bar; the source
+ * is the battery temperature sensor, EXTRA_TEMPERATURE — the SoC
+ * die temperature has no public API). The NPU bar is always empty:
+ * there is no usage percentage to show until NPU execution lands;
+ * the cell shows detection state only ("Hexagon" / "Not detected").
+ */
+@Composable
+private fun LiveStatusStrip(state: MonitorUiState, modifier: Modifier = Modifier) {
+    val notAvailable = stringResource(R.string.common_not_available)
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        StatusCell(
+            iconRes = R.drawable.ic_keyline_cpu,
+            label = stringResource(R.string.strip_cpu),
+            value = state.cpuPercent?.let { "%.0f%%".format(it) } ?: notAvailable,
+            fraction = (state.cpuPercent ?: 0.0) / 100.0,
+        )
+        StatusCell(
+            iconRes = R.drawable.ic_keyline_circuit_board,
+            label = stringResource(R.string.strip_ram),
+            value = "%.0f%%".format(state.ramPercent),
+            fraction = state.ramPercent / 100.0,
+        )
+        StatusCell(
+            iconRes = R.drawable.ic_keyline_battery_medium,
+            label = stringResource(R.string.strip_battery),
+            value = state.batteryPercent?.let { "$it%" } ?: notAvailable,
+            fraction = (state.batteryPercent ?: 0) / 100.0,
+        )
+        StatusCell(
+            iconRes = R.drawable.ic_keyline_thermometer,
+            label = stringResource(R.string.strip_temp),
+            value = state.batteryTempCelsius?.let { "%.0f°C".format(it) } ?: notAvailable,
+            fraction = ((state.batteryTempCelsius ?: 15.0) - 15.0) / 30.0,
+        )
+        StatusCell(
+            iconRes = R.drawable.ic_keyline_brain,
+            label = stringResource(R.string.strip_npu),
+            value = state.npuLabel ?: stringResource(R.string.strip_npu_not_detected),
+            fraction = 0.0,
         )
     }
 }
 
-/** Groups sessions into Pinned / Today / Yesterday / This week / Last week / Older. */
-private fun groupSessions(
-    sessions: List<ChatSessionMeta>,
-): List<Pair<Int, List<ChatSessionMeta>>> {
-    fun startOfDay(daysAgo: Int): Long {
-        val cal = Calendar.getInstance()
-        cal.set(Calendar.HOUR_OF_DAY, 0)
-        cal.set(Calendar.MINUTE, 0)
-        cal.set(Calendar.SECOND, 0)
-        cal.set(Calendar.MILLISECOND, 0)
-        cal.add(Calendar.DAY_OF_YEAR, -daysAgo)
-        return cal.timeInMillis
+/** One strip cell: vertical level bar, icon, label, value. */
+@Composable
+private fun StatusCell(
+    iconRes: Int,
+    label: String,
+    value: String,
+    fraction: Double,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Vertical level bar: track + fill from the bottom.
+        Box(
+            modifier = Modifier
+                .size(width = 6.dp, height = 28.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(fraction.toFloat().coerceIn(0f, 1f))
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
     }
-    val today = startOfDay(0)
-    val yesterday = startOfDay(1)
-    val weekAgo = startOfDay(7)
-    val twoWeeksAgo = startOfDay(14)
-    val pinned = sessions.filter { it.pinned }.sortedByDescending { it.updatedAtMs }
-    val rest = sessions.filter { !it.pinned }
-    val groups = mutableListOf<Pair<Int, List<ChatSessionMeta>>>()
-    if (pinned.isNotEmpty()) groups += R.string.drawer_group_pinned to pinned
-    val todayList = rest.filter { it.updatedAtMs >= today }.sortedByDescending { it.updatedAtMs }
-    if (todayList.isNotEmpty()) groups += R.string.drawer_group_today to todayList
-    val yesterdayList = rest.filter { it.updatedAtMs in yesterday until today }.sortedByDescending { it.updatedAtMs }
-    if (yesterdayList.isNotEmpty()) groups += R.string.drawer_group_yesterday to yesterdayList
-    val weekList = rest.filter { it.updatedAtMs in weekAgo until yesterday }.sortedByDescending { it.updatedAtMs }
-    if (weekList.isNotEmpty()) groups += R.string.drawer_group_week to weekList
-    val lastWeekList = rest.filter { it.updatedAtMs in twoWeeksAgo until weekAgo }.sortedByDescending { it.updatedAtMs }
-    if (lastWeekList.isNotEmpty()) groups += R.string.drawer_group_last_week to lastWeekList
-    val older = rest.filter { it.updatedAtMs < twoWeeksAgo }.sortedByDescending { it.updatedAtMs }
-    if (older.isNotEmpty()) groups += R.string.drawer_group_older to older
-    return groups
 }
 
 @Composable

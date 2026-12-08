@@ -5,10 +5,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -55,7 +60,16 @@ fun SettingsScreen(
     onNavigateSkills: () -> Unit = {},
     onNavigateApi: () -> Unit = {},
     onNavigateMonitor: () -> Unit = {},
-    onOpenDrawer: () -> Unit = {},
+    onNavigateHub: () -> Unit = {},
+    onNavigateDownloads: () -> Unit = {},
+    onNavigateScan: () -> Unit = {},
+    onNavigateLaunch: () -> Unit = {},
+    onNavigateGrid: () -> Unit = {},
+    onNavigateVibeBench: () -> Unit = {},
+    onNavigateLogs: () -> Unit = {},
+    onNavigateProjects: () -> Unit = {},
+    onNavigateInfo: () -> Unit = {},
+    onBack: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
@@ -72,139 +86,113 @@ fun SettingsScreen(
 
     val current = page
     if (current == null) {
+        // Landing (redesign): back arrow + centered "Settings" title,
+        // then grouped cards with section headers — the reference's
+        // pattern, with our content only. No subscription section, no
+        // Log Out, no "About Kimi", no "Check for updates": none of
+        // those exist in this app. The ten destinations that used to
+        // live in the drawer are rows here, in the fitting sections;
+        // every PARITY route stays reachable.
+        val sections = listOf(
+            LandingSection(
+                titleRes = R.string.settings_group_prefs,
+                rows = listOf(
+                    LandingRow(R.drawable.ic_keyline_sliders_horizontal, R.string.settings_page_general) { page = SettingsPage.GENERAL },
+                    LandingRow(R.drawable.ic_keyline_paperclip, R.string.settings_page_attachments) { page = SettingsPage.ATTACHMENTS },
+                    LandingRow(R.drawable.ic_keyline_sun_moon, R.string.settings_page_interface) { page = SettingsPage.INTERFACE },
+                    LandingRow(R.drawable.ic_keyline_keyboard, R.string.settings_page_shortcuts) { page = SettingsPage.SHORTCUTS },
+                    LandingRow(R.drawable.ic_keyline_cpu, R.string.settings_page_hardware) { page = SettingsPage.HARDWARE },
+                ),
+            ),
+            LandingSection(
+                titleRes = R.string.settings_section_models,
+                rows = listOf(
+                    LandingRow(R.drawable.ic_keyline_compass, R.string.drawer_models, onNavigateHub),
+                    LandingRow(R.drawable.ic_keyline_download, R.string.tab_downloads, onNavigateDownloads),
+                    LandingRow(R.drawable.ic_keyline_scan, R.string.tab_scan, onNavigateScan),
+                    LandingRow(R.drawable.ic_keyline_rocket, R.string.tab_launch, onNavigateLaunch),
+                ),
+            ),
+            LandingSection(
+                titleRes = R.string.settings_group_workspace,
+                rows = listOf(
+                    LandingRow(R.drawable.ic_keyline_bot, R.string.settings_page_assistant, onNavigateAssistants),
+                    LandingRow(R.drawable.ic_keyline_plug, R.string.settings_page_connectors, onNavigateConnectors),
+                    LandingRow(R.drawable.ic_keyline_sparkles, R.string.settings_page_skills, onNavigateSkills),
+                    LandingRow(R.drawable.ic_keyline_folder, R.string.tab_projects, onNavigateProjects),
+                ),
+            ),
+            LandingSection(
+                titleRes = R.string.settings_group_engine,
+                rows = listOf(
+                    LandingRow(R.drawable.ic_keyline_plug_zap, R.string.settings_page_providers) { page = SettingsPage.PROVIDERS },
+                    LandingRow(R.drawable.ic_keyline_mic, R.string.settings_page_voice) { page = SettingsPage.VOICE },
+                    LandingRow(R.drawable.ic_keyline_image, R.string.settings_page_media) { page = SettingsPage.MEDIA },
+                    LandingRow(R.drawable.ic_keyline_shield, R.string.settings_page_privacy) { page = SettingsPage.PRIVACY },
+                    LandingRow(R.drawable.ic_keyline_puzzle, R.string.settings_page_extensions) { page = SettingsPage.EXTENSIONS },
+                    LandingRow(R.drawable.ic_keyline_server, R.string.settings_page_local_api) { page = SettingsPage.LOCAL_API },
+                    LandingRow(R.drawable.ic_keyline_plug, R.string.settings_page_mcp, onNavigateConnectors),
+                    LandingRow(R.drawable.ic_keyline_globe, R.string.settings_page_proxy) { page = SettingsPage.HTTPS_PROXY },
+                    LandingRow(R.drawable.ic_keyline_wifi, R.string.settings_page_remote_lan) { page = SettingsPage.REMOTE_LAN },
+                ),
+            ),
+            LandingSection(
+                titleRes = R.string.settings_section_services,
+                rows = listOf(
+                    LandingRow(R.drawable.ic_keyline_server, R.string.tab_local_api, onNavigateApi),
+                    LandingRow(R.drawable.ic_keyline_grid_2x2, R.string.tab_grid, onNavigateGrid),
+                ),
+            ),
+            LandingSection(
+                titleRes = R.string.settings_section_diagnostics,
+                rows = listOf(
+                    LandingRow(R.drawable.ic_keyline_file_text, R.string.tab_logs, onNavigateLogs),
+                    LandingRow(R.drawable.ic_keyline_gauge, R.string.tab_system_monitor, onNavigateMonitor),
+                ),
+            ),
+            LandingSection(
+                titleRes = R.string.settings_section_benchmark,
+                rows = listOf(
+                    LandingRow(R.drawable.ic_keyline_zap, R.string.tab_vibebench, onNavigateVibeBench),
+                ),
+            ),
+            LandingSection(
+                titleRes = R.string.settings_section_about,
+                rows = listOf(
+                    LandingRow(R.drawable.ic_keyline_info, R.string.tab_info, onNavigateInfo),
+                ),
+            ),
+        )
         LazyColumn(
             modifier = modifier.fillMaxSize().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             item {
-                ScreenTopBar(
-                    title = stringResource(R.string.settings_title),
-                    onOpenDrawer = onOpenDrawer,
-                )
+                SettingsTopBar(onBack = onBack)
             }
-            item { SettingsGroupLabel(stringResource(R.string.settings_group_prefs)) }
-            item {
-                SettingsRow(
-                    R.drawable.ic_keyline_sliders_horizontal,
-                    stringResource(R.string.settings_page_general),
-                    onClick = { page = SettingsPage.GENERAL },
-                )
+            sections.forEach { section ->
+                item { SettingsGroupLabel(stringResource(section.titleRes)) }
+                item {
+                    SettingsGroupCard {
+                        section.rows.forEachIndexed { index, row ->
+                            SettingsRow(
+                                row.iconRes,
+                                stringResource(row.titleRes),
+                                onClick = row.onClick,
+                            )
+                            if (index < section.rows.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 36.dp),
+                                    color = MaterialTheme.colorScheme.outline,
+                                )
+                            }
+                        }
+                    }
+                }
             }
-            item {
-                SettingsRow(
-                    R.drawable.ic_keyline_paperclip,
-                    stringResource(R.string.settings_page_attachments),
-                    onClick = { page = SettingsPage.ATTACHMENTS },
-                )
-            }
-            item {
-                SettingsRow(
-                    R.drawable.ic_keyline_sun_moon,
-                    stringResource(R.string.settings_page_interface),
-                    onClick = { page = SettingsPage.INTERFACE },
-                )
-            }
-            item {
-                SettingsRow(
-                    R.drawable.ic_keyline_keyboard,
-                    stringResource(R.string.settings_page_shortcuts),
-                    onClick = { page = SettingsPage.SHORTCUTS },
-                )
-            }
-            item {
-                SettingsRow(
-                    R.drawable.ic_keyline_cpu,
-                    stringResource(R.string.settings_page_hardware),
-                    onClick = { page = SettingsPage.HARDWARE },
-                )
-            }
-            item { SettingsGroupLabel(stringResource(R.string.settings_group_workspace)) }
-            item {
-                SettingsRow(
-                    R.drawable.ic_keyline_bot,
-                    stringResource(R.string.settings_page_assistant),
-                    onClick = onNavigateAssistants,
-                )
-            }
-            item {
-                SettingsRow(
-                    R.drawable.ic_keyline_plug,
-                    stringResource(R.string.settings_page_connectors),
-                    onClick = onNavigateConnectors,
-                )
-            }
-            item {
-                SettingsRow(
-                    R.drawable.ic_keyline_sparkles,
-                    stringResource(R.string.settings_page_skills),
-                    onClick = onNavigateSkills,
-                )
-            }
-            item { SettingsGroupLabel(stringResource(R.string.settings_group_engine)) }
-            item {
-                SettingsRow(
-                    R.drawable.ic_keyline_plug_zap,
-                    stringResource(R.string.settings_page_providers),
-                    onClick = { page = SettingsPage.PROVIDERS },
-                )
-            }
-            item {
-                SettingsRow(
-                    R.drawable.ic_keyline_mic,
-                    stringResource(R.string.settings_page_voice),
-                    onClick = { page = SettingsPage.VOICE },
-                )
-            }
-            item {
-                SettingsRow(
-                    R.drawable.ic_keyline_image,
-                    stringResource(R.string.settings_page_media),
-                    onClick = { page = SettingsPage.MEDIA },
-                )
-            }
-            item {
-                SettingsRow(
-                    R.drawable.ic_keyline_shield,
-                    stringResource(R.string.settings_page_privacy),
-                    onClick = { page = SettingsPage.PRIVACY },
-                )
-            }
-            item {
-                SettingsRow(
-                    R.drawable.ic_keyline_puzzle,
-                    stringResource(R.string.settings_page_extensions),
-                    onClick = { page = SettingsPage.EXTENSIONS },
-                )
-            }
-            item {
-                SettingsRow(
-                    R.drawable.ic_keyline_server,
-                    stringResource(R.string.settings_page_local_api),
-                    onClick = { page = SettingsPage.LOCAL_API },
-                )
-            }
-            item {
-                SettingsRow(
-                    R.drawable.ic_keyline_plug,
-                    stringResource(R.string.settings_page_mcp),
-                    onClick = onNavigateConnectors,
-                )
-            }
-            item {
-                SettingsRow(
-                    R.drawable.ic_keyline_globe,
-                    stringResource(R.string.settings_page_proxy),
-                    onClick = { page = SettingsPage.HTTPS_PROXY },
-                )
-            }
-            item {
-                SettingsRow(
-                    R.drawable.ic_keyline_wifi,
-                    stringResource(R.string.settings_page_remote_lan),
-                    onClick = { page = SettingsPage.REMOTE_LAN },
-                )
-            }
+            item { Spacer(Modifier.height(16.dp)) }
         }
+    } else {
     } else {
         SettingsSubPage(
             page = current,
@@ -217,6 +205,41 @@ fun SettingsScreen(
             onOpenProviderDetail = { providerDetail = true },
             modifier = modifier,
         )
+    }
+}
+
+/** One landing row: icon + label + chevron, navigating on tap. */
+private data class LandingRow(val iconRes: Int, val titleRes: Int, val onClick: () -> Unit)
+
+/** One landing section: a header above a grouped card of rows. */
+private data class LandingSection(val titleRes: Int, val rows: List<LandingRow>)
+
+/**
+ * Landing top bar (redesign): back arrow + CENTERED "Settings"
+ * title, like the reference. The 48 dp spacer balances the back
+ * button so the title is truly centered. Back returns to the
+ * previous destination (Chat when there is none).
+ */
+@Composable
+private fun SettingsTopBar(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(
+                painter = painterResource(R.drawable.ic_keyline_arrow_left),
+                contentDescription = stringResource(R.string.common_back),
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Text(
+            text = stringResource(R.string.settings_title),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.size(48.dp))
     }
 }
 
