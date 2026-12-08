@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="obsidian_background">#090A0F</color>
-    <color name="obsidian_surface">#131620</color>
-    <color name="accent_violet">#7C5CFF</color>
-    <color name="accent_cyan">#22D3EE</color>
+    <!-- Window backgrounds for the two framework themes (reference tokens:
+         light #FFFFFF, dark #121212). -->
+    <color name="window_background_light">#FFFFFF</color>
+    <color name="window_background_dark">#121212</color>
     <!-- Launcher background: the logo's own yellow. The mark is
-         near-black (#101010), so it is only legible on this yellow;
-         on the Obsidian background it would disappear. -->
+         near-black (#101010), so it is only legible on this yellow. -->
     <color name="ic_launcher_background">#FDCC02</color>
 </resources>

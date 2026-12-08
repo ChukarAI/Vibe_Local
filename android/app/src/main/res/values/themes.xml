@@ -1,10 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Framework Material dark theme; all real styling lives in Compose (Obsidian Dark). -->
-    <style name="Theme.VibeLocal" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/obsidian_background</item>
-        <item name="android:statusBarColor">@color/obsidian_background</item>
-        <item name="android:navigationBarColor">@color/obsidian_background</item>
+    <!-- Framework themes; all real styling lives in Compose. The activity
+         picks one via setTheme() before onCreate, matching the resolved
+         Compose theme (light/dark). windowBackground must be a static
+         colour here — it shows before Compose draws. -->
+    <style name="Theme.VibeLocal" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background_light</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="Theme.VibeLocal.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/window_background_dark</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
 </resources>

@@ -88,6 +88,14 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean(KEY_ONBOARDING_DONE, false)
         set(value) = sp.edit().putBoolean(KEY_ONBOARDING_DONE, value).apply()
 
+    /** Light/dark theme. AUTO (the default) follows the OS — the
+     * reference's default. No settings UI for this exists yet; the
+     * preference is read by MainActivity + VibeLocalTheme. */
+    var themeMode: ThemeMode
+        get() = runCatching { ThemeMode.valueOf(sp.getString(KEY_THEME_MODE, null) ?: "AUTO") }
+            .getOrDefault(ThemeMode.AUTO)
+        set(value) = sp.edit().putString(KEY_THEME_MODE, value.name).apply()
+
     // ------------------------------------------- advanced load defaults
     // All nullable: null means "do not pass the flag" (llama-server
     // default). Integers use -1 as the stored sentinel for null.
@@ -158,6 +166,7 @@ class AppPrefs(context: Context) {
         private const val KEY_DRAFT_MODEL = "draft_model_path"
         private const val KEY_GENERATION_PRESET = "generation_preset_json"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
+        private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_DEFAULT_N_BATCH = "default_n_batch"
         private const val KEY_DEFAULT_N_UBATCH = "default_n_ubatch"
         private const val KEY_DEFAULT_N_THREADS = "default_n_threads"
