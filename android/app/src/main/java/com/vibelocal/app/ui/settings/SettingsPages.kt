@@ -191,7 +191,10 @@ fun ProvidersPage(
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            SectionCard(title = stringResource(R.string.settings_provider_title)) {
+            // No card title here: the SettingsRow inside already carries
+            // the provider name, and repeating it as the card title was
+            // a duplicate (visual QA, Wave D).
+            SectionCard(title = null) {
                 SettingsRow(
                     R.drawable.ic_keyline_plug_zap,
                     stringResource(R.string.settings_provider_title),
@@ -400,7 +403,10 @@ fun ProvidersPage(
 fun ProviderDetailPage(state: SettingsUiState) {
     LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            SectionCard(title = stringResource(R.string.settings_provider_title)) {
+            // No card title here: the sub-page scaffold already shows
+            // "llama.cpp (built in)" above, and repeating it as the
+            // first card's title was a duplicate (visual QA, Wave D).
+            SectionCard(title = null) {
                 Text(stringResource(R.string.settings_provider_detail_desc))
                 KeyValueRow(
                     stringResource(R.string.settings_provider_detail_engine),
