@@ -79,6 +79,7 @@
     <string name="download_import_failed">Downloaded, but moving into the models folder failed: %1$s</string>
     <string name="download_complete">Saved to models folder.</string>
     <string name="download_canceled">Canceled.</string>
+    <string name="download_progress_pct">%1$d%%</string>
     <string name="data_dir_title">Data directory</string>
     <string name="data_dir_internal">Internal storage</string>
     <string name="data_dir_choose_usb">Choose USB OTG folder…</string>
@@ -267,6 +268,7 @@
 
     <!-- Common (added in the UI rewrite) -->
     <string name="common_back">Back</string>
+    <string name="common_done">Done</string>
     <string name="common_save">Save</string>
     <string name="common_export">Export</string>
     <string name="common_share">Share</string>
@@ -400,6 +402,29 @@
     <string name="downloads_remove_title">Remove %1$s?</string>
     <string name="downloads_remove_body">It will be deleted from this device. You can download it again later.</string>
     <string name="downloads_removed">%1$s removed</string>
+
+    <!-- Projects (§2.4) -->
+    <string name="projects_title">Projects</string>
+    <string name="projects_body">Projects organise chats under a shared context, with files attached.</string>
+    <string name="projects_empty">No projects yet. Create one to group chats and files.</string>
+    <string name="projects_create">New project</string>
+    <string name="projects_create_title">New project</string>
+    <string name="projects_edit">Edit</string>
+    <string name="projects_edit_title">Edit project</string>
+    <string name="projects_open">Open</string>
+    <string name="projects_counts">%1$d chats · %2$d files</string>
+    <string name="projects_field_name">Name</string>
+    <string name="projects_field_description">Description</string>
+    <string name="projects_threads_title">Chats</string>
+    <string name="projects_threads_empty">No chats in this project yet.</string>
+    <string name="projects_add_thread">Add chats</string>
+    <string name="projects_remove_thread">Remove</string>
+    <string name="projects_no_candidates">Every chat is already in this project.</string>
+    <string name="projects_files_title">Files</string>
+    <string name="projects_files_empty">No files attached.</string>
+    <string name="projects_add_file">Add file</string>
+    <string name="projects_delete_title">Delete project</string>
+    <string name="projects_delete_body">Delete %1$s? Its chats are kept — only the project is removed.</string>
 
     <!-- Models -->
     <string name="models_title">Models</string>
