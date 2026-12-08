@@ -57,12 +57,12 @@ fun GenerationSettingsSheet(
     // (which allowed top_p 0.0 or max_tokens 0) can never send a value the
     // engine rejects.
     var temperature by remember { mutableStateOf(initial.temperature ?: 0.7f) }
-    var topK by remember { mutableStateOf(initial.topK ?: 40) }
-    var topP by remember { mutableStateOf((initial.topP ?: 0.9f).coerceIn(0.01f, 1f)) }
+    var topK by remember { mutableStateOf(initial.topK ?: 20) }
+    var topP by remember { mutableStateOf((initial.topP ?: 0.8f).coerceIn(0.01f, 1f)) }
     var minP by remember { mutableStateOf(initial.minP ?: 0.0f) }
     var maxTokens by remember { mutableStateOf((initial.maxTokens ?: 512).coerceIn(1, 8192)) }
     var seed by remember { mutableStateOf(initial.seed ?: -1) }
-    var repeatPenalty by remember { mutableStateOf(initial.repeatPenalty ?: 1.0f) }
+    var repeatPenalty by remember { mutableStateOf(initial.repeatPenalty ?: 1.12f) }
     var frequencyPenalty by remember { mutableStateOf(initial.frequencyPenalty ?: 0.0f) }
     var presencePenalty by remember { mutableStateOf(initial.presencePenalty ?: 0.0f) }
     var includeThinking by remember { mutableStateOf(initial.includeThinkingInContext) }
