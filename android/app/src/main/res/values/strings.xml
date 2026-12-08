@@ -61,9 +61,9 @@
     <string name="scan_portable">Portable (USB OTG)</string>
     <string name="scan_portable_available">Available at %1$s</string>
     <string name="scan_portable_unavailable">Not available</string>
-    <string name="scan_verdict_title">MoE vs Dense verdict</string>
-    <string name="scan_verdict_moe">Mixture-of-Experts recommended</string>
-    <string name="scan_verdict_dense">Dense model recommended</string>
+    <string name="scan_verdict_title">Recommendation</string>
+    <string name="scan_verdict_ram">Phone RAM tier</string>
+    <string name="scan_verdict_no_tier">No recommendation for this device</string>
     <string name="scan_candidates_title">Matched candidates</string>
     <string name="scan_no_candidates">No candidates returned. Run a scan first.</string>
     <string name="candidate_size">Size</string>
@@ -840,5 +840,6 @@
     <string name="onboarding_cpu_only">CPU only</string>
     <string name="onboarding_no_fit_title">This model may not run on this device</string>
     <string name="onboarding_no_fit_body">It needs more memory than this device has, so it may fail to load or run slowly.</string>
+    <string name="onboarding_no_recommendation">This phone has less than 3.5 GB of RAM, so no model can be recommended. You can still browse the models below — the app will warn you before loading one that does not fit.</string>
     <string name="onboarding_download_anyway">Download anyway</string>
 </resources>

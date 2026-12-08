@@ -207,15 +207,15 @@ private fun VerdictCard(rec: Recommendations) {
     SectionCard(title = stringResource(R.string.scan_verdict_title)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = if (rec.prefersMoe) {
-                    stringResource(R.string.scan_verdict_moe)
+                text = if (rec.tier.isEmpty()) {
+                    stringResource(R.string.scan_verdict_no_tier)
                 } else {
-                    stringResource(R.string.scan_verdict_dense)
+                    stringResource(R.string.scan_verdict_ram)
                 },
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
-            ChipLabel(rec.tier)
+            if (rec.tier.isNotEmpty()) ChipLabel(rec.tier)
         }
         Text(
             text = rec.rationale,

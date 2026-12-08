@@ -16,9 +16,9 @@ import com.vibelocal.app.core.ModelCandidate
  * published mobile catalog, not as device-verified. The onboarding
  * step uses this list (plus the real device's free RAM for the fit
  * check); it does NOT use the engine's own Scan & Match recommender,
- * whose catalog is a different, PC-oriented set (Qwen2.5-Coder 7B,
- * DeepSeek-R1-Distill, SmolLM2 …) that no phone should be offered
- * as a first model.
+ * which tiers by the phone's RAM bucket and offers any registry model
+ * that fits comfortably — onboarding offers only the three small
+ * defaults below as a first model.
  *
  * `isOnboarding` flags the three first-run defaults: LFM 2 (700M),
  * Gemma 3 (1B), Qwen 3.5 (0.8B).

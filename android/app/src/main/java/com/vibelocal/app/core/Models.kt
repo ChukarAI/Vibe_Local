@@ -129,8 +129,6 @@ data class Recommendations(
     val rationale: String,
     val candidates: List<ModelCandidate>,
 ) {
-    val prefersMoe: Boolean get() = tier.contains("moe", ignoreCase = true)
-
     companion object {
         fun fromJson(o: JSONObject): Recommendations = Recommendations(
             tier = o.str("tier"),

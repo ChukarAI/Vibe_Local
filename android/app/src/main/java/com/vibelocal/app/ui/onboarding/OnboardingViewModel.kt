@@ -20,6 +20,11 @@ data class OnboardingUiState(
     val ramFreeMb: Long? = null,
     /** Total RAM in MB, from the real device scan; null when unknown. */
     val ramTotalMb: Long? = null,
+    /**
+     * RAM-bucket tier id from the scan (`ram_4` … `ram_16_plus`); empty
+     * when the phone is below the ~3.5 GiB floor and gets no recommendation.
+     */
+    val tier: String = "",
     /** Scan failure message, if the fit check could not run. */
     val error: String? = null,
     /** Filenames of catalog models already in the models folder. */
@@ -80,6 +85,7 @@ class OnboardingViewModel(
                             loading = false,
                             ramFreeMb = info.ramFreeMb,
                             ramTotalMb = info.ramTotalMb,
+                            tier = info.tier,
                             error = null,
                         )
                     }

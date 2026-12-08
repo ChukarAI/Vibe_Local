@@ -328,6 +328,19 @@ private fun ModelStep(
                     Spacer(Modifier.height(12.dp))
                     ErrorBanner(error)
                 }
+                // Below the ~3.5 GiB floor the scan returns no tier:
+                // show that there is no recommendation instead of the
+                // Recommended section (the per-model fit check below
+                // still applies, and the load-time guard still blocks
+                // a model that does not fit).
+                if (!state.loading && state.error == null && state.tier.isEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = stringResource(R.string.onboarding_no_recommendation),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = statusWarningColor(),
+                    )
+                }
             }
         }
         if (onDevice.isNotEmpty()) {
@@ -345,7 +358,7 @@ private fun ModelStep(
                 )
             }
         }
-        if (recommended.isNotEmpty()) {
+        if (recommended.isNotEmpty() && state.tier.isNotEmpty()) {
             item { SectionTitle(R.string.onboarding_recommended) }
             items(recommended, key = { it.id }) { entry ->
                 ModelRow(
