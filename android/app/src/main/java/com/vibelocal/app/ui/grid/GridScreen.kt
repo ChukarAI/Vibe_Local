@@ -22,6 +22,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -40,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -394,7 +396,25 @@ private fun PlannerCard(state: GridUiState, vm: GridViewModel) {
                 )
             }
             plan.warnings.forEach { w ->
-                Text("⚠ $w", style = MaterialTheme.typography.bodySmall, color = statusWarningColor())
+                // Keyline icon, not the "⚠" text glyph: one icon set
+                // everywhere (spec §4.0), and the glyph renders
+                // inconsistently across fonts.
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_keyline_triangle_alert),
+                        contentDescription = null,
+                        tint = statusWarningColor(),
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        w,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = statusWarningColor(),
+                    )
+                }
             }
         }
     }
