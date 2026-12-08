@@ -2,6 +2,8 @@ package com.vibelocal.app.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -34,6 +36,24 @@ fun chartColors(): List<Color> =
 @Composable
 fun sidebarBackground(): Color =
     if (LocalVibeDark.current) RefSidebarBackgroundDark else RefSidebarBackgroundLight
+
+/**
+ * Switch colours with a readable OFF state. The Material 3 defaults
+ * fail in this theme: outline == surfaceContainerHighest (#E5E5E5 in
+ * light; white 14% vs #333333 in dark), so the default unchecked thumb
+ * (outline) is invisible against the unchecked track — the Hub "Only
+ * show models that fit" toggle read as a bare grey pill with no thumb
+ * at all. The unchecked thumb is onSurfaceVariant instead (#737373 on
+ * #E5E5E5 = 4.74:1 light; #B7B7B7 on #333333 = 9.34:1 dark). Checked
+ * colours are the defaults — clearly visible in both themes — and are
+ * left alone. Every Switch in the app uses this.
+ */
+@Composable
+fun vibeSwitchColors(): SwitchColors = SwitchDefaults.colors(
+    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    uncheckedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+)
 
 @Composable
 fun sidebarForeground(): Color =

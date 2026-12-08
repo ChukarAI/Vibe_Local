@@ -52,6 +52,7 @@ import com.vibelocal.app.ui.chat.GenerationSettingsSheet
 import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.KeyValueRow
 import com.vibelocal.app.ui.common.SectionCard
+import com.vibelocal.app.ui.theme.vibeSwitchColors
 import com.vibelocal.app.util.DeviceProfile
 
 /**
@@ -97,6 +98,7 @@ fun GeneralPage(state: SettingsUiState, viewModel: SettingsViewModel) {
                     Switch(
                         checked = state.preloadLastModel,
                         onCheckedChange = viewModel::setPreloadLastModel,
+                        colors = vibeSwitchColors(),
                     )
                 }
             }
@@ -122,6 +124,7 @@ fun GeneralPage(state: SettingsUiState, viewModel: SettingsViewModel) {
                     Switch(
                         checked = state.stripThink,
                         onCheckedChange = viewModel::setStripThink,
+                        colors = vibeSwitchColors(),
                     )
                 }
                 Text(
@@ -479,6 +482,7 @@ fun AttachmentsPage(state: SettingsUiState, viewModel: SettingsViewModel) {
                     Switch(
                         checked = state.attachmentsEnabled,
                         onCheckedChange = viewModel::setAttachmentsEnabled,
+                        colors = vibeSwitchColors(),
                     )
                 }
                 Text(
@@ -570,6 +574,7 @@ fun InterfacePage(state: SettingsUiState, viewModel: SettingsViewModel) {
                     Switch(
                         checked = state.showMemoryUsage,
                         onCheckedChange = viewModel::setShowMemoryUsage,
+                        colors = vibeSwitchColors(),
                     )
                 }
             }
@@ -789,6 +794,7 @@ fun LanServerCard(state: SettingsUiState, viewModel: SettingsViewModel) {
             Switch(
                 checked = lan.enabled,
                 onCheckedChange = viewModel::setLanEnabled,
+                colors = vibeSwitchColors(),
             )
         }
         if (lan.enabled) {

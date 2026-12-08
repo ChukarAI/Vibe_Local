@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
 import com.vibelocal.app.ui.theme.statusWarningColor
+import com.vibelocal.app.ui.theme.vibeSwitchColors
 
 /**
  * Logs (parity spec §2.12, route `/logs`): unified app + core log
@@ -73,6 +74,7 @@ fun LogsScreen(
             Switch(
                 checked = state.following,
                 onCheckedChange = viewModel::setFollowing,
+                colors = vibeSwitchColors(),
             )
             TextButton(onClick = viewModel::refreshNow) {
                 Text(stringResource(R.string.common_refresh))

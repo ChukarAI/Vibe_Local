@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.vibelocal.app.R
 import com.vibelocal.app.core.ModelFile
+import com.vibelocal.app.ui.theme.vibeSwitchColors
 
 /**
  * Per-chat model settings: the load parameters for the selected model
@@ -150,7 +151,7 @@ fun ModelSettingsSheet(
                     text = stringResource(R.string.model_settings_embedding),
                     modifier = Modifier.weight(1f),
                 )
-                Switch(checked = embeddingValue, onCheckedChange = { embeddingValue = it })
+                Switch(checked = embeddingValue, onCheckedChange = { embeddingValue = it }, colors = vibeSwitchColors())
             }
 
             Spacer(Modifier.height(4.dp))

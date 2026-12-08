@@ -66,6 +66,7 @@ import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.ui.onboarding.MOBILE_CATALOG_ANDROID
 import com.vibelocal.app.ui.onboarding.MobileCatalogEntry
 import com.vibelocal.app.ui.theme.statusWarningColor
+import com.vibelocal.app.ui.theme.vibeSwitchColors
 
 /**
  * Hub (parity spec §2.3, routes `/hub/` + `/hub/$modelId`): the curated
@@ -170,6 +171,7 @@ fun HubScreen(
                     Switch(
                         checked = state.catalogFitOnly,
                         onCheckedChange = viewModel::setCatalogFitOnly,
+                        colors = vibeSwitchColors(),
                     )
                 }
                 Text(

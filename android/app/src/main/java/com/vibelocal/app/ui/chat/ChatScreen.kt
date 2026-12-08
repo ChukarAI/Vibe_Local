@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
 import com.vibelocal.app.ui.theme.statusOkColor
+import com.vibelocal.app.ui.theme.vibeSwitchColors
 import com.vibelocal.app.core.ChatMessage
 import com.vibelocal.app.core.ChatRoles
 import com.vibelocal.app.data.Pal
@@ -622,7 +623,7 @@ private fun ModelBar(
                 text = stringResource(R.string.chat_strip_think),
                 modifier = Modifier.weight(1f),
             )
-            Switch(checked = state.stripThink, onCheckedChange = { onToggleStripThink() })
+            Switch(checked = state.stripThink, onCheckedChange = { onToggleStripThink() }, colors = vibeSwitchColors())
         }
     }
 }

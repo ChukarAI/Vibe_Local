@@ -49,6 +49,7 @@ import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.ScreenTopBar
 import com.vibelocal.app.ui.common.SectionCard
+import com.vibelocal.app.ui.theme.vibeSwitchColors
 import com.vibelocal.app.util.formatBytes
 import java.io.File
 import java.text.SimpleDateFormat
@@ -181,6 +182,7 @@ fun SkillsScreen(
                             Switch(
                                 checked = skill.enabled,
                                 onCheckedChange = { viewModel.setEnabled(skill, it) },
+                                colors = vibeSwitchColors(),
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

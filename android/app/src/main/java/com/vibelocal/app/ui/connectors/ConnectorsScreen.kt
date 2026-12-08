@@ -33,6 +33,7 @@ import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.ScreenTopBar
 import com.vibelocal.app.ui.common.SectionCard
+import com.vibelocal.app.ui.theme.vibeSwitchColors
 
 /**
  * Connectors (parity spec §2.10, route `/connectors`): MCP server
@@ -96,6 +97,7 @@ fun ConnectorsScreen(
                             Switch(
                                 checked = server.enabledForNewChats,
                                 onCheckedChange = { viewModel.setEnabledForNewChats(server, it) },
+                                colors = vibeSwitchColors(),
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

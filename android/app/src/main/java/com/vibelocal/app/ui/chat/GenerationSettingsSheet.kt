@@ -30,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.vibelocal.app.R
 import com.vibelocal.app.data.GenerationSettings
+import com.vibelocal.app.ui.theme.vibeSwitchColors
 
 
 /**
@@ -160,7 +161,7 @@ fun GenerationSettingsSheet(
                     text = stringResource(R.string.gen_include_thinking),
                     modifier = Modifier.weight(1f),
                 )
-                Switch(checked = includeThinking, onCheckedChange = { includeThinking = it })
+                Switch(checked = includeThinking, onCheckedChange = { includeThinking = it }, colors = vibeSwitchColors())
             }
 
             Spacer(Modifier.height(4.dp))
