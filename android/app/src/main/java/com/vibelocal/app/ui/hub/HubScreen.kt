@@ -178,7 +178,18 @@ fun HubScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (catalog.isEmpty()) {
-                    EmptyHint(stringResource(R.string.hub_no_match))
+                    // The reference's own wording when the fit filter
+                    // hides everything (spec §2.3); the generic line
+                    // stays for an actual search with no matches.
+                    EmptyHint(
+                        stringResource(
+                            if (state.catalogFitOnly && catalogQuery.isEmpty()) {
+                                R.string.hub_no_fit_all
+                            } else {
+                                R.string.hub_no_match
+                            },
+                        ),
+                    )
                 }
             }
         }
@@ -489,6 +500,7 @@ private fun sortLabel(sort: HfSort): String = when (sort) {
     HfSort.DOWNLOADS -> stringResource(R.string.models_sort_downloads)
     HfSort.LIKES -> stringResource(R.string.models_sort_likes)
     HfSort.LAST_MODIFIED -> stringResource(R.string.models_sort_recent)
+    HfSort.NEWEST -> stringResource(R.string.models_sort_newest)
 }
 
 /** One curated-catalog row: name, what it is good for, size + badges. */

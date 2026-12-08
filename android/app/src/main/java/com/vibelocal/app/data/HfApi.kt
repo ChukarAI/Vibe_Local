@@ -33,6 +33,8 @@ enum class HfSort(val param: String) {
     DOWNLOADS("downloads"),
     LIKES("likes"),
     LAST_MODIFIED("lastModified"),
+    /** Newest first (verified live against the Hub API: sort=createdAt). */
+    NEWEST("createdAt"),
 }
 
 data class HfModel(
