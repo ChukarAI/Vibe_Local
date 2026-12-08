@@ -74,7 +74,11 @@
 //! Reference backend: `src-tauri/src/core/skills/`
 //! (`commands.rs`, `registry.rs`, `manifest.rs`, `authoring.rs`,
 //! `mod.rs`). The Kotlin `SkillStore` keeps its own storage model
-//! (`skills.json`: id/name/description/instructions/enabled/uploaded)
+//! (`skills.json`: id/name/description/instructions/enabled/uploaded
+//! plus the stored frontmatter — version, requires_tools,
+//! requires_scripts, dangerous, platforms, modified_at_ms — with
+//! supporting files under `skill-files/<id>/`; `compatible` and
+//! `unavailableReasons` are derived on read)
 //! and maps the commands onto it; the rules below are what it mirrors.
 //!
 //! * Storage: skills live in `<data>/agent-skills/`, one directory per

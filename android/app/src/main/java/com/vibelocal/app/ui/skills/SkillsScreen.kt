@@ -1,6 +1,7 @@
 package com.vibelocal.app.ui.skills
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,6 +38,11 @@ import com.vibelocal.app.data.Skill
 import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.SectionCard
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.launch
 
 /**
  * Skills (parity spec §2.10, route `/skills`): reusable workflows for
@@ -54,23 +61,54 @@ fun SkillsScreen(
     var creating by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Skill?>(null) }
 
+    val scope = rememberCoroutineScope()
     val uploadLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent(),
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            ?: return@rememberLauncherForActivityResult
         val displayName = context.contentResolver.query(
             uri,
             arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
             null, null, null,
         )?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                cursor.getString(0)
-            } else {
-                null
-            }
+            if (cursor.moveToFirst()) cursor.getString(0) else null
         }
+        val extension = displayName?.substringAfterLast('.', "")?.lowercase() ?: ""
+        if (extension == "zip" || extension == "skill") {
+            // Archives go through the store's importer (frontmatter +
+            // supporting files), not the plain-text path below.
+            val temp = File.createTempFile("skill-upload-", ".$extension", context.cacheDir)
+            val copied = runCatching {
+                context.contentResolver.openInputStream(uri)?.buffered()?.use { input ->
+                    temp.outputStream().buffered().use { output -> input.copyTo(output) }
+                } ?: throw IllegalStateException("Could not read the selected file")
+            }
+            if (copied.isFailure) {
+                Toast.makeText(
+                    context,
+                    context.getString(
+                        R.string.skills_import_failed,
+                        copied.exceptionOrNull()?.message ?: "?",
+                    ),
+                    Toast.LENGTH_LONG,
+                ).show()
+                temp.delete()
+                return@rememberLauncherForActivityResult
+            }
+            scope.launch {
+                viewModel.importSkillFile(temp.absolutePath).onFailure { e ->
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.skills_import_failed, e.message ?: "?"),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+                temp.delete()
+            }
+            return@rememberLauncherForActivityResult
+        }
+        val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            ?: return@rememberLauncherForActivityResult
         val name = displayName?.removeSuffix(".md")?.ifBlank { null }
             ?: "uploaded-skill"
         viewModel.saveSkill(
@@ -114,6 +152,7 @@ fun SkillsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        SkillMetaLines(skill)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth(),
@@ -150,8 +189,41 @@ fun SkillsScreen(
             Button(onClick = { creating = true }) {
                 Text(stringResource(R.string.skills_create))
             }
-            Button(onClick = { uploadLauncher.launch("text/*") }) {
+            Button(onClick = { uploadLauncher.launch("*/*") }) {
                 Text(stringResource(R.string.skills_upload))
+            }
+        }
+        // Task 1 surface for the agent workspace: read-only status in
+        // the Skills area (the spec's Workspace group). No agent mode
+        // exists yet, so there is no file browser to open — just the
+        // root path and what is in it, or that it was never created.
+        state.workspace?.let { workspace ->
+            SectionCard(
+                title = stringResource(R.string.skills_workspace_title),
+                modifier = Modifier.padding(top = 8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.skills_workspace_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = workspace.rootPath,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = if (!workspace.exists) {
+                        stringResource(R.string.skills_workspace_empty)
+                    } else {
+                        stringResource(
+                            R.string.skills_workspace_files,
+                            workspace.entryCount,
+                        )
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -195,6 +267,85 @@ fun SkillsScreen(
                     Text(stringResource(R.string.common_cancel))
                 }
             },
+        )
+    }
+}
+
+/**
+ * The stored frontmatter, surfaced on the skill card: version (when
+ * the manifest sets one), the dangerous flag, required tools/scripts,
+ * platform compatibility, unavailable tools, supporting files and the
+ * modified date. Warnings use the error colour; everything else is
+ * the muted body colour.
+ */
+@Composable
+private fun SkillMetaLines(skill: Skill) {
+    if (skill.version != "0.0.0") {
+        Text(
+            text = stringResource(R.string.skills_version, skill.version),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (skill.dangerous) {
+        Text(
+            text = stringResource(R.string.skills_dangerous),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    if (skill.requiresTools.isNotEmpty()) {
+        Text(
+            text = stringResource(
+                R.string.skills_requires_tools,
+                skill.requiresTools.joinToString(", "),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (skill.requiresScripts.isNotEmpty()) {
+        Text(
+            text = stringResource(
+                R.string.skills_requires_scripts,
+                skill.requiresScripts.joinToString(", "),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (!skill.compatible) {
+        Text(
+            text = stringResource(
+                R.string.skills_incompatible,
+                (skill.platforms ?: emptyList()).joinToString(", "),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    skill.unavailableReasons.forEach { reason ->
+        Text(
+            text = stringResource(R.string.skills_unavailable, reason),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    if (skill.supportingFiles > 0) {
+        Text(
+            text = stringResource(R.string.skills_files, skill.supportingFiles),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    skill.modifiedAtMs?.let { modified ->
+        Text(
+            text = stringResource(
+                R.string.skills_modified,
+                SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(modified)),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

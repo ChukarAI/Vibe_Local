@@ -508,6 +508,19 @@
     <string name="skills_enabled">Enabled</string>
     <string name="skills_disabled">Disabled</string>
     <string name="skills_agent_note">Agent mode is not on this phone yet — enabling a skill stores the intent only.</string>
+    <string name="skills_version">Version %1$s</string>
+    <string name="skills_dangerous">Dangerous skill — review its instructions before enabling it.</string>
+    <string name="skills_requires_tools">Needs tools: %1$s</string>
+    <string name="skills_requires_scripts">Needs scripts: %1$s</string>
+    <string name="skills_incompatible">Not compatible with this device — needs platforms: %1$s</string>
+    <string name="skills_unavailable">Unavailable: %1$s</string>
+    <string name="skills_files">%1$d supporting files</string>
+    <string name="skills_modified">Modified %1$s</string>
+    <string name="skills_import_failed">Could not import skill: %1$s</string>
+    <string name="skills_workspace_title">Agent workspace</string>
+    <string name="skills_workspace_body">Files the agent works in. There is no agent mode on this phone yet, so the workspace holds nothing until agent mode runs.</string>
+    <string name="skills_workspace_empty">Not created yet</string>
+    <string name="skills_workspace_files">%1$d files</string>
     <string name="skills_delete_title">Delete skill</string>
     <string name="skills_delete_body">Delete the skill “%1$s”? This cannot be undone.</string>
 

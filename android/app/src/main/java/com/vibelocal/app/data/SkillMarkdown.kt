@@ -56,10 +56,56 @@ fun isValidSkillName(name: String): Boolean {
 private fun Char.isAsciiLowerAlnum(): Boolean =
     (this in 'a'..'z') || (this in '0'..'9')
 
-/** Renders a skill file in the reference's `create` format. */
-fun renderSkillMarkdown(name: String, description: String, instructions: String): String {
-    return "---\nname: $name\ndescription: ${yamlDoubleQuoted(description)}\n" +
-        "version: 0.0.0\n---\n$instructions\n"
+/**
+ * Renders a skill file in the reference's `create` format, with the
+ * full frontmatter the reference's `update` preserves: `version`,
+ * `requires_tools` / `requires_scripts` (block lists, only when
+ * non-empty), `dangerous` (only when true) and `platforms` (only when
+ * set). A render with default fields is byte-identical to the old
+ * create format (`name` / `description` / `version: 0.0.0`).
+ */
+fun renderSkillMarkdown(
+    name: String,
+    description: String,
+    instructions: String,
+    version: String = "0.0.0",
+    requiresTools: List<String> = emptyList(),
+    requiresScripts: List<String> = emptyList(),
+    dangerous: Boolean = false,
+    platforms: List<String>? = null,
+): String {
+    val out = StringBuilder()
+    out.append("---\nname: $name\ndescription: ${yamlDoubleQuoted(description)}\n")
+    out.append("version: $version\n")
+    if (requiresTools.isNotEmpty()) {
+        out.append("requires_tools:\n")
+        for (tool in requiresTools) out.append("  - ${yamlPlainOrQuoted(tool)}\n")
+    }
+    if (requiresScripts.isNotEmpty()) {
+        out.append("requires_scripts:\n")
+        for (script in requiresScripts) out.append("  - ${yamlPlainOrQuoted(script)}\n")
+    }
+    if (dangerous) out.append("dangerous: true\n")
+    if (platforms != null) {
+        out.append("platforms: [${platforms.joinToString(", ")}]\n")
+    }
+    out.append("---\n$instructions\n")
+    return out.toString()
+}
+
+/**
+ * A list entry as the reference's own writer would emit it: plain
+ * when it is a safe plain scalar, double-quoted otherwise (a tool
+ * name like `os.fs.read` is plain; a script path with a space or a
+ * `#` needs quotes).
+ */
+internal fun yamlPlainOrQuoted(value: String): String {
+    val safe = value.isNotEmpty() &&
+        value.none { it.isISOControl() || it == '\n' } &&
+        value.first() !in "-?:,[]{}#&*!|>'\"%@`" &&
+        !value.contains(": ") && !value.contains(" #") &&
+        value.trim() == value
+    return if (safe) value else yamlDoubleQuoted(value)
 }
 
 /** A double-quoted YAML scalar (what serde_yaml emits for tricky text). */
