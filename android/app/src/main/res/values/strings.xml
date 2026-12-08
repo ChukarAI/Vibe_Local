@@ -106,10 +106,6 @@
     <string name="lb_pareto_y">vibe quality score</string>
     <string name="lb_pareto_empty">Run a scan or load entries to draw the Pareto frontier.</string>
     <string name="lb_entries_count">%1$d entries</string>
-    <string name="profile_rx580_vulkan">RX 580 · Vulkan</string>
-    <string name="profile_nothing_phone_2a">Nothing Phone (2a)</string>
-    <string name="profile_i5_4690_ddr3">i5-4690 · DDR3</string>
-    <string name="profile_tesla_t4">Tesla T4</string>
 
     <!-- VibeMark -->
     <string name="vm_pick_model">Downloaded models</string>

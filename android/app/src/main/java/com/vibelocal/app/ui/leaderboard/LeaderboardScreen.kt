@@ -64,8 +64,7 @@ fun LeaderboardScreen(vm: LeaderboardViewModel) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             LeaderboardViewModel.PROFILES.forEach { profile ->
-                val label = state.data?.profiles?.get(profile)
-                    ?: stringResource(profileLabelRes(profile))
+                val label = state.data?.profiles?.get(profile) ?: profileLabel(profile)
                 FilterChip(
                     selected = state.profile == profile,
                     onClick = { vm.setProfile(profile) },
@@ -308,13 +307,14 @@ private fun EntryCard(
 private fun prettifyPillar(id: String): String =
     id.split('_').joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } }
 
-private fun profileLabelRes(id: String): Int = when (id) {
-    "rx580_vulkan" -> R.string.profile_rx580_vulkan
-    "nothing_phone_2a" -> R.string.profile_nothing_phone_2a
-    "i5_4690_ddr3" -> R.string.profile_i5_4690_ddr3
-    "tesla_t4" -> R.string.profile_tesla_t4
-    else -> R.string.app_name
-}
+/**
+ * Display label for a leaderboard profile id. The server provides labels
+ * for known profiles; anything else shows its prettified id. The four
+ * desktop-profile strings were deleted (HF-1.1), so no hard-coded label
+ * exists for them anymore — the profile picker itself (HF-1.2, real device
+ * only) belongs to the Leaderboard wave.
+ */
+private fun profileLabel(id: String): String = prettifyPillar(id)
 
 /** Custom Tabs first, plain ACTION_VIEW as fallback. */
 private fun openHuggingFace(context: Context, entry: LeaderboardEntry) {
