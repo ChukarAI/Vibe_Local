@@ -1,0 +1,20 @@
+[package]
+name = "vibe-local-sampling"
+description = "Canonical sampling defaults and model-family recommended samplers, ported from Atomic Chat web-app/src/lib/{sampling-defaults, predefinedParams} (Wave C, rust-anything Job 2)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+# NOTE: serde_json is intentionally NOT the workspace dependency here: this
+# crate needs `preserve_order` (JS object key order is part of the port's
+# contract — reset/overlay results keep insertion order), and features
+# unify across the workspace build, so this enables `preserve_order` for
+# every crate in the workspace. The only other `serde_json::Map`
+# constructions are the three `pillar_labels` maps in vibe-local-cli,
+# whose key order in JSON output is semantically irrelevant.
+regex = "1"
+serde.workspace = true
+serde_json = { version = "1", features = ["preserve_order"] }
