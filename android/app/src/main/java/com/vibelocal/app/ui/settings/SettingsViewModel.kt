@@ -1,5 +1,7 @@
 package com.vibelocal.app.ui.settings
 
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -11,6 +13,7 @@ import com.vibelocal.app.core.LanWorkerController
 import com.vibelocal.app.core.ModelFile
 import com.vibelocal.app.data.AppPrefs
 import com.vibelocal.app.data.GenerationSettings
+import com.vibelocal.app.data.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +44,12 @@ data class SettingsUiState(
     val lanState: LanWorkerController.LanWorkerState = LanWorkerController.LanWorkerState(),
     val dataDirPath: String = "",
     val modelsDirPath: String = "",
+    val themeMode: ThemeMode = ThemeMode.AUTO,
+    val appVersion: String = "?",
+    val attachmentsEnabled: Boolean = true,
+    val proxyUrl: String = "",
+    /** False while the native library failed to load (HTTP fallback). */
+    val nativeAvailable: Boolean = false,
 )
 
 class SettingsViewModel(private val container: AppContainer) : ViewModel() {
@@ -67,6 +76,11 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             defaultCacheTypeV = container.prefs.defaultCacheTypeV,
             dataDirPath = container.dataDirs.dataDirPath,
             modelsDirPath = container.dataDirs.modelsDirFile()?.absolutePath ?: "",
+            themeMode = container.prefs.themeMode,
+            appVersion = readAppVersion(container),
+            attachmentsEnabled = container.prefs.attachmentsEnabled,
+            proxyUrl = container.prefs.proxyUrl,
+            nativeAvailable = container.repository.nativeAvailable,
         ),
     )
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
@@ -112,9 +126,37 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 defaultCacheTypeV = container.prefs.defaultCacheTypeV,
                 dataDirPath = container.dataDirs.dataDirPath,
                 modelsDirPath = container.dataDirs.modelsDirFile()?.absolutePath ?: "",
+                themeMode = container.prefs.themeMode,
+                attachmentsEnabled = container.prefs.attachmentsEnabled,
+                proxyUrl = container.prefs.proxyUrl,
+                nativeAvailable = container.repository.nativeAvailable,
             )
         }
         refreshModels()
+    }
+
+    /** Theme (Settings → Interface). The caller recreates the activity
+     * after this returns, so MainActivity re-reads the preference. */
+    fun setThemeMode(mode: ThemeMode) {
+        container.prefs.themeMode = mode
+        _state.update { it.copy(themeMode = mode) }
+    }
+
+    fun setAttachmentsEnabled(enabled: Boolean) {
+        container.prefs.attachmentsEnabled = enabled
+        _state.update { it.copy(attachmentsEnabled = enabled) }
+    }
+
+    fun setProxyUrl(url: String) {
+        container.prefs.proxyUrl = url
+        _state.update { it.copy(proxyUrl = url) }
+    }
+
+    /** Clears every stored preference (model files, chats, assistants
+     * and downloads are untouched). The caller recreates the activity. */
+    fun resetSettings() {
+        container.prefs.resetToDefaults()
+        refresh()
     }
 
     // ------------------------------------------------- advanced load defaults
@@ -246,6 +288,29 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     companion object {
+        /** Same version read as App Info (name + build number). */
+        private fun readAppVersion(container: AppContainer): String {
+            return runCatching {
+                val context = container.appContext
+                val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    context.packageManager.getPackageInfo(
+                        context.packageName,
+                        PackageManager.PackageInfoFlags.of(0),
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    context.packageManager.getPackageInfo(context.packageName, 0)
+                }
+                val name = info.versionName ?: "?"
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    "$name (${info.longVersionCode})"
+                } else {
+                    @Suppress("DEPRECATION")
+                    "$name (${info.versionCode})"
+                }
+            }.getOrDefault("?")
+        }
+
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as VibeLocalApp

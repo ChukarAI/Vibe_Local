@@ -1,458 +1,274 @@
 package com.vibelocal.app.ui.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
-import com.vibelocal.app.data.AppPrefs
-import com.vibelocal.app.data.GenerationSettings
-import androidx.compose.material3.MaterialTheme
-import com.vibelocal.app.ui.common.SectionCard
-
-import com.vibelocal.app.ui.chat.GenerationSettingsSheet
 
 /**
- * Settings: model defaults (GPU layers, context, draft model), generation
- * preset, Hugging Face token, idle auto-unload, remote model host, app
- * display options, storage info, and the local API server (the LAN worker:
- * OpenAI-compatible, same port as Chat's LAN line).
+ * Settings (parity spec §2.5): a landing page plus one sub-page per
+ * section, in the reference's grouping — Preferences (general,
+ * attachments, interface, shortcuts, hardware), Workspace (assistant,
+ * connectors, skills), Engine & network (providers, voice, media,
+ * privacy, extensions, local API server, MCP servers, HTTPS proxy,
+ * remote LAN). Assistant / Connectors / Skills are the same surfaces
+ * as their drawer destinations, so those rows navigate out instead of
+ * opening a duplicate page.
+ *
+ * The old flat screen's cards moved to their correct sections: model
+ * defaults + advanced load params + HF token → Providers; idle +
+ * storage + version → General; remote host → Remote LAN; the LAN
+ * worker card → Local API server (+ Remote LAN); generation preset →
+ * General; show-RAM → Interface.
  */
+enum class SettingsPage {
+    GENERAL, PROVIDERS, ATTACHMENTS, VOICE, MEDIA, INTERFACE, PRIVACY,
+    SHORTCUTS, HARDWARE, EXTENSIONS, LOCAL_API, HTTPS_PROXY, REMOTE_LAN,
+}
+
 @Composable
 fun SettingsScreen(
+    onNavigateAssistants: () -> Unit = {},
+    onNavigateConnectors: () -> Unit = {},
+    onNavigateSkills: () -> Unit = {},
+    onNavigateApi: () -> Unit = {},
+    onNavigateMonitor: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var genSheet by remember { mutableStateOf(false) }
-    var showAdvanced by remember { mutableStateOf(false) }
-    val clipboard = LocalClipboardManager.current
+    var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
 
+    BackHandler(enabled = page != null) { page = null }
+
+    val current = page
+    if (current == null) {
+        LazyColumn(
+            modifier = modifier.fillMaxSize().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            item {
+                Text(
+                    text = stringResource(R.string.settings_title),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            item { SettingsGroupLabel(stringResource(R.string.settings_group_prefs)) }
+            item {
+                SettingsRow(
+                    R.drawable.ic_keyline_sliders_horizontal,
+                    stringResource(R.string.settings_page_general),
+                    onClick = { page = SettingsPage.GENERAL },
+                )
+            }
+            item {
+                SettingsRow(
+                    R.drawable.ic_keyline_paperclip,
+                    stringResource(R.string.settings_page_attachments),
+                    onClick = { page = SettingsPage.ATTACHMENTS },
+                )
+            }
+            item {
+                SettingsRow(
+                    R.drawable.ic_keyline_sun_moon,
+                    stringResource(R.string.settings_page_interface),
+                    onClick = { page = SettingsPage.INTERFACE },
+                )
+            }
+            item {
+                SettingsRow(
+                    R.drawable.ic_keyline_keyboard,
+                    stringResource(R.string.settings_page_shortcuts),
+                    onClick = { page = SettingsPage.SHORTCUTS },
+                )
+            }
+            item {
+                SettingsRow(
+                    R.drawable.ic_keyline_cpu,
+                    stringResource(R.string.settings_page_hardware),
+                    onClick = { page = SettingsPage.HARDWARE },
+                )
+            }
+            item { SettingsGroupLabel(stringResource(R.string.settings_group_workspace)) }
+            item {
+                SettingsRow(
+                    R.drawable.ic_keyline_bot,
+                    stringResource(R.string.settings_page_assistant),
+                    onClick = onNavigateAssistants,
+                )
+            }
+            item {
+                SettingsRow(
+                    R.drawable.ic_keyline_plug,
+                    stringResource(R.string.settings_page_connectors),
+                    onClick = onNavigateConnectors,
+                )
+            }
+            item {
+                SettingsRow(
+                    R.drawable.ic_keyline_sparkles,
+                    stringResource(R.string.settings_page_skills),
+                    onClick = onNavigateSkills,
+                )
+            }
+            item { SettingsGroupLabel(stringResource(R.string.settings_group_engine)) }
+            item {
+                SettingsRow(
+                    R.drawable.ic_keyline_plug_zap,
+                    stringResource(R.string.settings_page_providers),
+                    onClick = { page = SettingsPage.PROVIDERS },
+                )
+            }
+            item {
+                SettingsRow(
+                    R.drawable.ic_keyline_mic,
+                    stringResource(R.string.settings_page_voice),
+                    onClick = { page = SettingsPage.VOICE },
+                )
+            }
+            item {
+                SettingsRow(
+                    R.drawable.ic_keyline_image,
+                    stringResource(R.string.settings_page_media),
+                    onClick = { page = SettingsPage.MEDIA },
+                )
+            }
+            item {
+                SettingsRow(
+                    R.drawable.ic_keyline_shield,
+                    stringResource(R.string.settings_page_privacy),
+                    onClick = { page = SettingsPage.PRIVACY },
+                )
+            }
+            item {
+                SettingsRow(
+                    R.drawable.ic_keyline_puzzle,
+                    stringResource(R.string.settings_page_extensions),
+                    onClick = { page = SettingsPage.EXTENSIONS },
+                )
+            }
+            item {
+                SettingsRow(
+                    R.drawable.ic_keyline_server,
+                    stringResource(R.string.settings_page_local_api),
+                    onClick = { page = SettingsPage.LOCAL_API },
+                )
+            }
+            item {
+                SettingsRow(
+                    R.drawable.ic_keyline_plug,
+                    stringResource(R.string.settings_page_mcp),
+                    onClick = onNavigateConnectors,
+                )
+            }
+            item {
+                SettingsRow(
+                    R.drawable.ic_keyline_globe,
+                    stringResource(R.string.settings_page_proxy),
+                    onClick = { page = SettingsPage.HTTPS_PROXY },
+                )
+            }
+            item {
+                SettingsRow(
+                    R.drawable.ic_keyline_wifi,
+                    stringResource(R.string.settings_page_remote_lan),
+                    onClick = { page = SettingsPage.REMOTE_LAN },
+                )
+            }
+        }
+    } else {
+        SettingsSubPage(
+            page = current,
+            state = state,
+            viewModel = viewModel,
+            onBack = { page = null },
+            onNavigateApi = onNavigateApi,
+            onNavigateMonitor = onNavigateMonitor,
+            modifier = modifier,
+        )
+    }
+}
+
+/** Sub-page scaffold: back button + title, then the page content. */
+@Composable
+private fun SettingsSubPage(
+    page: SettingsPage,
+    state: SettingsUiState,
+    viewModel: SettingsViewModel,
+    onBack: () -> Unit,
+    onNavigateApi: () -> Unit,
+    onNavigateMonitor: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Text(
-                text = stringResource(R.string.settings_title),
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
-
-        item {
-            SectionCard(title = stringResource(R.string.settings_model_title)) {
-                NumberField(
-                    label = stringResource(R.string.settings_ngl),
-                    value = state.defaultNgl.toString(),
-                    onChange = { it.toIntOrNull()?.let(viewModel::setDefaultNgl) },
-                )
-                NumberField(
-                    label = stringResource(R.string.settings_ctx),
-                    value = state.defaultCtx.toString(),
-                    onChange = { it.toIntOrNull()?.let(viewModel::setDefaultCtx) },
-                )
-                var draftExpanded by remember { mutableStateOf(false) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.settings_draft),
-                        modifier = Modifier.weight(1f),
-                    )
-                    Box {
-                        TextButton(onClick = { draftExpanded = true }) {
-                            Text(
-                                state.models.firstOrNull { it.path == state.draftModelPath }?.name
-                                    ?: stringResource(R.string.settings_draft_none),
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = draftExpanded,
-                            onDismissRequest = { draftExpanded = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.settings_draft_none)) },
-                                onClick = { draftExpanded = false; viewModel.setDraftModel(null) },
-                            )
-                            state.models.forEach { model ->
-                                DropdownMenuItem(
-                                    text = { Text(model.name) },
-                                    onClick = { draftExpanded = false; viewModel.setDraftModel(model.path) },
-                                )
-                            }
-                        }
-                    }
-                }
-                Text(
-                    text = stringResource(R.string.settings_draft_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        item {
-            SectionCard(title = stringResource(R.string.settings_advanced_title)) {
-                Text(
-                    text = stringResource(R.string.settings_advanced_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (!showAdvanced) {
-                    TextButton(onClick = { showAdvanced = true }) {
-                        Text(stringResource(R.string.settings_advanced_show))
-                    }
-                } else {
-                    TextButton(onClick = { showAdvanced = false }) {
-                        Text(stringResource(R.string.settings_advanced_hide))
-                    }
-                    NumberField(
-                        label = stringResource(R.string.settings_n_batch),
-                        value = state.defaultNBatch?.toString() ?: "",
-                        onChange = { text ->
-                            text.toIntOrNull()?.let(viewModel::setDefaultNBatch)
-                                ?: viewModel.setDefaultNBatch(null)
-                        },
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_n_batch_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    NumberField(
-                        label = stringResource(R.string.settings_n_ubatch),
-                        value = state.defaultNUbatch?.toString() ?: "",
-                        onChange = { text ->
-                            text.toIntOrNull()?.let(viewModel::setDefaultNUbatch)
-                                ?: viewModel.setDefaultNUbatch(null)
-                        },
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_n_ubatch_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    NumberField(
-                        label = stringResource(R.string.settings_n_threads),
-                        value = state.defaultNThreads?.toString() ?: "",
-                        onChange = { text ->
-                            text.toIntOrNull()?.let(viewModel::setDefaultNThreads)
-                                ?: viewModel.setDefaultNThreads(null)
-                        },
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_n_threads_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OptionDropdown(
-                        label = stringResource(R.string.settings_mlock),
-                        value = state.defaultMlock,
-                        options = listOf(
-                            null to stringResource(R.string.settings_option_default),
-                            "on" to stringResource(R.string.settings_option_on),
-                            "off" to stringResource(R.string.settings_option_off),
-                        ),
-                        onSelect = viewModel::setDefaultMlock,
-                    )
-                    OptionDropdown(
-                        label = stringResource(R.string.settings_mmap),
-                        value = state.defaultMmap,
-                        options = listOf(
-                            null to stringResource(R.string.settings_option_default),
-                            "on" to stringResource(R.string.settings_option_on),
-                            "off" to stringResource(R.string.settings_option_off),
-                        ),
-                        onSelect = viewModel::setDefaultMmap,
-                    )
-                    OptionDropdown(
-                        label = stringResource(R.string.settings_flash_attn),
-                        value = state.defaultFlashAttn,
-                        options = listOf(
-                            null to stringResource(R.string.settings_option_default),
-                            "auto" to stringResource(R.string.settings_option_auto),
-                            "on" to stringResource(R.string.settings_option_on),
-                            "off" to stringResource(R.string.settings_option_off),
-                        ),
-                        onSelect = viewModel::setDefaultFlashAttn,
-                    )
-                    OptionDropdown(
-                        label = stringResource(R.string.settings_cache_k),
-                        value = state.defaultCacheTypeK,
-                        options = listOf(
-                            null to stringResource(R.string.settings_option_default),
-                        ) + AppPrefs.CACHE_TYPES.map { it to it },
-                        onSelect = viewModel::setDefaultCacheTypeK,
-                    )
-                    OptionDropdown(
-                        label = stringResource(R.string.settings_cache_v),
-                        value = state.defaultCacheTypeV,
-                        options = listOf(
-                            null to stringResource(R.string.settings_option_default),
-                        ) + AppPrefs.CACHE_TYPES.map { it to it },
-                        onSelect = viewModel::setDefaultCacheTypeV,
-                    )
-                }
-            }
-        }
-
-        item {
-            SectionCard(title = stringResource(R.string.settings_generation_title)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.chat_strip_think),
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(
-                        checked = state.stripThink,
-                        onCheckedChange = viewModel::setStripThink,
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_keyline_arrow_left),
+                        contentDescription = stringResource(R.string.common_back),
                     )
                 }
                 Text(
-                    text = stringResource(
-                        R.string.settings_generation_preset,
-                        state.generationPreset.temperature?.let { "%.2f".format(it) }
-                            ?: stringResource(R.string.settings_generation_default),
-                        state.generationPreset.maxTokens?.toString()
-                            ?: stringResource(R.string.settings_generation_default),
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Button(onClick = { genSheet = true }) {
-                    Text(stringResource(R.string.settings_generation_edit))
-                }
-            }
-        }
-
-        item {
-            SectionCard(title = stringResource(R.string.settings_hf_title)) {
-                var token by remember(state.hfToken) { mutableStateOf(state.hfToken) }
-                OutlinedTextField(
-                    value = token,
-                    onValueChange = { token = it },
-                    label = { Text(stringResource(R.string.settings_hf_token)) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
+                    text = stringResource(pageTitleRes(page)),
+                    style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Button(onClick = { viewModel.setHfToken(token) }) {
-                    Text(stringResource(R.string.common_save))
-                }
-                Text(
-                    text = stringResource(R.string.settings_hf_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
-
-        item {
-            SectionCard(title = stringResource(R.string.settings_idle_title)) {
-                Text(stringResource(R.string.settings_idle_body, state.idleTimeoutSecs / 60))
-                Slider(
-                    value = state.idleTimeoutSecs.toFloat(),
-                    onValueChange = { viewModel.setIdleTimeout(it.toInt()) },
-                    valueRange = 60f..1800f,
-                    steps = 28,
-                )
-            }
+        when (page) {
+            SettingsPage.GENERAL -> GeneralPage(state, viewModel)
+            SettingsPage.PROVIDERS -> ProvidersPage(state, viewModel)
+            SettingsPage.ATTACHMENTS -> AttachmentsPage(state, viewModel)
+            SettingsPage.VOICE -> VoicePage()
+            SettingsPage.MEDIA -> MediaPage()
+            SettingsPage.INTERFACE -> InterfacePage(state, viewModel)
+            SettingsPage.PRIVACY -> PrivacyPage()
+            SettingsPage.SHORTCUTS -> ShortcutsPage()
+            SettingsPage.HARDWARE -> HardwarePage(onNavigateMonitor)
+            SettingsPage.EXTENSIONS -> ExtensionsPage(state)
+            SettingsPage.LOCAL_API -> LocalApiPage(state, viewModel, onNavigateApi)
+            SettingsPage.HTTPS_PROXY -> HttpsProxyPage(state, viewModel)
+            SettingsPage.REMOTE_LAN -> RemoteLanPage(state, viewModel)
         }
-
-        item {
-            SectionCard(title = stringResource(R.string.settings_remote_title)) {
-                var host by remember(state.remoteHost) { mutableStateOf(state.remoteHost) }
-                var hostError by remember { mutableStateOf(false) }
-                OutlinedTextField(
-                    value = host,
-                    onValueChange = { host = it; hostError = false },
-                    label = { Text(stringResource(R.string.settings_remote_host)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    isError = hostError,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                var token by remember(state.remoteToken) { mutableStateOf(state.remoteToken) }
-                OutlinedTextField(
-                    value = token,
-                    onValueChange = { token = it },
-                    label = { Text(stringResource(R.string.settings_remote_token)) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Button(onClick = {
-                    if (viewModel.setRemoteHost(host)) {
-                        viewModel.setRemoteToken(token)
-                    } else {
-                        hostError = true
-                    }
-                }) { Text(stringResource(R.string.common_save)) }
-                Text(
-                    text = stringResource(R.string.settings_remote_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        item {
-            SectionCard(title = stringResource(R.string.settings_api_title)) {
-                val lan = state.lanState
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.settings_api_body),
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(
-                        checked = lan.enabled,
-                        onCheckedChange = viewModel::setLanEnabled,
-                    )
-                }
-                if (lan.enabled) {
-                    val base = "http://${lan.ip ?: "127.0.0.1"}:${lan.port}"
-                    Text(
-                        text = stringResource(R.string.settings_api_url, base),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_api_endpoints),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    lan.token?.let { token ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(top = 4.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_api_token, token),
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(onClick = {
-                                clipboard.setText(AnnotatedString(token))
-                            }) { Text(stringResource(R.string.common_copy)) }
-                        }
-                    }
-                }
-                lan.error?.let { error ->
-                    Text(error, color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = viewModel::clearLanError) {
-                        Text(stringResource(R.string.common_dismiss))
-                    }
-                }
-            }
-        }
-
-        item {
-            SectionCard(title = stringResource(R.string.settings_app_title)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.settings_show_memory),
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(
-                        checked = state.showMemoryUsage,
-                        onCheckedChange = viewModel::setShowMemoryUsage,
-                    )
-                }
-            }
-        }
-
-        item {
-            SectionCard(title = stringResource(R.string.settings_storage_title)) {
-                Text(
-                    text = stringResource(R.string.settings_storage_data, state.dataDirPath),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    text = stringResource(R.string.settings_storage_models, state.modelsDirPath),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
-    }
-
-    if (genSheet) {
-        GenerationSettingsSheet(
-            initial = state.generationPreset,
-            onApply = { settings ->
-                viewModel.setGenerationPreset(settings)
-                genSheet = false
-            },
-            onSavePreset = { settings ->
-                viewModel.setGenerationPreset(settings)
-                genSheet = false
-            },
-            onDismiss = { genSheet = false },
-        )
     }
 }
 
-@Composable
-private fun NumberField(label: String, value: String, onChange: (String) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(text = label, modifier = Modifier.weight(1f))
-        OutlinedTextField(
-            value = value,
-            onValueChange = onChange,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth(0.35f),
-        )
-    }
-}
-
-/** A label + dropdown for a tri-state (or multi-state) setting. */
-@Composable
-private fun OptionDropdown(
-    label: String,
-    value: String?,
-    options: List<Pair<String?, String>>,
-    onSelect: (String?) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(text = label, modifier = Modifier.weight(1f))
-        Box {
-            TextButton(onClick = { expanded = true }) {
-                Text(options.firstOrNull { it.first == value }?.second ?: value ?: "")
-            }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                options.forEach { (stored, display) ->
-                    DropdownMenuItem(
-                        text = { Text(display) },
-                        onClick = { expanded = false; onSelect(stored) },
-                    )
-                }
-            }
-        }
-    }
+private fun pageTitleRes(page: SettingsPage): Int = when (page) {
+    SettingsPage.GENERAL -> R.string.settings_page_general
+    SettingsPage.PROVIDERS -> R.string.settings_page_providers
+    SettingsPage.ATTACHMENTS -> R.string.settings_page_attachments
+    SettingsPage.VOICE -> R.string.settings_page_voice
+    SettingsPage.MEDIA -> R.string.settings_page_media
+    SettingsPage.INTERFACE -> R.string.settings_page_interface
+    SettingsPage.PRIVACY -> R.string.settings_page_privacy
+    SettingsPage.SHORTCUTS -> R.string.settings_page_shortcuts
+    SettingsPage.HARDWARE -> R.string.settings_page_hardware
+    SettingsPage.EXTENSIONS -> R.string.settings_page_extensions
+    SettingsPage.LOCAL_API -> R.string.settings_page_local_api
+    SettingsPage.HTTPS_PROXY -> R.string.settings_page_proxy
+    SettingsPage.REMOTE_LAN -> R.string.settings_page_remote_lan
 }
