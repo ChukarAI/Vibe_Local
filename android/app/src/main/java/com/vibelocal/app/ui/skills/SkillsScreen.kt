@@ -80,6 +80,7 @@ fun SkillsScreen(
                 description = "",
                 instructions = text,
                 enabled = true,
+                uploaded = true,
             ),
         )
     }
@@ -156,7 +157,14 @@ fun SkillsScreen(
     }
 
     val draft = editing ?: if (creating) {
-        Skill(id = viewModel.newSkillId(), name = "", description = "", instructions = "")
+        Skill(
+            id = viewModel.newSkillId(),
+            name = "",
+            description = "",
+            instructions = "",
+            enabled = true,
+            uploaded = false,
+        )
     } else {
         null
     }

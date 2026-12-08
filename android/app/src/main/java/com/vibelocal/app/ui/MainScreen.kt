@@ -85,8 +85,12 @@ import com.vibelocal.app.ui.logs.LogsScreen
 import com.vibelocal.app.ui.logs.LogsViewModel
 import com.vibelocal.app.ui.monitor.SystemMonitorScreen
 import com.vibelocal.app.ui.onboarding.OnboardingScreen
+import com.vibelocal.app.ui.pals.PalsScreen
+import com.vibelocal.app.ui.pals.PalsViewModel
 import com.vibelocal.app.ui.projects.ProjectsScreen
 import com.vibelocal.app.ui.projects.ProjectsViewModel
+import com.vibelocal.app.ui.scan.ScanMatchScreen
+import com.vibelocal.app.ui.scan.ScanViewModel
 import com.vibelocal.app.ui.settings.SettingsScreen
 import com.vibelocal.app.ui.settings.SettingsViewModel
 import com.vibelocal.app.ui.skills.SkillsScreen
