@@ -14,7 +14,12 @@ import java.io.File
  * download id (the sanitized filename), stored as one JSON file per
  * id under `<dataDir>/download_plans/<id>.json` — the file analogue
  * of the reference's localStorage key
- * `atomic_model_download_plan_v1:<id>`. It keeps ONLY `url, save_path,
+ * `vibe_local_model_download_plan_v1:<id>` (renamed Wave I from the
+ * reference's `atomic_model_download_plan_v1:<id>`; the key string
+ * itself is only ever named in this comment — Android storage is
+ * file-based, so no stored data is keyed by it and there is nothing
+ * to migrate: plans written by a debug build keep working as-is).
+ * It keeps ONLY `url, save_path,
  * size, sha256, source, purpose, resume_key, model_id` per file — no
  * headers, tokens or proxy credentials; the token is read fresh from
  * `AppPrefs` on every attempt.
@@ -25,7 +30,7 @@ import java.io.File
  * action, never auto-started.
  *
  * Both stores validate strictly on read, mirroring the reference's
- * `readAtomicDownloadPlan`: version must be 1, `files` non-empty,
+ * `readDownloadPlan`: version must be 1, `files` non-empty,
  * sizes positive integers, sha256 a 64-hex string, HF items fully
  * planned (url + size + sha256 + a pinned 40-hex commit revision).
  * Anything else is discarded and treated as "no plan" — never
@@ -101,7 +106,7 @@ class DownloadPlanStore(private val dataDirs: DataDirManager) {
     suspend fun loadPlan(id: String): DownloadPlan? = withContext(Dispatchers.IO) {
         val f = planFile(id) ?: return@withContext null
         if (!f.isFile) return@withContext null
-        runCatching { parsePlan(JSONObject(f.readText())) }.getOrNull()
+        runCatching { readDownloadPlan(JSONObject(f.readText())) }.getOrNull()
     }
 
     suspend fun deletePlan(id: String) = withContext(Dispatchers.IO) {
@@ -163,10 +168,10 @@ class DownloadPlanStore(private val dataDirs: DataDirManager) {
     }
 
     /**
-     * Strict parse (mirrors `readAtomicDownloadPlan`): any deviation
+     * Strict parse (mirrors `readDownloadPlan`): any deviation
      * returns null — the caller treats it as "no plan".
      */
-    internal fun parsePlan(o: JSONObject?): DownloadPlan? {
+    internal fun readDownloadPlan(o: JSONObject?): DownloadPlan? {
         if (o == null) return null
         if (o.optInt("version", -1) != 1) return null
         val arr = o.optJSONArray("files") ?: return null
