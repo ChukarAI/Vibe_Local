@@ -819,15 +819,19 @@ pub fn runtime_overhead_mb(spec: &ModelSpec, ctx: u64) -> u64 {
 /// the ranking rule lives, so swapping it is one change in this function,
 /// not a hunt through [`recommend()`].
 ///
-/// TEMPORARY rule (user-approved 2026-12-08, "biggest-fitting-first"):
-/// comfortable-fit candidates first, biggest file first, then tight-fit
-/// candidates (if any are ever admitted), biggest first; `wont_load`
-/// candidates sort last and never belong in the list. Today
-/// [`recommend()`] admits only comfortable candidates, so the list is
-/// simply biggest-first by `size_bytes`: the largest model that still
-/// fits comfortably sits on top, and a 7B that fits is no longer crowded
-/// out of the truncated list by 1.5B models. The crowding-out now runs
-/// the other way — the smallest models fall off the bottom of the list.
+/// Rule (user-approved 2026-12-08, "measured-first"): within the
+/// comfortable-fit set, measured catalog entries rank ahead of PC-era
+/// estimates — a file whose size was verified against a real file list
+/// outranks a larger file whose size is only estimated from
+/// bits-per-weight — and within each group the biggest file ranks first
+/// (`size_bytes` descending, the approved biggest-first rule). Tight-fit
+/// candidates (if any are ever admitted) follow the same source-then-size
+/// order after comfortable; `wont_load` candidates sort last and never
+/// belong in the list. Today [`recommend()`] admits only comfortable
+/// candidates, so on 12/16 GiB phones the top 12 is the 12 biggest
+/// measured entries, and a PC-era estimate — however large — ranks below
+/// every measured entry (e.g. Qwen2.5-Coder-7B Q6_K, ~6.3 GB estimated,
+/// sits below Bonsai 27B, 3.80 GB measured).
 ///
 /// Ties in `size_bytes` keep registry order (stable sort).
 ///
@@ -839,8 +843,12 @@ pub fn order_candidates(candidates: &mut [Candidate], profile: &HardwareProfile)
 }
 
 /// Sort key for [`order_candidates`]: fit band first (comfortable 0,
-/// tight 1, wont_load / unknown 2), then file size descending.
-fn candidate_sort_key(c: &Candidate, profile: &HardwareProfile) -> (u8, std::cmp::Reverse<u64>) {
+/// tight 1, wont_load / unknown 2), then size source (measured 0,
+/// estimated 1), then file size descending.
+fn candidate_sort_key(
+    c: &Candidate,
+    profile: &HardwareProfile,
+) -> (u8, u8, std::cmp::Reverse<u64>) {
     let fit_rank = match judge_memory_fit(c.size_bytes, profile) {
         Some(MemoryFit::Comfortable) => 0,
         Some(MemoryFit::Tight) => 1,
@@ -848,7 +856,8 @@ fn candidate_sort_key(c: &Candidate, profile: &HardwareProfile) -> (u8, std::cmp
         // admits it, so this arm is a guard, not a path.
         _ => 2,
     };
-    (fit_rank, std::cmp::Reverse(c.size_bytes))
+    let source_rank = if c.size_source == "measured" { 0 } else { 1 };
+    (fit_rank, source_rank, std::cmp::Reverse(c.size_bytes))
 }
 
 pub fn recommend(hw: &HardwareReport) -> Recommendation {
@@ -966,9 +975,9 @@ pub fn recommend(hw: &HardwareReport) -> Recommendation {
             });
         }
     }
-    // Biggest-fitting-first (see order_candidates): the largest
-    // comfortable model on top, tight fits after (none admitted today),
-    // never wont_load. Then the top 12.
+    // Measured-first (see order_candidates): measured entries on top,
+    // biggest first within each source group, tight fits after (none
+    // admitted today), never wont_load. Then the top 12.
     order_candidates(&mut candidates, &profile);
     candidates.truncate(12);
     Recommendation {
@@ -1216,17 +1225,23 @@ mod tests {
 
     #[test]
     fn eight_gib_top_12_includes_measured_entries() {
-        // 8 GiB phone: the measured models fit the top 12, so the
-        // refresh is visible here (on 12/16 GiB the bigger PC-era files
-        // crowd them out — see the 12 GiB test below).
+        // 8 GiB phone: all 16 measured entries fit comfortably (≤ 4 GiB),
+        // so under the measured-first rule the top 12 is the 12 biggest
+        // measured entries — no PC-era estimate makes the list, however
+        // large it is.
         let report = hw(8192, 5000, vec![], "cpu");
         let rec = recommend(&report);
         assert_eq!(rec.tier, "ram_8");
+        assert_eq!(rec.candidates.len(), 12);
+        assert!(
+            rec.candidates.iter().all(|c| c.size_source == "measured"),
+            "the 8 GiB top 12 is all-measured under the measured-first rule"
+        );
         assert!(
             rec.candidates
                 .windows(2)
                 .all(|w| w[0].size_bytes >= w[1].size_bytes),
-            "biggest-fitting-first holds with measured entries mixed in"
+            "measured-first: biggest measured first, non-increasing in size"
         );
         let bonsai = rec
             .candidates
@@ -1255,17 +1270,29 @@ mod tests {
             .expect("Gemma 4 E4B QAT makes the 8 GiB top 12");
         assert_eq!(qat.size_source, "measured");
         assert!(qat.force_cpu);
-        // PC-era entries that survive are still marked estimated.
+        // PC-era estimates are crowded OUT of the top 12 by measured
+        // entries, even when the estimate is bigger: Qwen2.5-Coder-7B
+        // IQ4_XS (~4.04 GB estimated) is a comfortable fit on 8 GiB and
+        // bigger than 11 of the 12 measured entries, but ranks below
+        // every one of them.
+        let profile = describe_hardware(&report).unwrap();
+        let iq4_7b = estimate_size_bytes(7.6, "IQ4_XS").unwrap();
+        assert_eq!(
+            judge_memory_fit(iq4_7b, &profile),
+            Some(MemoryFit::Comfortable)
+        );
         assert!(
-            rec.candidates
+            !rec.candidates
                 .iter()
-                .filter(|c| c.size_source == "estimated")
-                .all(|c| c.mmproj_filename.is_none() && c.badges.is_empty())
+                .any(|c| c.model_id == "Qwen2.5-Coder-7B-Instruct" && c.quant == "IQ4_XS"),
+            "7B IQ4_XS fits but ranks below all measured entries"
         );
-        assert!(
-            rec.candidates.iter().any(|c| c.size_source == "estimated"),
-            "estimated PC-era entries still share the list"
-        );
+        // The cut falls after the 12th-biggest measured entry: Gemma 3
+        // (1B), 806,058,240 bytes — the four smaller measured entries
+        // (LFM 2.5 Thinking, LFM 2.5 VL 1.6B, Qwen 3.5 0.8B, LFM 2 700M)
+        // sit below it.
+        assert_eq!(rec.candidates[11].model_id, "Gemma 3 (1B)");
+        assert_eq!(rec.candidates[11].size_bytes, 806058240);
     }
 
     #[test]
@@ -1283,33 +1310,47 @@ mod tests {
                 .all(|c| c.size_bytes <= 6144 * 1024 * 1024)
         );
         assert!(rec.candidates.iter().all(|c| c.fit == "ram" && c.ngl == 0));
-        // Biggest-fitting-first: the largest comfortable file sits on top
-        // (Qwen2.5-Coder-7B Q6_K, ~6.3 GB), and the list is non-increasing
-        // in size — the ordering is the whole point of the top-12.
-        assert_eq!(rec.candidates[0].model_id, "Qwen2.5-Coder-7B-Instruct");
-        assert_eq!(rec.candidates[0].quant, "Q6_K");
+        // Measured-first: the biggest measured entry sits on top
+        // (Bonsai 27B, 3.80 GB measured), the top 12 is all-measured and
+        // non-increasing in size — the ordering is the whole point of
+        // the top-12.
+        assert_eq!(rec.candidates.len(), 12);
+        assert_eq!(rec.candidates[0].model_id, "Bonsai (27B)");
+        assert_eq!(rec.candidates[0].quant, "Q1_0");
+        assert_eq!(rec.candidates[0].size_source, "measured");
+        assert_eq!(rec.candidates[0].size_bytes, 3803452480);
         assert!(
             rec.candidates
                 .windows(2)
                 .all(|w| w[0].size_bytes >= w[1].size_bytes)
         );
-        // A 7B that fits surfaces above smaller models: Qwen2.5-Coder-7B
-        // Q4_K_M (~4.6 GB) is 8th in the list, ahead of every 3B/1.5B
-        // candidate (none of which makes the top 12 on this phone).
-        let pos_7b = rec
-            .candidates
-            .iter()
-            .position(|c| c.model_id == "Qwen2.5-Coder-7B-Instruct" && c.quant == "Q4_K_M")
-            .expect("7B Q4_K_M fits comfortably on 12 GiB and must surface");
-        assert_eq!(pos_7b, 7);
         assert!(
-            rec.candidates.iter().all(|c| c.total_params_b >= 3.1),
-            "smallest models are crowded out of the top-12 by bigger fits"
+            rec.candidates.iter().all(|c| c.size_source == "measured"),
+            "the 12 GiB top 12 is all-measured under the measured-first rule"
         );
-        // The crowding-out now runs the other way: Granite-3.1-3B still
-        // qualifies as a comfortable fit at unit level, but its biggest
-        // file (~2.35 GB) no longer makes the truncated list.
+        // The size inversion, pinned: Qwen2.5-Coder-7B Q6_K (~6.3 GB
+        // estimated) is a comfortable fit and bigger than every measured
+        // entry, yet ranks below all of them and misses the top 12.
         let profile = describe_hardware(&report).unwrap();
+        let q6_7b = estimate_size_bytes(7.6, "Q6_K").unwrap();
+        assert_eq!(
+            judge_memory_fit(q6_7b, &profile),
+            Some(MemoryFit::Comfortable)
+        );
+        assert!(
+            q6_7b > 3803452480,
+            "the Q6_K estimate is bigger than Bonsai 27B measured"
+        );
+        assert!(
+            !rec.candidates
+                .iter()
+                .any(|c| c.model_id == "Qwen2.5-Coder-7B-Instruct" && c.quant == "Q6_K"),
+            "7B Q6_K fits and is bigger, but ranks below every measured entry"
+        );
+        // The crowding-out now runs against estimates, not small models:
+        // Granite-3.1-3B still qualifies as a comfortable fit at unit
+        // level, but its biggest file (~2.35 GB estimated) no longer
+        // makes the truncated list — measured entries fill it.
         let granite_q5 = estimate_size_bytes(3.3, "Q5_K_M").unwrap();
         assert_eq!(
             judge_memory_fit(granite_q5, &profile),
@@ -1319,15 +1360,15 @@ mod tests {
             !rec.candidates
                 .iter()
                 .any(|c| c.model_id.contains("Granite")),
-            "Granite fits but is crowded out of the top-12 by bigger models"
+            "Granite fits but is crowded out of the top-12 by measured entries"
         );
-        assert!(rec.candidates.iter().any(|c| c.model_id.contains("OLMoE")));
-        // Measured mobile models are comfortable here but crowded OUT
-        // of the top 12 by bigger PC-era files under the approved
-        // biggest-first rule: Bonsai 27B (3.80 GB measured) sits below
-        // the cut, so the 12 GiB list is unchanged by the refresh. The
-        // registry holds them; the ordering rule, not the registry,
-        // keeps them off this phone's list.
+        assert!(
+            !rec.candidates.iter().any(|c| c.model_id.contains("OLMoE")),
+            "OLMoE fits but is crowded out of the top-12 by measured entries"
+        );
+        // Bonsai 27B (3.80 GB measured) is a comfortable fit and sits on
+        // top of the list — the measured-first rule surfaces it, where
+        // the old biggest-first rule crowded it out.
         let bonsai_size = model_registry()
             .iter()
             .find(|s| s.model_id == "Bonsai (27B)")
@@ -1337,13 +1378,12 @@ mod tests {
             judge_memory_fit(bonsai_size, &profile),
             Some(MemoryFit::Comfortable)
         );
-        assert!(
-            !rec.candidates.iter().any(|c| c.model_id == "Bonsai (27B)"),
-            "Bonsai 27B fits but is crowded out of the 12 GiB top 12"
-        );
-        assert!(
-            rec.candidates.iter().all(|c| c.size_source == "estimated"),
-            "the 12 GiB top 12 is still all-estimated"
+        assert_eq!(
+            rec.candidates
+                .iter()
+                .position(|c| c.model_id == "Bonsai (27B)"),
+            Some(0),
+            "Bonsai 27B tops the 12 GiB list"
         );
     }
 
@@ -1358,35 +1398,34 @@ mod tests {
         let rec = recommend(&with_gpu);
         assert_eq!(rec.tier, "ram_16");
         assert!(rec.candidates.iter().all(|c| c.fit == "ram" && c.ngl == 0));
-        // Biggest-fitting-first: the list is non-increasing in size, the
-        // largest comfortable file (Llama-3.1-8B Q8_0, ~8.5 GB) sits on
-        // top, and a 7B that fits surfaces above smaller models —
-        // Qwen2.5-Coder-7B Q8_0 is 2nd. Under the old smallest-first
-        // sort the 7B quants were crowded out of the truncated list by
-        // 1.5B models; now the crowding-out runs the other way (no
-        // sub-3B model makes the top 12 on this phone).
-        assert_eq!(rec.candidates[0].model_id, "Llama-3.1-8B-Instruct");
-        assert_eq!(rec.candidates[0].quant, "Q8_0");
+        // Measured-first: the list is the 12 biggest measured entries,
+        // non-increasing in size, with Bonsai 27B (3.80 GB measured) on
+        // top — the largest comfortable PC-era estimate (Llama-3.1-8B
+        // Q8_0, ~8.5 GB) now ranks below every measured entry.
+        assert_eq!(rec.candidates.len(), 12);
+        assert_eq!(rec.candidates[0].model_id, "Bonsai (27B)");
+        assert_eq!(rec.candidates[0].quant, "Q1_0");
+        assert_eq!(rec.candidates[0].size_source, "measured");
         assert!(
             rec.candidates
                 .windows(2)
                 .all(|w| w[0].size_bytes >= w[1].size_bytes)
         );
-        let pos_7b = rec
-            .candidates
-            .iter()
-            .position(|c| c.model_id == "Qwen2.5-Coder-7B-Instruct" && c.quant == "Q8_0")
-            .expect("7B Q8_0 fits comfortably on 16 GiB and must surface");
-        assert_eq!(pos_7b, 1);
         assert!(
-            rec.candidates.iter().all(|c| c.total_params_b >= 3.1),
-            "smallest models are crowded out of the top-12 by bigger fits"
+            rec.candidates.iter().all(|c| c.size_source == "measured"),
+            "the 16 GiB top 12 is all-measured under the measured-first rule"
+        );
+        assert!(
+            !rec.candidates
+                .iter()
+                .any(|c| c.model_id == "Llama-3.1-8B-Instruct" && c.quant == "Q8_0"),
+            "8B Q8_0 is comfortable and the biggest estimate, but ranks below all measured entries"
         );
         // Qwen2.5-Coder-7B Q4_K_M (~4.6GB) is a comfortable fit on 16 GiB
-        // even though it still does not make this phone's top 12: twelve
-        // bigger comfortable files rank ahead of it, so it sits 14th of
-        // 50. Biggest-first surfaces the biggest 7B quants, not every
-        // 7B quant — the truncation still applies.
+        // even though it still does not make this phone's top 12: the
+        // measured entries rank ahead of it, so the truncation still
+        // applies — measured-first surfaces verified files, not every
+        // 7B quant.
         let profile = describe_hardware(&with_gpu).unwrap();
         let q4_7b = estimate_size_bytes(7.6, "Q4_K_M").unwrap();
         assert_eq!(
@@ -1397,7 +1436,7 @@ mod tests {
             !rec.candidates
                 .iter()
                 .any(|c| c.model_id == "Qwen2.5-Coder-7B-Instruct" && c.quant == "Q4_K_M"),
-            "7B Q4_K_M is comfortable but 14th on 16 GiB — still truncated"
+            "7B Q4_K_M is comfortable but below all measured entries on 16 GiB — still truncated"
         );
         assert!(
             rec.candidates
@@ -1407,8 +1446,12 @@ mod tests {
     }
 
     fn candidate(size_bytes: u64) -> Candidate {
+        candidate_src(size_bytes, "estimated")
+    }
+
+    fn candidate_src(size_bytes: u64, size_source: &str) -> Candidate {
         Candidate {
-            model_id: format!("m-{size_bytes}"),
+            model_id: format!("m-{size_bytes}-{size_source}"),
             hf_repo: "test/repo".into(),
             filename: format!("m-{size_bytes}.gguf"),
             quant: "Q4_K_M".into(),
@@ -1422,7 +1465,7 @@ mod tests {
             ngl: 0,
             reasons: vec![],
             est_speedup_vs_dense_7b: 1.0,
-            size_source: "estimated".into(),
+            size_source: size_source.into(),
             mmproj_filename: None,
             mmproj_size_bytes: None,
             badges: vec![],
@@ -1431,22 +1474,32 @@ mod tests {
     }
 
     #[test]
-    fn order_candidates_is_comfortable_first_biggest_first() {
+    fn order_candidates_is_measured_first_within_fit_band() {
         // 10 GiB budget: comfortable ≤ 5120 MiB, tight ≤ 8704 MiB.
         let profile = profile_for(10240);
         let mib = |m: u64| m * 1024 * 1024;
         let mut list = vec![
-            candidate(mib(1000)), // comfortable, small
-            candidate(mib(9000)), // wont_load — sorts last
-            candidate(mib(6000)), // tight, bigger
-            candidate(mib(5000)), // comfortable, biggest
-            candidate(mib(5500)), // tight, smaller
+            candidate(mib(5000)), // comfortable, estimated, biggest estimated
+            candidate_src(mib(1000), "measured"), // comfortable, measured, small
+            candidate_src(mib(9000), "measured"), // wont_load measured — sorts last
+            candidate(mib(6000)), // tight, estimated, bigger
+            candidate_src(mib(5000), "measured"), // comfortable, measured, biggest
+            candidate_src(mib(5500), "measured"), // tight, measured, smaller
         ];
         order_candidates(&mut list, &profile);
         assert_eq!(
-            list.iter().map(|c| c.size_bytes).collect::<Vec<_>>(),
-            vec![mib(5000), mib(1000), mib(6000), mib(5500), mib(9000)],
-            "comfortable first (biggest first), then tight (biggest first), wont_load last"
+            list.iter()
+                .map(|c| (c.size_bytes, c.size_source.as_str()))
+                .collect::<Vec<_>>(),
+            vec![
+                (mib(5000), "measured"),
+                (mib(1000), "measured"),
+                (mib(5000), "estimated"),
+                (mib(5500), "measured"),
+                (mib(6000), "estimated"),
+                (mib(9000), "measured"),
+            ],
+            "comfortable measured first (biggest first), then comfortable estimated, then tight measured, then tight estimated, wont_load last whatever its source"
         );
     }
 
@@ -1454,7 +1507,9 @@ mod tests {
     fn seven_b_q4_does_not_fit_on_8_gib() {
         // 8 GiB phone: comfortable cap is ~4 GiB, so 7B Q4_K_M (~4.6 GB)
         // does not fit and must not surface — while the leaner 7B
-        // IQ4_XS (~4.0 GB) does.
+        // IQ4_XS (~4.0 GB) is a comfortable fit at unit level, but under
+        // the measured-first rule it is crowded out of the top 12 by
+        // measured entries.
         let report = hw(8192, 5000, vec![], "cpu");
         assert_eq!(classify_tier(&report), Some(Tier::Ram8));
         let rec = recommend(&report);
@@ -1465,11 +1520,17 @@ mod tests {
                 .any(|c| c.model_id == "Qwen2.5-Coder-7B-Instruct" && c.quant == "Q4_K_M"),
             "7B Q4_K_M is past the comfortable cap on 8 GiB"
         );
+        let profile = describe_hardware(&report).unwrap();
+        let iq4_7b = estimate_size_bytes(7.6, "IQ4_XS").unwrap();
+        assert_eq!(
+            judge_memory_fit(iq4_7b, &profile),
+            Some(MemoryFit::Comfortable)
+        );
         assert!(
-            rec.candidates
+            !rec.candidates
                 .iter()
                 .any(|c| c.model_id == "Qwen2.5-Coder-7B-Instruct" && c.quant == "IQ4_XS"),
-            "7B IQ4_XS still fits comfortably on 8 GiB"
+            "7B IQ4_XS fits comfortably but ranks below all measured entries"
         );
         assert!(
             rec.candidates
