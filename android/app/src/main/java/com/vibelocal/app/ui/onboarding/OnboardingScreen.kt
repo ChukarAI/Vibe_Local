@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,13 +41,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
-import com.vibelocal.app.AppContainer
+import com.vibelocal.app.VibeLocalApp
 import com.vibelocal.app.data.DownloadController
-import com.vibelocal.app.di.LocalAppContainer
 import com.vibelocal.app.ui.common.ChipLabel
 import com.vibelocal.app.ui.common.ErrorBanner
-import com.vibelocal.app.ui.common.statusOkColor
-import com.vibelocal.app.ui.common.statusWarningColor
+import com.vibelocal.app.ui.theme.statusOkColor
+import com.vibelocal.app.ui.theme.statusWarningColor
 
 private enum class OnboardingStep { WELCOME, MODEL }
 
@@ -64,7 +64,8 @@ private enum class OnboardingStep { WELCOME, MODEL }
  */
 @Composable
 fun OnboardingScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
-    val container: AppContainer = LocalAppContainer.current
+    val context = LocalContext.current
+    val container = (context.applicationContext as VibeLocalApp).container
     val vm: OnboardingViewModel = viewModel(factory = OnboardingViewModel.Factory(container))
     val state by vm.state.collectAsStateWithLifecycle()
     val downloads by vm.downloads.collectAsStateWithLifecycle()
@@ -513,7 +514,7 @@ private fun ModelRow(
                         Text(stringResource(R.string.onboarding_download_anyway))
                     }
                     else -> TextButton(onClick = { onDownload(entry) }) {
-                        Text(stringResource(R.string.download_start))
+                        Text(stringResource(R.string.common_download))
                     }
                 }
             }
