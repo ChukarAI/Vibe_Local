@@ -51,9 +51,10 @@ import com.vibelocal.app.ui.theme.statusWarningColor
 private enum class OnboardingStep { WELCOME, MODEL }
 
 /**
- * First-run onboarding: Welcome -> Model. Step state is in-memory only;
- * a process kill mid-onboarding restarts at Welcome (the reference
- * persists it; a minor gap).
+ * First-run onboarding: Welcome -> Model. The step is persisted in
+ * [AppPrefs.onboardingStep], so a process kill mid-onboarding resumes
+ * at the model step (the reference persists its onboarding state the
+ * same way); completing or skipping onboarding resets it to Welcome.
  *
  * The model step offers the reference's published mobile catalog
  * ([MOBILE_CATALOG_ANDROID]) with a hardware-fit check against this
@@ -70,9 +71,23 @@ fun OnboardingScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
     val state by vm.state.collectAsStateWithLifecycle()
     val downloads by vm.downloads.collectAsStateWithLifecycle()
 
-    var step by rememberSaveable { mutableStateOf(OnboardingStep.WELCOME) }
+    var step by rememberSaveable {
+        mutableStateOf(
+            runCatching { OnboardingStep.valueOf(container.prefs.onboardingStep) }
+                .getOrDefault(OnboardingStep.WELCOME),
+        )
+    }
+    // Persist the step (so a process kill resumes here) and start the
+    // hardware scan when the model step is entered.
     LaunchedEffect(step) {
+        container.prefs.onboardingStep = step.name
         if (step == OnboardingStep.MODEL) vm.load()
+    }
+    // Completing or skipping onboarding resets the stored step, so the
+    // next first-run (after a reset) starts at Welcome.
+    val finish: () -> Unit = {
+        container.prefs.onboardingStep = OnboardingStep.WELCOME.name
+        onDone()
     }
     BackHandler(enabled = step == OnboardingStep.MODEL) { step = OnboardingStep.WELCOME }
 
@@ -84,7 +99,7 @@ fun OnboardingScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
         when (step) {
             OnboardingStep.WELCOME -> WelcomeStep(
                 onStart = { step = OnboardingStep.MODEL },
-                onSkip = onDone,
+                onSkip = finish,
                 modifier = Modifier.weight(1f),
             )
             OnboardingStep.MODEL -> {
@@ -98,7 +113,7 @@ fun OnboardingScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
                     downloads = downloads,
                     onDownload = { vm.download(it) },
                     onCancel = { vm.cancelDownload(it) },
-                    onUse = onDone,
+                    onUse = finish,
                     ramNeedMb = { vm.ramNeedMb(it) },
                     fits = { vm.fits(it) },
                     isDownloaded = { vm.isDownloaded(it) },
@@ -121,11 +136,11 @@ fun OnboardingScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
                         Text(stringResource(R.string.onboarding_back))
                     }
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick = onDone) {
+                    TextButton(onClick = finish) {
                         Text(stringResource(R.string.onboarding_skip))
                     }
                     Spacer(Modifier.width(8.dp))
-                    Button(onClick = onDone) {
+                    Button(onClick = finish) {
                         Text(stringResource(R.string.onboarding_continue))
                     }
                 }
