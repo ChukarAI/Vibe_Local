@@ -1,0 +1,18 @@
+[package]
+name = "vibe-local-agent"
+description = "Agent skill/workspace wire types, IPC contracts and skill-revision counter, ported from Atomic Chat web-app/src/services/agent/ + web-app/src/types/agent.ts (Wave E, rust-anything Job 1, end state scaffold)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+# NOTE: serde_json is intentionally NOT the workspace dependency here: this
+# crate needs `preserve_order` (JS object key order is part of the IPC
+# contract: `{"command": ..., "args": ...}`, and the request field order is
+# part of the wire form), and features unify across the workspace build, so
+# this enables `preserve_order` for every crate in the workspace — same as
+# vibe-local-download and vibe-local-sampling, which already enable it.
+serde_json = { version = "1", features = ["preserve_order"] }
+serde.workspace = true

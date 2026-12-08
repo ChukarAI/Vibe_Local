@@ -9,6 +9,7 @@ members = [
     "crates/vibe-local-types",
     "crates/vibe-local-sampling",
     "crates/vibe-local-download",
+    "crates/vibe-local-agent",
 ]
 
 [workspace.package]
