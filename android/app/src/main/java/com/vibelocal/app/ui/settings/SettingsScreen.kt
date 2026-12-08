@@ -2,6 +2,8 @@ package com.vibelocal.app.ui.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -220,39 +222,40 @@ private fun SettingsSubPage(
     onNavigateMonitor: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyColumn(
-        modifier = modifier.fillMaxSize().padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(12.dp),
     ) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_keyline_arrow_left),
-                        contentDescription = stringResource(R.string.common_back),
-                    )
-                }
-                Text(
-                    text = stringResource(pageTitleRes(page)),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.fillMaxWidth(),
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_arrow_left),
+                    contentDescription = stringResource(R.string.common_back),
                 )
             }
+            Text(
+                text = stringResource(pageTitleRes(page)),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
-        when (page) {
-            SettingsPage.GENERAL -> GeneralPage(state, viewModel)
-            SettingsPage.PROVIDERS -> ProvidersPage(state, viewModel)
-            SettingsPage.ATTACHMENTS -> AttachmentsPage(state, viewModel)
-            SettingsPage.VOICE -> VoicePage()
-            SettingsPage.MEDIA -> MediaPage()
-            SettingsPage.INTERFACE -> InterfacePage(state, viewModel)
-            SettingsPage.PRIVACY -> PrivacyPage()
-            SettingsPage.SHORTCUTS -> ShortcutsPage()
-            SettingsPage.HARDWARE -> HardwarePage(onNavigateMonitor)
-            SettingsPage.EXTENSIONS -> ExtensionsPage(state)
-            SettingsPage.LOCAL_API -> LocalApiPage(state, viewModel, onNavigateApi)
-            SettingsPage.HTTPS_PROXY -> HttpsProxyPage(state, viewModel)
-            SettingsPage.REMOTE_LAN -> RemoteLanPage(state, viewModel)
+        Box(modifier = Modifier.weight(1f)) {
+            when (page) {
+                SettingsPage.GENERAL -> GeneralPage(state, viewModel)
+                SettingsPage.PROVIDERS -> ProvidersPage(state, viewModel)
+                SettingsPage.ATTACHMENTS -> AttachmentsPage(state, viewModel)
+                SettingsPage.VOICE -> VoicePage()
+                SettingsPage.MEDIA -> MediaPage()
+                SettingsPage.INTERFACE -> InterfacePage(state, viewModel)
+                SettingsPage.PRIVACY -> PrivacyPage()
+                SettingsPage.SHORTCUTS -> ShortcutsPage()
+                SettingsPage.HARDWARE -> HardwarePage(onNavigateMonitor)
+                SettingsPage.EXTENSIONS -> ExtensionsPage(state)
+                SettingsPage.LOCAL_API -> LocalApiPage(state, viewModel, onNavigateApi)
+                SettingsPage.HTTPS_PROXY -> HttpsProxyPage(state, viewModel)
+                SettingsPage.REMOTE_LAN -> RemoteLanPage(state, viewModel)
+            }
         }
     }
 }
