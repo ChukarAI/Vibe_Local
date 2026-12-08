@@ -293,6 +293,7 @@ fun ChatScreen(
                         editingText = message.content
                     },
                     onDelete = { viewModel.deleteMessage(index) },
+                    onShareText = onShareText,
                 )
             }
             if (state.sending) {
@@ -302,6 +303,19 @@ fun ChatScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.chat_thinking))
                     }
+                }
+            }
+        }
+
+        // Reply gate (spec §2.2): the last message was held because no
+        // model was loaded. Picking a model here selects it; Load in the
+        // model card above then sends the held message.
+        if (state.replyGate) {
+            SectionCard(title = stringResource(R.string.chat_gate_title)) {
+                Text(stringResource(R.string.chat_gate_body))
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = { pickerSheet = true }) {
+                    Text(stringResource(R.string.chat_gate_pick))
                 }
             }
         }
@@ -626,6 +640,7 @@ private fun MessageBubble(
     onRegenerate: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onShareText: (String) -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val isUser = message.role == ChatRoles.USER
@@ -661,7 +676,7 @@ private fun MessageBubble(
                     TextButton(onClick = onEditCancel) { Text(stringResource(R.string.common_cancel)) }
                 }
             } else {
-                MessageContent(text = message.content)
+                MessageContent(text = message.content, onShareText = onShareText)
             }
         }
         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
@@ -698,22 +713,12 @@ private fun MessageBubble(
  * text (copyable via long-press) until click handling is added.
  */
 @Composable
-private fun MessageContent(text: String) {
+private fun MessageContent(text: String, onShareText: (String) -> Unit) {
     val segments = remember(text) { splitCodeFences(text) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for ((isCode, content) in segments) {
             if (isCode) {
-                Text(
-                    text = content,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            MaterialTheme.colorScheme.surfaceContainerHighest,
-                            shape = MaterialTheme.shapes.small,
-                        )
-                        .padding(8.dp),
-                )
+                CodeBlock(content = content, onShareText = onShareText)
             } else {
                 for (block in splitMarkdownBlocks(content)) {
                     when (block) {
@@ -751,6 +756,46 @@ private fun MessageContent(text: String) {
                 }
             }
         }
+    }
+}
+
+/**
+ * A fenced code block with Copy / Share actions (spec §2.2: code
+ * output ships with copy/download/print; on a phone Share is the
+ * download/print equivalent — there is no printer to send it to).
+ */
+@Composable
+private fun CodeBlock(content: String, onShareText: (String) -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                MaterialTheme.colorScheme.surfaceContainerHighest,
+                shape = MaterialTheme.shapes.small,
+            )
+            .padding(8.dp),
+    ) {
+        Row {
+            TextButton(onClick = {
+                clipboard.setText(AnnotatedString(content))
+                copied = true
+            }) {
+                Text(
+                    stringResource(
+                        if (copied) R.string.chat_code_copied else R.string.chat_code_copy,
+                    ),
+                )
+            }
+            TextButton(onClick = { onShareText(content) }) {
+                Text(stringResource(R.string.chat_code_share))
+            }
+        }
+        Text(
+            text = content,
+            style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+        )
     }
 }
 
