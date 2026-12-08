@@ -157,6 +157,10 @@ private fun ApiOverview(
             SectionCard(title = stringResource(R.string.api_stats_title)) {
                 val activity = state.activity
                 KeyValueRow(
+                    stringResource(R.string.api_stat_inflight),
+                    activity?.inFlight?.toString() ?: stringResource(R.string.common_not_available),
+                )
+                KeyValueRow(
                     stringResource(R.string.api_stat_requests),
                     activity?.requests?.toString() ?: stringResource(R.string.common_not_available),
                 )
