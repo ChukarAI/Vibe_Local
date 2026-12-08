@@ -59,6 +59,13 @@ data class ChatUiState(
     val currentPinned: Boolean = false,
     /** Temporary chat: the transcript is never persisted (spec §2.2). */
     val temporary: Boolean = false,
+    /**
+     * Reply gate (spec §2.2): the user sent a message while no model
+     * was loaded, so the message is held instead of failing — the gate
+     * card offers a model, and the held turn is sent when one loads
+     * (see loadSelected). Cleared by a new chat or opening a session.
+     */
+    val replyGate: Boolean = false,
     val sessionTitle: String = "New chat",
     val activePal: Pal? = null,
     val systemPrompt: String? = null,
@@ -170,6 +177,18 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         container.idleTimer.touch()
         val history = _state.value.messages + ChatMessage(ChatRoles.USER, trimmed)
         val images = _state.value.attachedImages
+        // Reply gate (spec §2.2): with no model loaded the engine can
+        // only answer with an error, so hold the message instead — it
+        // is saved, and the gate card offers a model. The message is
+        // sent when a model loads (see loadSelected). The status is
+        // polled every 5 s; while it is still null we do not know, so
+        // the send goes through and the engine answers honestly.
+        val status = _state.value.status
+        if (status != null && status.loadedModel == null) {
+            _state.update { it.copy(messages = history, replyGate = true) }
+            persistCurrent()
+            return
+        }
         sendInternal(history, images)
     }
 
@@ -405,6 +424,18 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     container.idleTimer.touch()
                     _state.update { it.copy(loadingModel = false) }
                     refreshStatus()
+                    // Reply gate: a message held while no model was
+                    // loaded is sent now that one is. Only when the
+                    // held turn is still the last user turn — if the
+                    // user deleted it meanwhile, just clear the gate
+                    // instead of sending a stale history.
+                    val held = _state.value
+                    if (held.replyGate) {
+                        _state.update { it.copy(replyGate = false) }
+                        if (held.messages.lastOrNull()?.role == ChatRoles.USER) {
+                            sendInternal(held.messages, held.attachedImages)
+                        }
+                    }
                 },
                 onFailure = { e ->
                     _state.update {
@@ -460,6 +491,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 currentCreatedAtMs = System.currentTimeMillis(),
                 currentPinned = false,
                 temporary = false,
+                replyGate = false,
                 sessionTitle = container.appContext.getString(R.string.chat_new),
                 activePal = null,
                 systemPrompt = null,
@@ -497,6 +529,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     currentCreatedAtMs = session.createdAtMs,
                     currentPinned = session.pinned,
                     temporary = false,
+                    replyGate = false,
                     sessionTitle = session.title,
                     activePal = pal,
                     systemPrompt = session.systemPrompt,
