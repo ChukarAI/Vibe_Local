@@ -259,6 +259,7 @@
     <string name="grid_footer">Vibe Grid is wire-compatible with compost v0.7.0. Battery and thermal guards are enforced natively; the coordinator never dials into a phone.</string>
 
     <!-- New top-level destinations -->
+    <string name="tab_hub">Hub</string>
     <string name="tab_models">Models</string>
     <string name="tab_pals">Assistants</string>
     <string name="tab_settings">Settings</string>
@@ -361,6 +362,24 @@
     <string name="picker_no_pals">No assistants yet.</string>
     <string name="picker_no_pal">No assistant</string>
     <string name="picker_manage_pals">Manage assistants…</string>
+
+    <!-- Hub (curated catalog first, §2.3) -->
+    <string name="hub_title">Hub</string>
+    <string name="hub_subtitle">Run open-weight LLMs locally from Hugging Face — Llama, Gemma, Qwen, Mistral, Phi, and others</string>
+    <string name="hub_catalog_title">Curated catalog</string>
+    <string name="hub_search_hint">Search the catalog…</string>
+    <string name="hub_fit_only">Only show models that fit</string>
+    <string name="hub_fit_ram">Free RAM: %1$d MB</string>
+    <string name="hub_no_match">No models match your search.</string>
+    <string name="hub_recommended_badge">Recommended</string>
+    <string name="hub_detail">Details</string>
+    <string name="hub_mmproj_size">Vision projector: %1$s</string>
+    <string name="hub_ram_needed">Needs about %1$d MB RAM · %2$d MB free on this device</string>
+    <string name="hub_no_fit">This model may not run on this device</string>
+    <string name="hub_no_fit_body">It needs more memory than this device has, so it may fail to load or run slowly.</string>
+    <string name="hub_download_anyway">Download anyway</string>
+    <string name="hub_view_hf">View on Hugging Face</string>
+    <string name="hub_hf_title">Search more on Hugging Face</string>
 
     <!-- Models -->
     <string name="models_title">Models</string>

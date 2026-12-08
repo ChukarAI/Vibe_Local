@@ -1,16 +1,20 @@
-package com.vibelocal.app.ui.models
+package com.vibelocal.app.ui.hub
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -23,8 +27,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,37 +41,44 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
-import com.vibelocal.app.ui.theme.statusWarningColor
 import com.vibelocal.app.core.ModelFile
 import com.vibelocal.app.data.DownloadController
 import com.vibelocal.app.data.HfFile
 import com.vibelocal.app.data.HfModel
 import com.vibelocal.app.data.HfSort
-import com.vibelocal.app.ui.models.ImportChoice
-import androidx.compose.material3.MaterialTheme
+import com.vibelocal.app.ui.common.ChipLabel
+import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.SectionCard
-
+import com.vibelocal.app.ui.onboarding.MOBILE_CATALOG_ANDROID
+import com.vibelocal.app.ui.onboarding.MobileCatalogEntry
+import com.vibelocal.app.ui.theme.statusWarningColor
 
 /**
- * Models: what is already on the device ("Ready to Use"), downloads in
- * progress, a Hugging Face browser (search + per-model GGUF file list with
- * quant picker), "Add local model" via the file picker, and the remote
- * model server (single host — see Settings for the same field).
+ * Hub (parity spec §2.3, routes `/hub/` + `/hub/$modelId`): the curated
+ * mobile catalog FIRST (the 17 Android entries from the reference's
+ * published `models/mobile.json`), with Hugging Face search as a
+ * secondary "Search more on Hugging Face" section — never the other way
+ * round. Below the catalog: models already on this device, downloads in
+ * progress, the HF browser, and local import / remote server (Vibe Local
+ * extras, kept inside Hub as clearly-marked local sections).
  *
  * Vision files (mmproj) are listed separately in the model detail sheet:
  * "Download with vision" fetches the GGUF and its mmproj together,
  * "Download text only" fetches just the GGUF.
  */
 @Composable
-fun ModelsScreen(
+fun HubScreen(
     onNavigateChat: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ModelsViewModel = viewModel(factory = ModelsViewModel.Factory),
@@ -74,6 +88,7 @@ fun ModelsScreen(
     var inspectModel by remember { mutableStateOf<ModelFile?>(null) }
     var deleteModel by remember { mutableStateOf<ModelFile?>(null) }
     var loadingPath by remember { mutableStateOf<String?>(null) }
+    var catalogDetail by remember { mutableStateOf<MobileCatalogEntry?>(null) }
 
     val pickLocal = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent(),
@@ -81,14 +96,86 @@ fun ModelsScreen(
         if (uri != null) viewModel.importLocal(uri) { }
     }
 
+    // Curated catalog, locally filtered: the query matches name or
+    // description, and the fit switch hides entries that need more RAM
+    // than the phone has free. Recommended (onboarding-default) entries
+    // sort first.
+    val catalogQuery = state.catalogQuery.trim().lowercase()
+    val catalog = MOBILE_CATALOG_ANDROID.filter { entry ->
+        (catalogQuery.isEmpty() ||
+            entry.name.lowercase().contains(catalogQuery) ||
+            entry.description.lowercase().contains(catalogQuery)) &&
+            (!state.catalogFitOnly || viewModel.entryFits(entry))
+    }.sortedByDescending { it.isOnboarding }
+
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             Text(
-                text = stringResource(R.string.models_title),
+                text = stringResource(R.string.hub_title),
                 style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = stringResource(R.string.hub_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+
+        item {
+            SectionCard(title = stringResource(R.string.hub_catalog_title)) {
+                OutlinedTextField(
+                    value = state.catalogQuery,
+                    onValueChange = viewModel::setCatalogQuery,
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(stringResource(R.string.hub_search_hint)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.hub_fit_only),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = state.catalogFitOnly,
+                        onCheckedChange = viewModel::setCatalogFitOnly,
+                    )
+                }
+                Text(
+                    text = stringResource(
+                        R.string.hub_fit_ram,
+                        state.freeRamMb,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (catalog.isEmpty()) {
+                    EmptyHint(stringResource(R.string.hub_no_match))
+                }
+            }
+        }
+
+        items(catalog, key = { it.id }) { entry ->
+            val downloaded = state.models.any { it.name == entry.filename }
+            CatalogRow(
+                entry = entry,
+                downloaded = downloaded,
+                fits = viewModel.entryFits(entry),
+                onOpen = { catalogDetail = entry },
+                onLoad = {
+                    val path = state.models.firstOrNull { it.name == entry.filename }?.path
+                    if (path != null) {
+                        loadingPath = path
+                        viewModel.loadModel(path) { ok ->
+                            loadingPath = null
+                            if (ok) onNavigateChat()
+                        }
+                    }
+                },
             )
         }
 
@@ -98,7 +185,10 @@ fun ModelsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    TextButton(onClick = viewModel::refreshModels) {
+                    TextButton(onClick = {
+                        viewModel.refreshModels()
+                        viewModel.refreshFreeRam()
+                    }) {
                         Text(stringResource(R.string.common_refresh))
                     }
                 }
@@ -145,7 +235,7 @@ fun ModelsScreen(
         }
 
         item {
-            SectionCard(title = stringResource(R.string.models_search_title)) {
+            SectionCard(title = stringResource(R.string.hub_hf_title)) {
                 var sortExpanded by remember { mutableStateOf(false) }
                 // The query lives in the ViewModel, not in a local remember:
                 // this card is a LazyColumn item, so local state would be
@@ -232,6 +322,17 @@ fun ModelsScreen(
                 )
             }
         }
+    }
+
+    catalogDetail?.let { entry ->
+        CatalogDetailSheet(
+            entry = entry,
+            downloaded = state.models.any { it.name == entry.filename },
+            fits = viewModel.entryFits(entry),
+            freeRamMb = state.freeRamMb,
+            onDownload = { withVision -> viewModel.downloadCatalogEntry(entry, withVision) },
+            onDismiss = { catalogDetail = null },
+        )
     }
 
     state.message?.let { message ->
@@ -353,6 +454,150 @@ private fun sortLabel(sort: HfSort): String = when (sort) {
     HfSort.LAST_MODIFIED -> stringResource(R.string.models_sort_recent)
 }
 
+/** One curated-catalog row: name, what it is good for, size + badges. */
+@Composable
+private fun CatalogRow(
+    entry: MobileCatalogEntry,
+    downloaded: Boolean,
+    fits: Boolean,
+    onOpen: () -> Unit,
+    onLoad: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = entry.name,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!fits) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_triangle_alert),
+                    contentDescription = stringResource(R.string.hub_no_fit),
+                    tint = statusWarningColor(),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        Text(
+            text = entry.description,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(top = 4.dp),
+        ) {
+            ChipLabel(formatSize(entry.totalSizeBytes))
+            if (entry.isOnboarding) ChipLabel(stringResource(R.string.hub_recommended_badge))
+            if (downloaded) ChipLabel(stringResource(R.string.common_downloaded))
+            entry.badges.forEach { ChipLabel(it) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (downloaded) {
+                Button(onClick = onLoad) { Text(stringResource(R.string.models_load)) }
+            }
+            TextButton(onClick = onOpen) { Text(stringResource(R.string.hub_detail)) }
+        }
+    }
+}
+
+/** Catalog model detail: sizes, RAM need, fit warning, download actions. */
+@Composable
+private fun CatalogDetailSheet(
+    entry: MobileCatalogEntry,
+    downloaded: Boolean,
+    fits: Boolean,
+    freeRamMb: Long,
+    onDownload: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(entry.name) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(entry.description)
+                Text(
+                    text = stringResource(R.string.onboarding_download_size, formatSize(entry.sizeBytes)),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                entry.mmprojSizeBytes?.let {
+                    Text(
+                        text = stringResource(R.string.hub_mmproj_size, formatSize(it)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    text = stringResource(
+                        R.string.hub_ram_needed,
+                        entry.toCandidate().estRamMb,
+                        freeRamMb,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!fits) {
+                    Text(
+                        text = stringResource(R.string.hub_no_fit_body),
+                        color = statusWarningColor(),
+                    )
+                }
+                if (downloaded) {
+                    Text(
+                        text = stringResource(R.string.common_downloaded),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (!downloaded) {
+                if (fits) {
+                    Column(horizontalAlignment = Alignment.End) {
+                        TextButton(onClick = {
+                            onDownload(false)
+                            onDismiss()
+                        }) { Text(stringResource(R.string.models_dl_text_only)) }
+                        if (entry.mmprojId != null) {
+                            TextButton(onClick = {
+                                onDownload(true)
+                                onDismiss()
+                            }) { Text(stringResource(R.string.models_dl_with_vision)) }
+                        }
+                    }
+                } else {
+                    TextButton(onClick = {
+                        onDownload(false)
+                        onDismiss()
+                    }) { Text(stringResource(R.string.hub_download_anyway)) }
+                }
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = {
+                    val intent = Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse("https://huggingface.co/${entry.repo}"),
+                    )
+                    runCatching { context.startActivity(intent) }
+                }) { Text(stringResource(R.string.hub_view_hf)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) }
+            }
+        },
+    )
+}
+
 @Composable
 private fun ReadyRow(
     model: ModelFile,
@@ -370,7 +615,7 @@ private fun ReadyRow(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (loading) {
-                CircularProgressIndicator(modifier = androidx.compose.ui.Modifier.padding(8.dp))
+                CircularProgressIndicator(modifier = Modifier.padding(8.dp))
             } else {
                 Button(onClick = onLoad) { Text(stringResource(R.string.models_load)) }
             }

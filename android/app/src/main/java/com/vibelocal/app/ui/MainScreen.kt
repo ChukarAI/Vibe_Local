@@ -71,8 +71,8 @@ import com.vibelocal.app.ui.grid.GridViewModel
 import com.vibelocal.app.ui.info.AppInfoScreen
 import com.vibelocal.app.ui.leaderboard.LeaderboardScreen
 import com.vibelocal.app.ui.leaderboard.LeaderboardViewModel
-import com.vibelocal.app.ui.models.ModelsScreen
-import com.vibelocal.app.ui.models.ModelsViewModel
+import com.vibelocal.app.ui.hub.HubScreen
+import com.vibelocal.app.ui.hub.ModelsViewModel
 import com.vibelocal.app.ui.onboarding.OnboardingScreen
 import com.vibelocal.app.ui.pals.PalsScreen
 import com.vibelocal.app.ui.pals.PalsViewModel
@@ -107,9 +107,8 @@ import java.util.Calendar
  */
 enum class VibeDestination(val labelRes: Int, val iconRes: Int) {
     CHAT(R.string.tab_chat, R.drawable.ic_keyline_message_square),
-    // Models is the Hub-to-be; the Hub wave renames the destination and
-    // swaps this for the compass's Hub role (same drawable, §4.3).
-    MODELS(R.string.tab_models, R.drawable.ic_keyline_compass),
+    // Hub: the curated mobile catalog first (§2.3), HF search secondary.
+    HUB(R.string.tab_hub, R.drawable.ic_keyline_compass),
     PALS(R.string.tab_pals, R.drawable.ic_keyline_bot),
     SCAN(R.string.tab_scan, R.drawable.ic_keyline_scan),
     LEADERBOARD(R.string.tab_leaderboard, R.drawable.ic_keyline_trophy),
@@ -151,7 +150,10 @@ fun MainScreen() {
     // (Chat refreshes itself in ChatScreen; it is not listed here.)
     LaunchedEffect(destination) {
         when (destination) {
-            VibeDestination.MODELS -> modelsVm.refreshModels()
+            VibeDestination.HUB -> {
+                modelsVm.refreshModels()
+                modelsVm.refreshFreeRam()
+            }
             VibeDestination.PALS -> palsVm.refresh()
             VibeDestination.VIBEMARK -> {
                 vibeMarkVm.refreshModels()
@@ -299,14 +301,14 @@ fun MainScreen() {
                         VibeDestination.VIBEMARK -> VibeMarkScreen(vibeMarkVm, onShareText = ::shareText)
                         VibeDestination.CHAT -> ChatScreen(
                             onOpenDrawer = { scope.launch { drawerState.open() } },
-                            onNavigateModels = { destination = VibeDestination.MODELS },
+                            onNavigateModels = { destination = VibeDestination.HUB },
                             onNavigatePals = { destination = VibeDestination.PALS },
                             onNavigateSettings = { destination = VibeDestination.SETTINGS },
                             onShareText = ::shareText,
                             viewModel = chatVm,
                         )
                         VibeDestination.GRID -> GridScreen(gridVm)
-                        VibeDestination.MODELS -> ModelsScreen(
+                        VibeDestination.HUB -> HubScreen(
                             onNavigateChat = {
                                 modelsVm.refreshModels()
                                 chatVm.refreshModels()

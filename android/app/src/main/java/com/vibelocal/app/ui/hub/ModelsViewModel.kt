@@ -1,5 +1,7 @@
-package com.vibelocal.app.ui.models
+package com.vibelocal.app.ui.hub
 
+import android.app.ActivityManager
+import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
@@ -18,6 +20,7 @@ import com.vibelocal.app.data.HfApi
 import com.vibelocal.app.data.HfFile
 import com.vibelocal.app.data.HfModel
 import com.vibelocal.app.data.HfSort
+import com.vibelocal.app.ui.onboarding.MobileCatalogEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,6 +52,12 @@ data class ModelsUiState(
     val remoteToken: String = "",
     /** A local import that found a model with the same name already. */
     val importConflict: ImportConflict? = null,
+    /** Curated-catalog search text (local filter, no network). */
+    val catalogQuery: String = "",
+    /** Hide catalog entries that need more RAM than the phone has free. */
+    val catalogFitOnly: Boolean = false,
+    /** Free RAM in MB, read from ActivityManager (the fit check input). */
+    val freeRamMb: Long = 0L,
 )
 
 /** A picked file whose name collides with an existing model. */
@@ -72,11 +81,53 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
 
     init {
         refreshModels()
+        refreshFreeRam()
         viewModelScope.launch {
             container.downloads.states.collect { states ->
                 _state.update {
                     it.copy(downloads = states.values.sortedBy { d -> d.filename.lowercase() })
                 }
+            }
+        }
+    }
+
+    /** Free RAM for the catalog fit check (spec §2.3 "Only show models
+     * that fit"). Read on entry and on refresh; a download does not
+     * change it, but a model load does. */
+    fun refreshFreeRam() {
+        val am = container.appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val info = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(info)
+        _state.update { it.copy(freeRamMb = info.availMem / (1024L * 1024L)) }
+    }
+
+    fun setCatalogQuery(query: String) {
+        _state.update { it.copy(catalogQuery = query) }
+    }
+
+    fun setCatalogFitOnly(fitOnly: Boolean) {
+        _state.update { it.copy(catalogFitOnly = fitOnly) }
+    }
+
+    /** True when the catalog entry's estimated RAM need fits in free RAM. */
+    fun entryFits(entry: MobileCatalogEntry): Boolean =
+        entry.toCandidate().estRamMb <= _state.value.freeRamMb
+
+    /**
+     * Downloads a curated-catalog entry (and its mmproj when
+     * [withVision] and one exists). The candidate URL is the Hugging
+     * Face resolve URL for the catalog file, so the DownloadController's
+     * https://huggingface.co/ trust check passes.
+     */
+    fun downloadCatalogEntry(entry: MobileCatalogEntry, withVision: Boolean) {
+        val error = container.downloads.start(entry.toCandidate())
+        if (error != null) {
+            _state.update { it.copy(message = error) }
+            return
+        }
+        if (withVision) {
+            entry.toMmprojCandidate()?.let { mmproj ->
+                container.downloads.start(mmproj)
             }
         }
     }
