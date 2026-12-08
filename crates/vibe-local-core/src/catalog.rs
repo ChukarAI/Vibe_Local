@@ -111,6 +111,14 @@ pub struct CatalogEntry {
     #[serde(default)]
     pub context_length: u64,
     pub hardware_profile: String,
+    /// Measured device string from the run that produced this entry
+    /// (e.g. "Nothing A065"), when the submitter recorded one. Absent for
+    /// seed estimates and older entries. The phone leaderboard shows this
+    /// verbatim for remote/peer entries; it is never a hard-coded profile
+    /// label, and it is never used to filter — filtering keys on
+    /// [hardware_profile](Self::hardware_profile).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
     /// "seed_estimate" | "throughput_only" | "submitted" | "measured"
     pub provenance: String,
     #[serde(default)]
@@ -314,6 +322,7 @@ mod tests {
             size_bytes: 4_680_000_000,
             context_length: 32768,
             hardware_profile: "rx580_vulkan".into(),
+            device: None,
             provenance: "seed_estimate".into(),
             source_url: String::new(),
             pillars,

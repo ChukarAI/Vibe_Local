@@ -415,6 +415,7 @@ mod tests {
             size_bytes: 4_680_000_000,
             context_length: 32768,
             hardware_profile: "rx580_vulkan".into(),
+            device: None,
             provenance: provenance.into(),
             source_url: String::new(),
             pillars,

@@ -119,10 +119,22 @@ fn api_inspect(path: &str, data_dir: Option<String>) -> Value {
     }))
 }
 
-fn api_vibemark(path: &str, budget_secs: u64, data_dir: Option<String>) -> Value {
+fn api_vibemark(
+    path: &str,
+    budget_secs: u64,
+    device: Option<commands::DeviceIdentity>,
+    data_dir: Option<String>,
+) -> Value {
     wrap(with_state(data_dir, |s| {
         let models_dir = s.data_dir.join("models");
-        let outcome = commands::bench(&s.db, &s.engine, path, &models_dir, budget_secs)?;
+        let outcome = commands::bench(
+            &s.db,
+            &s.engine,
+            path,
+            &models_dir,
+            budget_secs,
+            device.as_ref(),
+        )?;
         Ok(json!({"vibemark": outcome.result, "entry": outcome.entry}))
     }))
 }
@@ -137,7 +149,9 @@ fn api_leaderboard(profile: &str, data_dir: Option<String>) -> Value {
 fn api_submit(entry_json: &str, data_dir: Option<String>) -> Value {
     wrap(with_state(data_dir, |s| {
         let mut entry: vibe_local_core::CatalogEntry = serde_json::from_str(entry_json)?;
-        if entry.provenance != "measured" {
+        // Keep honest partial-run labels, like the HTTP submit endpoint;
+        // anything else is a submission.
+        if entry.provenance != "measured" && entry.provenance != "throughput_only" {
             entry.provenance = "submitted".into();
         }
         entry.validate()?;
@@ -415,10 +429,20 @@ pub extern "system" fn Java_com_vibelocal_app_core_VibeLocalBridge_runVibeMark(
     _class: JClass,
     path: JString,
     budget_secs: jint,
+    profile: JString,
+    device: JString,
 ) -> jstring {
     let path = jstr(&mut env, &path);
     let budget = budget_secs.max(5) as u64;
-    guarded(&mut env, move || api_vibemark(&path, budget, None))
+    // The phone passes its measured device identity (android.os.Build);
+    // the run is recorded under the real device, never a reference profile.
+    let identity = commands::DeviceIdentity {
+        profile: jstr(&mut env, &profile),
+        device: jstr(&mut env, &device),
+    };
+    guarded(&mut env, move || {
+        api_vibemark(&path, budget, Some(identity), None)
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -888,7 +912,12 @@ pub unsafe extern "C" fn vibe_local_inspect_gguf(path: *const c_char) -> *mut c_
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vibe_local_vibemark(path: *const c_char, budget_secs: u32) -> *mut c_char {
     let path = unsafe { cstr_opt(path) }.unwrap_or_default();
-    to_c_string(api_vibemark(&path, u64::from(budget_secs.max(5)), None))
+    to_c_string(api_vibemark(
+        &path,
+        u64::from(budget_secs.max(5)),
+        None,
+        None,
+    ))
 }
 
 /// # Safety

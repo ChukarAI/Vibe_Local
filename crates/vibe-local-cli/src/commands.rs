@@ -37,6 +37,24 @@ pub fn inspect(db: &SharedDb, path: &Path) -> anyhow::Result<gguf::GgufInfo> {
 
 /// Map the local machine onto the closest reference hardware profile class.
 /// The actual hardware is always recorded in pillar detail for provenance.
+/// Measured identity of the device a benchmark ran on, supplied by the
+/// caller instead of guessed from the hardware class. On Android the phone
+/// builds this from `android.os.Build` (real device only — HF-1.2/HF-1.3);
+/// the CLI leaves it unset and falls back to [reference_profile].
+#[derive(Debug, Clone)]
+pub struct DeviceIdentity {
+    /// Stable profile id, e.g. "nothing_a065".
+    pub profile: String,
+    /// Human-readable measured device string, e.g. "Nothing A065".
+    pub device: String,
+}
+
+/// Map a hardware report to one of the four reference profiles. This is
+/// the CLI/desktop fallback only: it guesses a profile from the hardware
+/// class (any CUDA machine maps to "tesla_t4", any big aarch64 phone to
+/// "nothing_phone_2a"). Callers that know the real device — the Android
+/// app via [DeviceIdentity] — must pass it to [bench] instead of relying
+/// on this mapping.
 pub fn reference_profile(hw: &vibe_local_core::HardwareReport) -> &'static str {
     match hw.preferred_backend.as_str() {
         "cuda" => "tesla_t4",
@@ -57,17 +75,31 @@ pub struct BenchOutcome {
 }
 
 /// Run VibeMark on a local GGUF (or resolve+download a HF model id first).
+/// [device] is the measured identity of the machine the run happens on;
+/// `None` (CLI) falls back to [reference_profile] plus the measured CPU
+/// model string as the device label.
 pub fn bench(
     db: &SharedDb,
     engine: &Engine,
     target: &str,
     models_dir: &Path,
     budget_secs: u64,
+    device: Option<&DeviceIdentity>,
 ) -> anyhow::Result<BenchOutcome> {
     let hw = HardwareProbe::scan();
     let path = resolve_target(target, models_dir, &hw)?;
     let info = gguf::parse_file(&path)?;
     db.lock().unwrap().insert_inspection(&info)?;
+
+    // The profile key and device label for this run: measured identity
+    // when the caller knows the real device, reference mapping otherwise.
+    let (profile, device_label) = match device {
+        Some(d) => (d.profile.clone(), Some(d.device.clone())),
+        None => (
+            reference_profile(&hw).to_string(),
+            Some(hw.cpu_model.clone()),
+        ),
+    };
 
     let backend = hw.preferred_backend.clone();
     let ngl = if backend == "cpu" { 0 } else { 99 };
@@ -106,10 +138,9 @@ pub fn bench(
             result.peak_ram_mb,
             result.duration_s,
         )?;
-        let profile = reference_profile(&hw);
         let hw_detail = serde_json::to_value(&hw)?;
         guard.insert_benchmark(
-            &result.model, "", &result.model, &info.quant, profile, &backend,
+            &result.model, "", &result.model, &info.quant, &profile, &backend,
             "hardware_throughput",
             (result.decode_tps / 60.0).min(1.0),
             &json!({"prefill_tps": result.prefill_tps, "decode_tps": result.decode_tps, "hardware": hw_detail}),
@@ -117,7 +148,7 @@ pub fn bench(
         )?;
         let latency_score = (1.0 - (result.ttft_ms / 2000.0)).clamp(0.0, 1.0);
         guard.insert_benchmark(
-            &result.model, "", &result.model, &info.quant, profile, &backend,
+            &result.model, "", &result.model, &info.quant, &profile, &backend,
             "latency_thermal_efficiency",
             latency_score,
             &json!({"ttft_ms": result.ttft_ms, "peak_ram_mb": result.peak_ram_mb, "hardware": hw_detail}),
@@ -125,7 +156,7 @@ pub fn bench(
         )?;
     }
 
-    let entry = build_bench_entry(&info, &result, &hw, db)?;
+    let entry = build_bench_entry(&info, &result, &hw, db, &profile, device_label.as_deref())?;
     Ok(BenchOutcome { result, entry })
 }
 
@@ -184,8 +215,9 @@ fn build_bench_entry(
     result: &vibe_local_engine::VibeMarkResult,
     hw: &vibe_local_core::HardwareReport,
     db: &SharedDb,
+    profile: &str,
+    device: Option<&str>,
 ) -> anyhow::Result<CatalogEntry> {
-    let profile = reference_profile(hw);
     let model_id = Some(info.name.clone())
         .filter(|n| !n.is_empty())
         .unwrap_or_else(|| {
@@ -255,6 +287,7 @@ fn build_bench_entry(
         size_bytes: info.file_size_bytes,
         context_length: info.context_length.unwrap_or(4096),
         hardware_profile: profile.into(),
+        device: device.map(str::to_string),
         // CLI bench measures throughput/latency only; quality pillars are
         // inherited seed estimates, so the entry is never labeled "measured".
         provenance: "throughput_only".into(),
@@ -581,9 +614,20 @@ mod tests {
         };
         let mut hw = HardwareProbe::scan();
         hw.preferred_backend = "vulkan".into();
-        let entry = build_bench_entry(&info, &result, &hw, &db).unwrap();
+        // CLI path (no measured device identity): reference profile + the
+        // measured CPU model as the device label.
+        let entry = build_bench_entry(
+            &info,
+            &result,
+            &hw,
+            &db,
+            reference_profile(&hw),
+            Some(&hw.cpu_model),
+        )
+        .unwrap();
         entry.validate().unwrap();
         assert_eq!(entry.hardware_profile, "rx580_vulkan");
+        assert_eq!(entry.device.as_deref(), Some(hw.cpu_model.as_str()));
         assert_eq!(entry.provenance, "throughput_only");
         assert!(entry.throughput.peak_vram_mb.is_none());
         assert!(entry.throughput.thermal_delta_c.is_none());
@@ -593,6 +637,29 @@ mod tests {
         assert!(entry.pillars.contains_key("hardware_throughput"));
         assert!(entry.pillars.contains_key("latency_thermal_efficiency"));
         assert!(entry.vibe_quality_score.is_some());
+        // The entry JSON round-trips through the submit path (this is the
+        // exact shape the Android app submits after a VibeMark run).
+        let resubmitted: vibe_local_core::CatalogEntry = serde_json::from_value(json).unwrap();
+        assert_eq!(resubmitted.hardware_profile, "rx580_vulkan");
+        assert_eq!(resubmitted.device.as_deref(), Some(hw.cpu_model.as_str()));
+        // A measured device identity overrides the reference mapping
+        // entirely: profile id and device label come from the device.
+        let phone = DeviceIdentity {
+            profile: "nothing_a065".into(),
+            device: "Nothing A065".into(),
+        };
+        let phone_entry = build_bench_entry(
+            &info,
+            &result,
+            &hw,
+            &db,
+            &phone.profile,
+            Some(&phone.device),
+        )
+        .unwrap();
+        phone_entry.validate().unwrap();
+        assert_eq!(phone_entry.hardware_profile, "nothing_a065");
+        assert_eq!(phone_entry.device.as_deref(), Some("Nothing A065"));
     }
 
     #[test]
