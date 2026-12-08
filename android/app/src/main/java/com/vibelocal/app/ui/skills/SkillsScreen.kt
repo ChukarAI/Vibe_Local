@@ -4,16 +4,23 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -29,15 +36,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
+import com.vibelocal.app.data.AgentWorkspaceEntry
+import com.vibelocal.app.data.AgentWorkspaceText
 import com.vibelocal.app.data.Skill
 import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.SectionCard
+import com.vibelocal.app.util.formatBytes
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -193,10 +204,12 @@ fun SkillsScreen(
                 Text(stringResource(R.string.skills_upload))
             }
         }
-        // Task 1 surface for the agent workspace: read-only status in
-        // the Skills area (the spec's Workspace group). No agent mode
-        // exists yet, so there is no file browser to open — just the
-        // root path and what is in it, or that it was never created.
+        // Workspace browser (Wave G): the read-only status from Wave F
+        // plus a dirs-first listing of the workspace root and a
+        // truncation-aware file reader, using the existing
+        // AgentWorkspace commands. No new drawer entry: the reference
+        // has no standalone workspace browser on the phone (its file
+        // panel lives inside desktop agent mode only).
         state.workspace?.let { workspace ->
             SectionCard(
                 title = stringResource(R.string.skills_workspace_title),
@@ -224,6 +237,15 @@ fun SkillsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (workspace.exists) {
+                    WorkspaceBrowser(
+                        browser = state.workspaceBrowser,
+                        onOpenDir = viewModel::openWorkspaceDir,
+                        onOpenFile = viewModel::openWorkspaceFile,
+                        onUp = viewModel::workspaceUp,
+                        onCloseFile = viewModel::closeWorkspaceFile,
+                    )
+                }
             }
         }
     }
@@ -404,6 +426,165 @@ private fun SkillEditDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.common_cancel))
+            }
+        },
+    )
+}
+
+/**
+ * The workspace file browser (Wave G): the current directory ("" is the
+ * root), its dirs-first listing from [AgentWorkspace.list], and the
+ * file reader dialog. Directories navigate in; files open in the
+ * dialog. The list is capped in height and scrolls inside the card so
+ * a large workspace cannot push the Skills actions off-screen.
+ */
+@Composable
+private fun WorkspaceBrowser(
+    browser: WorkspaceBrowserState,
+    onOpenDir: (String) -> Unit,
+    onOpenFile: (AgentWorkspaceEntry) -> Unit,
+    onUp: () -> Unit,
+    onCloseFile: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = if (browser.relativePath.isEmpty()) {
+                "/"
+            } else {
+                browser.relativePath
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        if (browser.relativePath.isNotEmpty()) {
+            TextButton(onClick = onUp) {
+                Text(stringResource(R.string.common_back))
+            }
+        }
+    }
+    if (browser.loading) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(18.dp),
+            strokeWidth = 2.dp,
+        )
+    }
+    browser.error?.let { error ->
+        Text(
+            text = error,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    if (!browser.loading && browser.error == null) {
+        if (browser.entries.isEmpty()) {
+            Text(
+                text = stringResource(R.string.skills_workspace_dir_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                browser.entries.forEach { entry ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                if (entry.kind == "directory") {
+                                    onOpenDir(entry.path)
+                                } else {
+                                    onOpenFile(entry)
+                                }
+                            }
+                            .padding(vertical = 6.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (entry.kind == "directory") {
+                                    R.drawable.ic_keyline_folder
+                                } else {
+                                    R.drawable.ic_keyline_file_text
+                                },
+                            ),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = entry.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (entry.kind == "file") {
+                            entry.size?.let { size ->
+                                Text(
+                                    text = formatBytes(size),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    browser.openFile?.let { file ->
+        WorkspaceFileDialog(file = file, onDismiss = onCloseFile)
+    }
+}
+
+/**
+ * One workspace file, read with the truncation-aware UTF-8 read
+ * ([AgentWorkspace.readText], 512 KiB). The dialog shows at most the
+ * first [DISPLAY_LIMIT] characters: a 512 KiB file would otherwise
+ * make the dialog unusable, and the note says so whenever either
+ * limit cut the text.
+ */
+private const val WORKSPACE_FILE_DISPLAY_LIMIT = 8_000
+
+@Composable
+private fun WorkspaceFileDialog(
+    file: AgentWorkspaceText,
+    onDismiss: () -> Unit,
+) {
+    val shown = file.content.take(WORKSPACE_FILE_DISPLAY_LIMIT)
+    val displayTruncated = file.content.length > WORKSPACE_FILE_DISPLAY_LIMIT
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(file.path) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (file.truncated || displayTruncated) {
+                    Text(
+                        text = stringResource(R.string.skills_workspace_file_truncated),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    text = shown,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.common_close))
             }
         },
     )

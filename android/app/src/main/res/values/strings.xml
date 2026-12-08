@@ -529,6 +529,8 @@
     <string name="skills_workspace_body">Files the agent works in. There is no agent mode on this phone yet, so the workspace holds nothing until agent mode runs.</string>
     <string name="skills_workspace_empty">Not created yet</string>
     <string name="skills_workspace_files">%1$d files</string>
+    <string name="skills_workspace_dir_empty">This folder is empty.</string>
+    <string name="skills_workspace_file_truncated">Truncated — showing the start of the file only.</string>
     <string name="skills_delete_title">Delete skill</string>
     <string name="skills_delete_body">Delete the skill “%1$s”? This cannot be undone.</string>
 

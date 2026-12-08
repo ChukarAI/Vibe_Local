@@ -7,6 +7,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.vibelocal.app.AppContainer
 import com.vibelocal.app.VibeLocalApp
+import com.vibelocal.app.data.AgentWorkspaceEntry
+import com.vibelocal.app.data.AgentWorkspaceRequest
+import com.vibelocal.app.data.AgentWorkspaceText
 import com.vibelocal.app.data.Skill
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +21,27 @@ data class SkillsUiState(
     val skills: List<Skill> = emptyList(),
     /** The agent workspace status (Task 1 surface); null while loading. */
     val workspace: AgentWorkspaceStatus? = null,
+    /** The workspace file browser (Wave G): dirs-first listing + file read. */
+    val workspaceBrowser: WorkspaceBrowserState = WorkspaceBrowserState(),
+)
+
+/**
+ * Browser state for the agent workspace (Wave G).
+ *
+ * The reference's workspace file browser (`AgentWorkspaceFiles.tsx`) is
+ * a side panel inside desktop agent mode — its `/agent/` route
+ * redirects to `/` off-desktop — so there is no standalone workspace
+ * destination and no agent mode on the phone. The workspace therefore
+ * lives here in Skills as a browser, with no new drawer entry.
+ * `relativePath` is "" at the root; `openFile` is the last file read.
+ */
+data class WorkspaceBrowserState(
+    val rootPath: String = "",
+    val relativePath: String = "",
+    val entries: List<AgentWorkspaceEntry> = emptyList(),
+    val loading: Boolean = false,
+    val error: String? = null,
+    val openFile: AgentWorkspaceText? = null,
 )
 
 /** Read-only status of the agent workspace (no agent mode on-device yet). */
@@ -44,8 +68,98 @@ class SkillsViewModel(private val container: AppContainer) : ViewModel() {
             _state.update { it.copy(skills = container.skills.list()) }
         }
         viewModelScope.launch {
-            _state.update { it.copy(workspace = loadWorkspaceStatus()) }
+            val status = loadWorkspaceStatus()
+            _state.update { it.copy(workspace = status) }
+            // The browser opens at the root when the workspace exists;
+            // browsing never creates the directory (only resolving a
+            // root for real work does).
+            if (status.exists) openWorkspaceDir("")
         }
+    }
+
+    /**
+     * Lists the workspace directory at [relativePath] ("" = the root),
+     * dirs-first via [AgentWorkspace.list]. The root path comes from the
+     * loaded status; browsing is a no-op until the status is known.
+     */
+    fun openWorkspaceDir(relativePath: String) {
+        val rootPath = _state.value.workspace?.rootPath ?: return
+        viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    workspaceBrowser = it.workspaceBrowser.copy(
+                        loading = true,
+                        error = null,
+                    ),
+                )
+            }
+            val result = container.agentWorkspace.list(
+                AgentWorkspaceRequest(rootPath = rootPath, relativePath = relativePath),
+            )
+            _state.update { state ->
+                result.fold(
+                    onSuccess = { entries ->
+                        state.copy(
+                            workspaceBrowser = state.workspaceBrowser.copy(
+                                rootPath = rootPath,
+                                relativePath = relativePath,
+                                entries = entries,
+                                loading = false,
+                                error = null,
+                                openFile = null,
+                            ),
+                        )
+                    },
+                    onFailure = { e ->
+                        state.copy(
+                            workspaceBrowser = state.workspaceBrowser.copy(
+                                loading = false,
+                                error = e.message,
+                            ),
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    /** Reads one file (truncation-aware UTF-8 read) for the file dialog. */
+    fun openWorkspaceFile(entry: AgentWorkspaceEntry) {
+        if (entry.kind != "file") return
+        val rootPath = _state.value.workspace?.rootPath ?: return
+        viewModelScope.launch {
+            val result = container.agentWorkspace.readText(
+                AgentWorkspaceRequest(rootPath = rootPath, relativePath = entry.path),
+            )
+            _state.update { state ->
+                result.fold(
+                    onSuccess = { text ->
+                        state.copy(
+                            workspaceBrowser = state.workspaceBrowser.copy(
+                                openFile = text,
+                                error = null,
+                            ),
+                        )
+                    },
+                    onFailure = { e ->
+                        state.copy(
+                            workspaceBrowser = state.workspaceBrowser.copy(error = e.message),
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    fun closeWorkspaceFile() {
+        _state.update { it.copy(workspaceBrowser = it.workspaceBrowser.copy(openFile = null)) }
+    }
+
+    /** One level up from the current browser directory; no-op at the root. */
+    fun workspaceUp() {
+        val relative = _state.value.workspaceBrowser.relativePath
+        if (relative.isEmpty()) return
+        openWorkspaceDir(relative.substringBeforeLast('/', ""))
     }
 
     /**
