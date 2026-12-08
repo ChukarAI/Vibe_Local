@@ -261,6 +261,14 @@
 
     <!-- New top-level destinations -->
     <string name="tab_hub">Hub</string>
+    <string name="tab_projects">Projects</string>
+    <string name="tab_downloads">Downloads</string>
+    <string name="tab_launch">Launch</string>
+    <string name="tab_connectors">Connectors</string>
+    <string name="tab_skills">Skills</string>
+    <string name="tab_local_api">Local API</string>
+    <string name="tab_logs">Logs</string>
+    <string name="tab_system_monitor">System Monitor</string>
     <string name="tab_models">Models</string>
     <string name="tab_pals">Assistants</string>
     <string name="tab_settings">Settings</string>

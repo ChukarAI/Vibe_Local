@@ -62,24 +62,35 @@ import com.vibelocal.app.R
 import com.vibelocal.app.VibeLocalApp
 import com.vibelocal.app.core.ThermalGovernor
 import com.vibelocal.app.data.ChatSessionMeta
+import com.vibelocal.app.ui.api.ApiServerScreen
+import com.vibelocal.app.ui.api.ApiServerViewModel
 import com.vibelocal.app.ui.chat.ChatScreen
 import com.vibelocal.app.ui.chat.ChatViewModel
 import com.vibelocal.app.ui.common.ErrorBanner
 import com.vibelocal.app.ui.common.WarningBanner
+import com.vibelocal.app.ui.connectors.ConnectorsScreen
+import com.vibelocal.app.ui.connectors.ConnectorsViewModel
+import com.vibelocal.app.ui.downloads.DownloadsScreen
+import com.vibelocal.app.ui.downloads.DownloadsViewModel
 import com.vibelocal.app.ui.grid.GridScreen
 import com.vibelocal.app.ui.grid.GridViewModel
 import com.vibelocal.app.ui.info.AppInfoScreen
-import com.vibelocal.app.ui.leaderboard.LeaderboardScreen
-import com.vibelocal.app.ui.leaderboard.LeaderboardViewModel
 import com.vibelocal.app.ui.hub.HubScreen
 import com.vibelocal.app.ui.hub.ModelsViewModel
+import com.vibelocal.app.ui.launch.LaunchScreen
+import com.vibelocal.app.ui.launch.LaunchViewModel
+import com.vibelocal.app.ui.leaderboard.LeaderboardScreen
+import com.vibelocal.app.ui.leaderboard.LeaderboardViewModel
+import com.vibelocal.app.ui.logs.LogsScreen
+import com.vibelocal.app.ui.logs.LogsViewModel
+import com.vibelocal.app.ui.monitor.SystemMonitorScreen
 import com.vibelocal.app.ui.onboarding.OnboardingScreen
-import com.vibelocal.app.ui.pals.PalsScreen
-import com.vibelocal.app.ui.pals.PalsViewModel
-import com.vibelocal.app.ui.scan.ScanMatchScreen
-import com.vibelocal.app.ui.scan.ScanViewModel
+import com.vibelocal.app.ui.projects.ProjectsScreen
+import com.vibelocal.app.ui.projects.ProjectsViewModel
 import com.vibelocal.app.ui.settings.SettingsScreen
 import com.vibelocal.app.ui.settings.SettingsViewModel
+import com.vibelocal.app.ui.skills.SkillsScreen
+import com.vibelocal.app.ui.skills.SkillsViewModel
 import com.vibelocal.app.ui.theme.sidebarBackground
 import com.vibelocal.app.ui.theme.sidebarForeground
 import com.vibelocal.app.ui.theme.sidebarPrimary
@@ -94,11 +105,9 @@ import java.util.Calendar
  * bar — the reference has none, and the old 5-tab bar (whose "Leaderboard"
  * label wrapped at 390 px) is deleted. The drawer is the primary nav.
  *
- * Destinations present today are the nine the app already has. The §1
- * route map adds Projects, Hub (from Models), Downloads, Launch,
- * Connectors, Skills, Local API, Logs and System Monitor — those screens
- * belong to their own waves; this enum is the extension point, and this
- * wave adds no dead entries for screens that do not exist yet.
+ * Destinations are the full §1 route map (Wave C): Chat, Projects, Hub,
+ * Downloads, Launch, Assistants, Scan, Leaderboard, VibeMark, Vibe Grid,
+ * Connectors, Skills, Local API, Logs, System Monitor, Settings, App Info.
  *
  * Icons are Keyline drawables ONLY, each with an EXPLICIT tint (selected /
  * unselected from the sidebar tokens). The drawables' own
@@ -107,13 +116,21 @@ import java.util.Calendar
  */
 enum class VibeDestination(val labelRes: Int, val iconRes: Int) {
     CHAT(R.string.tab_chat, R.drawable.ic_keyline_message_square),
+    PROJECTS(R.string.tab_projects, R.drawable.ic_keyline_folder),
     // Hub: the curated mobile catalog first (§2.3), HF search secondary.
     HUB(R.string.tab_hub, R.drawable.ic_keyline_compass),
+    DOWNLOADS(R.string.tab_downloads, R.drawable.ic_keyline_download),
+    LAUNCH(R.string.tab_launch, R.drawable.ic_keyline_rocket),
     PALS(R.string.tab_pals, R.drawable.ic_keyline_bot),
     SCAN(R.string.tab_scan, R.drawable.ic_keyline_scan),
     LEADERBOARD(R.string.tab_leaderboard, R.drawable.ic_keyline_trophy),
     VIBEMARK(R.string.tab_vibemark, R.drawable.ic_keyline_zap),
     GRID(R.string.tab_grid, R.drawable.ic_keyline_grid_2x2),
+    CONNECTORS(R.string.tab_connectors, R.drawable.ic_keyline_plug),
+    SKILLS(R.string.tab_skills, R.drawable.ic_keyline_sparkles),
+    LOCAL_API(R.string.tab_local_api, R.drawable.ic_keyline_server),
+    LOGS(R.string.tab_logs, R.drawable.ic_keyline_file_text),
+    SYSTEM_MONITOR(R.string.tab_system_monitor, R.drawable.ic_keyline_gauge),
     SETTINGS(R.string.tab_settings, R.drawable.ic_keyline_settings),
     INFO(R.string.tab_info, R.drawable.ic_keyline_info),
 }
@@ -132,6 +149,15 @@ fun MainScreen() {
     val modelsVm: ModelsViewModel = viewModel(factory = ModelsViewModel.Factory)
     val palsVm: PalsViewModel = viewModel(factory = PalsViewModel.Factory)
     val settingsVm: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
+    val projectsVm: ProjectsViewModel = viewModel(factory = ProjectsViewModel.Factory)
+    val downloadsVm: DownloadsViewModel = viewModel(factory = DownloadsViewModel.Factory)
+    val launchVm: LaunchViewModel = viewModel(factory = LaunchViewModel.Factory)
+    val apiVm: ApiServerViewModel = viewModel(factory = ApiServerViewModel.Factory)
+    val logsVm: LogsViewModel = viewModel(factory = LogsViewModel.Factory)
+    // System Monitor polls itself every 5 s; its ViewModel is created
+    // by the screen, not here.
+    val connectorsVm: ConnectorsViewModel = viewModel(factory = ConnectorsViewModel.Factory)
+    val skillsVm: SkillsViewModel = viewModel(factory = SkillsViewModel.Factory)
 
     var destination by rememberSaveable { mutableStateOf(VibeDestination.CHAT) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -160,6 +186,14 @@ fun MainScreen() {
                 vibeMarkVm.refreshHistory()
             }
             VibeDestination.SETTINGS -> settingsVm.refresh()
+            VibeDestination.PROJECTS -> projectsVm.refresh()
+            VibeDestination.DOWNLOADS -> downloadsVm.refresh()
+            VibeDestination.LAUNCH -> launchVm.refresh()
+            VibeDestination.CONNECTORS -> connectorsVm.refresh()
+            VibeDestination.SKILLS -> skillsVm.refresh()
+            VibeDestination.LOCAL_API -> apiVm.refresh()
+            VibeDestination.LOGS -> logsVm.refreshNow()
+            // System Monitor polls itself every 5 s; nothing to refresh.
             else -> Unit
         }
     }
@@ -316,6 +350,18 @@ fun MainScreen() {
                             },
                             viewModel = modelsVm,
                         )
+                        VibeDestination.PROJECTS -> ProjectsScreen(
+                            onOpenThread = { id ->
+                                chatVm.openSession(id)
+                                destination = VibeDestination.CHAT
+                            },
+                            viewModel = projectsVm,
+                        )
+                        VibeDestination.DOWNLOADS -> DownloadsScreen(
+                            onNavigateChat = { destination = VibeDestination.CHAT },
+                            viewModel = downloadsVm,
+                        )
+                        VibeDestination.LAUNCH -> LaunchScreen(viewModel = launchVm)
                         VibeDestination.PALS -> PalsScreen(
                             onStartChat = { pal ->
                                 chatVm.newChat()
@@ -324,7 +370,22 @@ fun MainScreen() {
                             },
                             viewModel = palsVm,
                         )
-                        VibeDestination.SETTINGS -> SettingsScreen(viewModel = settingsVm)
+                        VibeDestination.CONNECTORS -> ConnectorsScreen(viewModel = connectorsVm)
+                        VibeDestination.SKILLS -> SkillsScreen(viewModel = skillsVm)
+                        VibeDestination.LOCAL_API -> ApiServerScreen(viewModel = apiVm)
+                        VibeDestination.LOGS -> LogsScreen(
+                            onShareText = ::shareText,
+                            viewModel = logsVm,
+                        )
+                        VibeDestination.SYSTEM_MONITOR -> SystemMonitorScreen()
+                        VibeDestination.SETTINGS -> SettingsScreen(
+                            onNavigateAssistants = { destination = VibeDestination.PALS },
+                            onNavigateConnectors = { destination = VibeDestination.CONNECTORS },
+                            onNavigateSkills = { destination = VibeDestination.SKILLS },
+                            onNavigateApi = { destination = VibeDestination.LOCAL_API },
+                            onNavigateMonitor = { destination = VibeDestination.SYSTEM_MONITOR },
+                            viewModel = settingsVm,
+                        )
                         VibeDestination.INFO -> AppInfoScreen()
                     }
                 }
