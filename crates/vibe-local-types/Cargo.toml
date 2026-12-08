@@ -1,6 +1,6 @@
 [package]
 name = "vibe-local-types"
-description = "Serde data model for chat threads and messages, ported from Atomic Chat core/src/types/{message, thread, inference} (Wave C, rust-anything Job 1)"
+description = "Serde data model for chat threads and messages, ported from the reference app's core/src/types/{message, thread, inference} (Wave C, rust-anything Job 1)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

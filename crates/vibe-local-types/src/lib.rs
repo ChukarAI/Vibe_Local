@@ -1,6 +1,6 @@
 //! Serde data model for chat threads, messages and inference requests.
 //!
-//! Ported from Atomic Chat `core/src/types/{message, thread, inference}`
+//! Ported from the reference app's `core/src/types/{message, thread, inference}`
 //! (reference clone at HEAD `2c4f6d2`) as Wave C Job 1. End state is
 //! `replace`: these types are the Rust engine's data model, and Kotlin
 //! consumes them via JNI/JSON. No TypeScript caller survives in this app.
@@ -16,7 +16,7 @@
 //!
 //! * Rust tests in each module pinning every enum variant's wire string to
 //!   the value the TypeScript source declares (the same assertions the
-//!   reference's own vitest suites make), and
+//!   reference's own test suites make), and
 //! * serde round-trip tests over real-world JSON payloads for every type.
 //!
 //! The three import-free enum files were also executed under Node

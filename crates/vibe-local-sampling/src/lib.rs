@@ -1,6 +1,6 @@
 //! Canonical sampling defaults and model-family recommended samplers.
 //!
-//! Ported from Atomic Chat `web-app/src/lib/sampling-defaults.ts` +
+//! Ported from the reference app's `web-app/src/lib/sampling-defaults.ts` +
 //! `predefinedParams.ts` (reference clone at HEAD `2c4f6d2`) as Wave C
 //! Job 2, by file-level extraction (see below). End state is `replace`:
 //! these defaults become Rust constants/defaults in the engine, and

@@ -25,7 +25,7 @@ use serde_json::{Map, Value};
 
 use crate::js;
 
-/// Google's recommended sampler for Gemma 4 (incl. the QAT checkpoints):
+/// The recommended sampler for Gemma 4 (incl. the QAT checkpoints):
 /// temperature 1.0 / top_p 0.95 / top_k 64. Layered over the global
 /// sampling bag at request time for matching models, never written to the
 /// store.

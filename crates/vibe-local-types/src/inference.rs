@@ -114,7 +114,7 @@ pub enum ChatCompletionMessageContentPart {
     Doc(ChatCompletionMessageContentDoc),
 }
 
-/// The `EventName` enumeration contains the names of all the available events in the Atomic Chat platform.
+/// The `EventName` enumeration contains the names of all the available events in the reference platform.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InferenceEvent {
     /// The `OnInferenceStopped` event is emitted when a inference is stopped.

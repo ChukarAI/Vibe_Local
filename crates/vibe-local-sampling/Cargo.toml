@@ -1,6 +1,6 @@
 [package]
 name = "vibe-local-sampling"
-description = "Canonical sampling defaults and model-family recommended samplers, ported from Atomic Chat web-app/src/lib/{sampling-defaults, predefinedParams} (Wave C, rust-anything Job 2)"
+description = "Canonical sampling defaults and model-family recommended samplers, ported from the reference app's web-app/src/lib/{sampling-defaults, predefinedParams} (Wave C, rust-anything Job 2)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
