@@ -1,4 +1,4 @@
-//! VibeMark: the 15-second speed benchmark measuring Prefill tok/s,
+//! Vibe Bench: the 15-second speed benchmark measuring Prefill tok/s,
 //! Decode tok/s, TTFT ms and Peak RAM MB. All numbers are measured from
 //! real inference probes against the loaded engine (llama-server timings
 //! or the built-in micro-eval workload) — never synthesized.
@@ -18,7 +18,7 @@ pub struct ProbeOutcome {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct VibeMarkResult {
+pub struct VibeBenchResult {
     pub model: String,
     pub backend: String,
     pub engine: String,
@@ -47,7 +47,7 @@ pub fn run<F, S>(
     engine: &str,
     mut probe: F,
     mut sample_ram: S,
-) -> anyhow::Result<VibeMarkResult>
+) -> anyhow::Result<VibeBenchResult>
 where
     F: FnMut(&str, u32, bool) -> anyhow::Result<ProbeOutcome>,
     S: FnMut() -> Option<f64>,
@@ -105,7 +105,7 @@ where
     };
     sample(&mut peak_ram, &mut sample_ram);
 
-    Ok(VibeMarkResult {
+    Ok(VibeBenchResult {
         model: model.to_string(),
         backend: backend.to_string(),
         engine: engine.to_string(),
@@ -124,7 +124,7 @@ mod tests {
     use crate::microeval::MicroEval;
 
     #[test]
-    fn vibemark_builtin_measures_real_work() {
+    fn vibebench_builtin_measures_real_work() {
         let micro = MicroEval::default();
         let result = run(
             5,

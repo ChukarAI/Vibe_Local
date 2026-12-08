@@ -41,7 +41,7 @@ cargo build --release
 # 3. Inspect any GGUF: architecture, quant, exact RAM needs at 2k/4k/8k/16k context
 ./target/release/vibe-local inspect-gguf ./models/Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf
 
-# 4. Run the 15-second VibeMark speed benchmark (downloads the model if given an HF id)
+# 4. Run the 15-second Vibe Bench speed benchmark (downloads the model if given an HF id)
 ./target/release/vibe-local bench Qwen2.5-Coder-7B --json
 
 # 5. Start the Vibe-Link server + web leaderboard on 127.0.0.1:20129
@@ -94,11 +94,11 @@ curl http://127.0.0.1:20129/v1/embeddings \
 - `draft_model_path` (+ optional `draft_ngl`, `draft_max`, default 8) enables **native llama.cpp speculative decoding** via `--model-draft` / `--gpu-layers-draft` / `--draft-max`.
 - `mmproj_path` loads a **multimodal projector** GGUF via `--mmproj` for vision models. It is validated exactly like the draft model: the file must exist and carry a valid GGUF header, or the load is rejected before anything spawns. `GET /api/status` reports `has_vision: true`, and `GET /v1/models` marks the model with `"mmproj": true`.
 - `embedding: true` loads the model in **embedding mode** via `--embedding`, so llama-server serves real model embeddings on `POST /v1/embeddings`. Reported as `has_embeddings: true` in `/api/status` and `"embedding": true` in `/v1/models`.
-- `POST /api/prewarm {"path": …}` loads a model **in the background**: `202 {"state":"loading"}` when a load starts, `200 {"state":"already_loaded"}` when resident, `409` when another prewarm is in flight. Chat and VibeMark stay responsive while the load runs; a concurrent VibeMark also gets `409` instead of queueing behind a benchmark.
+- `POST /api/prewarm {"path": …}` loads a model **in the background**: `202 {"state":"loading"}` when a load starts, `200 {"state":"already_loaded"}` when resident, `409` when another prewarm is in flight. Chat and Vibe Bench stay responsive while the load runs; a concurrent Vibe Bench run also gets `409` instead of queueing behind a benchmark.
 
 ## Android (Pocket Worker)
 
-The native Kotlin + Jetpack Compose app lives in [`android/`](android/README.md): Obsidian Dark Material 3, five tabs (**Scan & Match**, **10-Pillar Leaderboard**, **VibeMark**, **Chat & Vibe-Link LAN Worker**, **Vibe Grid**) and four safety guards:
+The native Kotlin + Jetpack Compose app lives in [`android/`](android/README.md): Obsidian Dark Material 3, five tabs (**Scan & Match**, **10-Pillar Leaderboard**, **Vibe Bench**, **Chat & Vibe-Link LAN Worker**, **Vibe Grid**) and four safety guards:
 
 1. **LmkdMemoryGuard** — blocks loads that would trigger low-memory kills (`ActivityManager.MemoryInfo`, 512MB margin, `onTrimMemory` auto-unload)
 2. **ThermalGovernor** — `PowerManager` thermal status + native governor: **42°C throttle, 45°C pause**
@@ -296,7 +296,7 @@ python benchmarks/kaggle_10pillar_bench.py \
   --submit http://127.0.0.1:20129
 ```
 
-**Provenance policy:** `benchmarks/vibe_benchmark_catalog.json` ships with 70 **seed entries explicitly labeled `"provenance": "seed_estimate"`** — illustrative estimates so the dashboard renders before you run anything. They are *not* measurements and carry no fabricated citations. Real runs produce `"provenance": "measured"` entries; throughput-only runs (VibeMark / `bench` without quality pillars) are labeled `"throughput_only"`. The leaderboard deduplicates per model/quant/profile keeping the best provenance: **measured > submitted > throughput_only > seed_estimate**. Unmeasurable throughput fields (`peak_vram_mb`, `thermal_delta_c`) are `null`, never fabricated.
+**Provenance policy:** `benchmarks/vibe_benchmark_catalog.json` ships with 70 **seed entries explicitly labeled `"provenance": "seed_estimate"`** — illustrative estimates so the dashboard renders before you run anything. They are *not* measurements and carry no fabricated citations. Real runs produce `"provenance": "measured"` entries; throughput-only runs (Vibe Bench / `bench` without quality pillars) are labeled `"throughput_only"`. The leaderboard deduplicates per model/quant/profile keeping the best provenance: **measured > submitted > throughput_only > seed_estimate**. Unmeasurable throughput fields (`peak_vram_mb`, `thermal_delta_c`) are `null`, never fabricated.
 
 ## Security model
 
@@ -304,14 +304,14 @@ python benchmarks/kaggle_10pillar_bench.py \
 - **DNS-rebinding shield**: every request to Vibe-Link and the Vibe Grid coordinator must carry a `Host` header naming this machine — an IP literal, `localhost`, or the local hostname — so a remote web page cannot reach the tokenless loopback API by re-resolving its own domain to `127.0.0.1`.
 - **SSRF-guarded downloads**: only `https://huggingface.co/` and verified HF CDN hosts; every URL is DNS-resolved and rejected if any address is loopback, link-local (`169.254.0.0/16`), RFC1918, ULA, CGNAT, multicast or an IPv6 transition address (6to4/Teredo/NAT64 embedded IPv4); redirects re-validated per hop (max 5).
 - **Strict CSP** on all served assets; the leaderboard uses safe DOM construction only (`textContent`/`createElement`, zero `innerHTML`).
-- **Bounded resources**: 8MB request bodies, 64MB GGUF header budget, GGUF parser array-depth caps, bounded engine command channel (16), 8 HTTP workers (slow routes can't starve status/chat), single-flight VibeMark + prewarm (`409` on overlap), 16GB download ceiling (exceeding it is an error, never a truncated model), idle auto-unload.
+- **Bounded resources**: 8MB request bodies, 64MB GGUF header budget, GGUF parser array-depth caps, bounded engine command channel (16), 8 HTTP workers (slow routes can't starve status/chat), single-flight Vibe Bench + prewarm (`409` on overlap), 16GB download ceiling (exceeding it is an error, never a truncated model), idle auto-unload.
 - **Thermal safety**: inference pauses at ≥45°C and resumes below 43°C (hysteresis); throttles at ≥42°C. Injected readings are range-checked (−40…125°C). No sensor → honest `no_sensor` state, never fake temperatures.
 
 ## Repository layout
 
 ```
 crates/vibe-local-core      Hardware probe (ghost-GPU-safe), recommender, HF crawler, GGUF parser, catalog math, SQLite
-crates/vibe-local-engine    llama-server supervisor, micro-eval engine, thermal governor, VibeMark
+crates/vibe-local-engine    llama-server supervisor, micro-eval engine, thermal governor, Vibe Bench
 crates/vibe-local-cli       vibe-local binary + Vibe-Link HTTP server + UDP/mDNS discovery + Vibe Grid proxy
 crates/vibe-local-cluster   Vibe Grid: compost v0.7.0 port (coordinator/agent/scheduler) + distributed MoE sharding
 crates/vibe-local-jni       Android JNI + C-ABI bridge (cdylib/staticlib)

@@ -2,7 +2,7 @@
 //!
 //! This is NOT an LLM: it is a real, fully deterministic extractive reasoner
 //! used (a) as the fallback chat backend when `llama-server` is not installed
-//! and (b) as a measurable workload for pipeline/VibeMark validation. Every
+//! and (b) as a measurable workload for pipeline/Vibe Bench validation. Every
 //! response is computed from the prompt with no randomness, and throughput
 //! numbers measured against it are labeled `engine = "builtin-microeval"`.
 //!

@@ -1875,7 +1875,7 @@ def build_parser():
     ap.add_argument("--submit", help="leaderboard base URL; POSTs to /api/leaderboard/submit")
     ap.add_argument("--pillars", help="comma-separated pillar ids to run (default: all 10)")
     ap.add_argument("--budget-secs", type=float, default=15.0,
-                    help="VibeMark throughput budget in seconds")
+                    help="Vibe Bench throughput budget in seconds")
     ap.add_argument("--list-models", action="store_true",
                     help="HF GGUF discovery (uses --model as query/repo)")
     ap.add_argument("--download-dir", default="models", help="GGUF download directory")

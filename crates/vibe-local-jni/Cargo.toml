@@ -1,6 +1,6 @@
 [package]
 name = "vibe-local-jni"
-description = "Android JNI and C-ABI bridge exposing Vibe Local hardware scan, recommendations, GGUF inspection, VibeMark, leaderboard and Vibe-Link server control"
+description = "Android JNI and C-ABI bridge exposing Vibe Local hardware scan, recommendations, GGUF inspection, Vibe Bench, leaderboard and Vibe-Link server control"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -2,7 +2,7 @@
 //!
 //! Android JNI bridge (`Java_com_vibelocal_app_core_VibeLocalBridge_*`) and
 //! plain C-ABI wrappers exposing the full Vibe Local stack to Kotlin:
-//! hardware scan, phone RAM-bucket recommendations, GGUF inspection, VibeMark,
+//! hardware scan, phone RAM-bucket recommendations, GGUF inspection, Vibe Bench,
 //! leaderboard queries and Vibe-Link server control. Every function returns
 //! a JSON string `{"ok":true,"data":...}` or `{"ok":false,"error":"..."}`.
 //!
@@ -119,7 +119,7 @@ fn api_inspect(path: &str, data_dir: Option<String>) -> Value {
     }))
 }
 
-fn api_vibemark(
+fn api_vibebench(
     path: &str,
     budget_secs: u64,
     device: Option<commands::DeviceIdentity>,
@@ -441,7 +441,7 @@ pub extern "system" fn Java_com_vibelocal_app_core_VibeLocalBridge_runVibeMark(
         device: jstr(&mut env, &device),
     };
     guarded(&mut env, move || {
-        api_vibemark(&path, budget, Some(identity), None)
+        api_vibebench(&path, budget, Some(identity), None)
     })
 }
 
@@ -912,7 +912,7 @@ pub unsafe extern "C" fn vibe_local_inspect_gguf(path: *const c_char) -> *mut c_
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vibe_local_vibemark(path: *const c_char, budget_secs: u32) -> *mut c_char {
     let path = unsafe { cstr_opt(path) }.unwrap_or_default();
-    to_c_string(api_vibemark(
+    to_c_string(api_vibebench(
         &path,
         u64::from(budget_secs.max(5)),
         None,

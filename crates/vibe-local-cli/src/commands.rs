@@ -70,11 +70,11 @@ pub fn reference_profile(hw: &vibe_local_core::HardwareReport) -> &'static str {
 }
 
 pub struct BenchOutcome {
-    pub result: vibe_local_engine::VibeMarkResult,
+    pub result: vibe_local_engine::VibeBenchResult,
     pub entry: CatalogEntry,
 }
 
-/// Run VibeMark on a local GGUF (or resolve+download a HF model id first).
+/// Run Vibe Bench on a local GGUF (or resolve+download a HF model id first).
 /// [device] is the measured identity of the machine the run happens on;
 /// `None` (CLI) falls back to [reference_profile] plus the measured CPU
 /// model string as the device label.
@@ -124,12 +124,12 @@ pub fn bench(
         cache_type_k: None,
         cache_type_v: None,
     })?;
-    let result = engine.vibemark(budget_secs)?;
+    let result = engine.vibebench(budget_secs)?;
     engine.unload();
 
     {
         let guard = db.lock().unwrap();
-        guard.insert_vibemark(
+        guard.insert_vibebench(
             &result.model,
             &result.backend,
             &result.engine,
@@ -213,7 +213,7 @@ fn resolve_target(
 
 fn build_bench_entry(
     info: &gguf::GgufInfo,
-    result: &vibe_local_engine::VibeMarkResult,
+    result: &vibe_local_engine::VibeBenchResult,
     hw: &vibe_local_core::HardwareReport,
     db: &SharedDb,
     profile: &str,
@@ -475,8 +475,8 @@ pub fn print_inspection(info: &gguf::GgufInfo) {
     }
 }
 
-pub fn print_vibemark(r: &vibe_local_engine::VibeMarkResult) {
-    println!("VibeMark — {} [{} / {}]", r.model, r.backend, r.engine);
+pub fn print_vibebench(r: &vibe_local_engine::VibeBenchResult) {
+    println!("Vibe Bench — {} [{} / {}]", r.model, r.backend, r.engine);
     println!("  Prefill:   {:>10.1} tok/s", r.prefill_tps);
     println!("  Decode:    {:>10.1} tok/s", r.decode_tps);
     println!("  TTFT:      {:>10.1} ms", r.ttft_ms);
@@ -611,7 +611,7 @@ mod tests {
         info.quant = "Q4_K_M".into();
         info.architecture = "qwen2".into();
         info.file_size_bytes = 4_680_000_000;
-        let result = vibe_local_engine::VibeMarkResult {
+        let result = vibe_local_engine::VibeBenchResult {
             model: "Test-7B-Q4_K_M.gguf".into(),
             backend: "vulkan".into(),
             engine: "llama-server".into(),
@@ -648,7 +648,7 @@ mod tests {
         assert!(entry.pillars.contains_key("latency_thermal_efficiency"));
         assert!(entry.vibe_quality_score.is_some());
         // The entry JSON round-trips through the submit path (this is the
-        // exact shape the Android app submits after a VibeMark run).
+        // exact shape the Android app submits after a Vibe Bench run).
         let resubmitted: vibe_local_core::CatalogEntry = serde_json::from_value(json).unwrap();
         assert_eq!(resubmitted.hardware_profile, "rx580_vulkan");
         assert_eq!(resubmitted.device.as_deref(), Some(hw.cpu_model.as_str()));

@@ -49,7 +49,7 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Run the 15-second VibeMark speed benchmark on a GGUF file or HF model id
+    /// Run the 15-second Vibe Bench speed benchmark on a GGUF file or HF model id
     Bench {
         target: String,
         /// Submit the measured entry to a Vibe-Link server, e.g. http://127.0.0.1:20129
@@ -170,7 +170,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     }))?
                 );
             } else {
-                commands::print_vibemark(&outcome.result);
+                commands::print_vibebench(&outcome.result);
             }
         }
         Command::Serve {
@@ -231,7 +231,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             if vibe_local_engine::supervisor::find_llama_server(None, None).is_none() {
                 println!(
-                    "  NOTE: llama-server not found — chat/VibeMark use the deterministic builtin micro-eval engine."
+                    "  NOTE: llama-server not found — chat/Vibe Bench use the deterministic builtin micro-eval engine."
                 );
                 println!(
                     "        Set VIBE_LLAMA_SERVER or install llama.cpp for full LLM inference."

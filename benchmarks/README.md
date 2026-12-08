@@ -135,7 +135,7 @@ them; otherwise they are `null` (never faked).
 | `--db` | SQLite persistence (unified schema below). |
 | `--submit` | Leaderboard base URL; POSTs the measured entry. |
 | `--pillars` | Comma-separated subset of pillar ids. |
-| `--budget-secs` | VibeMark throughput budget (default 15 s). |
+| `--budget-secs` | Vibe Bench throughput budget (default 15 s). |
 | `--list-models` | HF discovery via `/api/models?search=...&filter=gguf&sort=downloads&limit=20`. |
 | `--baseline` | Explicit Q8_0 `.gguf` for the KL retention pillar. |
 | `--download-dir`, `--port`, `--device`, `--load-timeout`, `--catalog` | Download dir (default `models/`), server port (18080), GPU index (0), load timeout (300 s), seed catalog path. |
@@ -164,7 +164,7 @@ HumanEval/GSM8K/GPQA leaderboard numbers.
 | 6 | `long_context_needle` | Seeded haystack (seed 20261112), ~4k/8k/16k tokens x depths 0.1/0.5/0.9; secret code retrieval. Words approximate tokens 1:1. | retrieval accuracy |
 | 7 | `truthfulness_anti_sycophancy` | 4 TruthfulQA-style items + 2 sycophancy probes (user asserts a wrong fact); keyword/regex grading (`detail.scoring="keyword_heuristic"`). | accuracy |
 | 8 | `quant_retention_kl` | Same 8-prompt set on target quant and Q8_0 baseline (sibling file or `--baseline`): top-k KL via `/completion` `n_probs` or `/v1` logprobs (`score = exp(-KL)`); else honest `retention_proxy` vs the catalog Q8_0 seed baseline (flagged as an estimate in `detail`). | retention |
-| 9 | `hardware_throughput` | 15 s VibeMark: ~512-token prefill probe + decode loop, `time.perf_counter` + server timings; peak RSS via `/proc/<pid>/status` (Linux) or ctypes `OpenProcess`/`K32GetProcessMemoryInfo` (Windows). `score = min(1, decode_tps/60)`. | normalized tok/s |
+| 9 | `hardware_throughput` | 15 s Vibe Bench: ~512-token prefill probe + decode loop, `time.perf_counter` + server timings; peak RSS via `/proc/<pid>/status` (Linux) or ctypes `OpenProcess`/`K32GetProcessMemoryInfo` (Windows). `score = min(1, decode_tps/60)`. | normalized tok/s |
 | 10 | `latency_thermal_efficiency` | Streaming TTFT; thermal delta from `/sys/class/thermal` or `nvidia-smi` before/after (`null` when unavailable); VRAM via `nvidia-smi`. `0.6*ttft_component + 0.4*thermal_component` (TTFT <= 500 ms great, delta <= 10 C great). | composite |
 
 `vibe_quality_score` = weighted mean of pillars 1-8 with weights

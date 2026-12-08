@@ -23,7 +23,7 @@ use vibe_local_types::{
 use crate::backend::BackendKind;
 use crate::microeval::{MicroEval, strip_think, tokenize, truncate_to_tokens};
 use crate::thermal::{ThermalGovernor, ThermalState};
-use crate::vibemark::{self, ProbeOutcome, VibeMarkResult};
+use crate::vibebench::{self, ProbeOutcome, VibeBenchResult};
 
 pub const DEFAULT_IDLE_SECS: u64 = 300;
 pub const DEFAULT_INTERNAL_PORT: u16 = 20130;
@@ -115,7 +115,7 @@ impl LoadRequest {
     /// Rejects out-of-range or unknown advanced parameters with a
     /// field-naming error. Called by `load_model` before anything is
     /// spawned, so every load path (JNI, CLI `/api/load`, prewarm,
-    /// VibeMark) gets the same check. Absent fields are always valid.
+    /// Vibe Bench) gets the same check. Absent fields are always valid.
     pub fn validate(&self) -> anyhow::Result<()> {
         if let Some(n) = self.n_batch {
             anyhow::ensure!((1..=4096).contains(&n), "n_batch must be 1..=4096, got {n}");
@@ -162,7 +162,7 @@ impl LoadRequest {
     }
 
     /// Lenient construction from a JSON object, for the CLI routes that
-    /// build a request field-by-field (VibeMark, prewarm): absent fields
+    /// build a request field-by-field (Vibe Bench, prewarm): absent fields
     /// take the serde defaults and wrong-typed fields fall back to the
     /// default instead of failing the whole request. The strict
     /// `/api/load` path keeps using `serde_json::from_str`, which
@@ -725,9 +725,9 @@ enum EngineCommand {
         sampling: SamplingParams,
         resp: SyncSender<anyhow::Result<ChatReply>>,
     },
-    VibeMark {
+    VibeBench {
         budget_secs: u64,
-        resp: SyncSender<anyhow::Result<VibeMarkResult>>,
+        resp: SyncSender<anyhow::Result<VibeBenchResult>>,
     },
     Embeddings {
         inputs: Vec<String>,
@@ -944,9 +944,9 @@ impl Engine {
         )
     }
 
-    pub fn vibemark(&self, budget_secs: u64) -> anyhow::Result<VibeMarkResult> {
+    pub fn vibebench(&self, budget_secs: u64) -> anyhow::Result<VibeBenchResult> {
         self.call(
-            |tx| EngineCommand::VibeMark {
+            |tx| EngineCommand::VibeBench {
                 budget_secs,
                 resp: tx,
             },
@@ -1139,7 +1139,7 @@ fn worker_loop(
                     };
                     let _ = resp.send(result);
                 }
-                EngineCommand::VibeMark { budget_secs, resp } => {
+                EngineCommand::VibeBench { budget_secs, resp } => {
                     thermal.poll();
                     let result = match loaded.as_mut() {
                         None => Err(anyhow::anyhow!(
@@ -1150,7 +1150,7 @@ fn worker_loop(
                         )),
                         Some(model) => {
                             model.last_activity = Instant::now();
-                            run_vibemark(model, budget_secs, &micro, config.internal_port)
+                            run_vibebench(model, budget_secs, &micro, config.internal_port)
                         }
                     };
                     let _ = resp.send(result);
@@ -1536,7 +1536,7 @@ fn chat_with(
     })
 }
 
-/// One inference probe used by VibeMark. `stream` requests TTFT measurement.
+/// One inference probe used by Vibe Bench. `stream` requests TTFT measurement.
 fn probe(
     model: &LoadedModel,
     prompt: &str,
@@ -1692,12 +1692,12 @@ fn embed_with(model: &LoadedModel, inputs: &[String], port: u16) -> anyhow::Resu
     })
 }
 
-fn run_vibemark(
+fn run_vibebench(
     model: &mut LoadedModel,
     budget_secs: u64,
     micro: &MicroEval,
     port: u16,
-) -> anyhow::Result<VibeMarkResult> {
+) -> anyhow::Result<VibeBenchResult> {
     let model_name = std::path::Path::new(&model.req.path)
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -1711,7 +1711,7 @@ fn run_vibemark(
             None => util::process_rss_mb(std::process::id()),
         }
     };
-    let result = vibemark::run(
+    let result = vibebench::run(
         budget_secs,
         &model_name,
         &backend,

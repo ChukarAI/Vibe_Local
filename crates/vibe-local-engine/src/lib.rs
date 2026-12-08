@@ -3,7 +3,7 @@
 //! Local GGUF inference management: `llama-server` process supervision with
 //! Vulkan/CUDA/CPU backend selection, a deterministic built-in micro-eval
 //! fallback engine, idle auto-unload (default 300s), a thermal governor
-//! (42°C throttle / 45°C pause) and the 15-second VibeMark speed benchmark.
+//! (42°C throttle / 45°C pause) and the 15-second Vibe Bench speed benchmark.
 //!
 //! Licensed under Apache-2.0.
 
@@ -19,7 +19,7 @@ pub mod npu;
 pub mod sdt;
 pub mod supervisor;
 pub mod thermal;
-pub mod vibemark;
+pub mod vibebench;
 
 pub use backend::{
     BackendError, BackendKind, InferenceBackend, ModelManifest, bitnet_compiled, npu_compiled,
@@ -37,7 +37,7 @@ pub use supervisor::{
     MAX_EMBED_INPUTS, SamplingParams,
 };
 pub use thermal::{ThermalGovernor, ThermalState};
-pub use vibemark::VibeMarkResult;
+pub use vibebench::VibeBenchResult;
 
 /// The OS name the ported host-support tables take: `"macos"` /
 /// `"windows"` / `"linux"`, or `"other"` for any host where none of those

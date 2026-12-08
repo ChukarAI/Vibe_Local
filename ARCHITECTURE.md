@@ -20,7 +20,7 @@ This document describes the system design of Vibe Local: a zero-cloud local infe
    │ supervisor (llama-server)│─────────────▶│ hardware  recommender        │
    │ microeval (deterministic)│  depends on  │ hf_crawler  gguf parser      │
    │ thermal governor         │              │ catalog math  db (SQLite)    │
-   │ vibemark (15s benchmark) │              │ util (FNV-1a, time, RSS)     │
+   │ vibebench (15s benchmark) │              │ util (FNV-1a, time, RSS)     │
    └──────────────────────────┘              └──────────────────────────────┘
                  ▲                                            ▲
                  │              ┌─────────────────────────────┘
@@ -185,7 +185,7 @@ settings(key, value)
 
 ### 3.2 Micro-eval (`microeval.rs`)
 
-Deterministic extractive reasoner: shunting-yard arithmetic evaluator (+ − × ÷ % ^, parens, unary minus), frequency-ranked keyword extraction, sentence-overlap extractive answering, structured echo fallback. Same input → same output, always. Used for pipeline validation and as a measurable VibeMark workload when llama.cpp is absent. `strip_think()` removes `<think>…</think>` (incl. unclosed trailing blocks).
+Deterministic extractive reasoner: shunting-yard arithmetic evaluator (+ − × ÷ % ^, parens, unary minus), frequency-ranked keyword extraction, sentence-overlap extractive answering, structured echo fallback. Same input → same output, always. Used for pipeline validation and as a measurable Vibe Bench workload when llama.cpp is absent. `strip_think()` removes `<think>…</think>` (incl. unclosed trailing blocks).
 
 Also hosts `deterministic_embedding(text, dim)`: an FNV-1a hash projection of the tokenized, lowercased input into `dim` buckets (splitmix64 expansion, signed updates), L2-normalized. It is the builtin fallback behind `POST /v1/embeddings` and the `embed_batch` verify mode — deterministic on every platform, and never presented as a semantic model embedding.
 
@@ -193,7 +193,7 @@ Also hosts `deterministic_embedding(text, dim)`: an FNV-1a hash projection of th
 
 Real sensors: Linux/Android `/sys/class/thermal/thermal_zone*/temp` (CPU/SoC zones, battery excluded), Windows WMI `MSAcpi_ThermalZoneTemperature` via PowerShell (tenths of Kelvin), macOS `osx-cpu-temp` when present. Android injects readings through JNI `setThermalReading`. States: **≥42°C Throttled** (25ms inter-token delay, halved max_tokens), **≥45°C Paused** (requests rejected), resume <43°C (hysteresis). No sensor → `NoSensor`, never fabricated values.
 
-### 3.4 VibeMark (`vibemark.rs`)
+### 3.4 Vibe Bench (`vibebench.rs`)
 
 15-second budget (clamped 5–120): prefill probe (~512-token fixed prompt, `n_predict=1`, llama.cpp `timings.prompt_ms`), streaming TTFT probe (time to first SSE content chunk), decode probe sized to the remaining budget. Peak RAM sampled from the child process (`K32GetProcessMemoryInfo` / `/proc/<pid>/status` VmHWM / `ps`). Output: `{prefill_tps, decode_tps, ttft_ms, peak_ram_mb, duration_s, provenance:"measured"}`.
 
@@ -227,7 +227,7 @@ Real sensors: Linux/Android `/sys/class/thermal/thermal_zone*/temp` (CPU/SoC zon
 
 ### 4.3 CLI (`main.rs`)
 
-`scan`, `discover`, `inspect-gguf`, `bench` (resolves HF ids → trusted quant download → VibeMark → optional `--submit`), `serve` (`--port/--lan/--token/--idle`, global `--portable/--db`), `leaderboard` (live server first, local DB fallback), `cluster` (§14). `bench --submit` merges quality pillars from the matching seed entry **labeled per-pillar `source: seed_estimate`**, while throughput pillars are genuinely measured; entries without quality pillars carry provenance `throughput_only`.
+`scan`, `discover`, `inspect-gguf`, `bench` (resolves HF ids → trusted quant download → Vibe Bench → optional `--submit`), `serve` (`--port/--lan/--token/--idle`, global `--portable/--db`), `leaderboard` (live server first, local DB fallback), `cluster` (§14). `bench --submit` merges quality pillars from the matching seed entry **labeled per-pillar `source: seed_estimate`**, while throughput pillars are genuinely measured; entries without quality pillars carry provenance `throughput_only`.
 
 ## 5. JNI bridge (`vibe-local-jni`)
 
@@ -235,7 +235,7 @@ Real sensors: Linux/Android `/sys/class/thermal/thermal_zone*/temp` (CPU/SoC zon
 
 ## 6. Android app (`android/`)
 
-Kotlin + Jetpack Compose, Material 3 Obsidian Dark (`#090A0F` / `#131620`). Tabs: Scan & Match, 10-Pillar Leaderboard, VibeMark, Chat & Vibe-Link LAN Worker, Vibe Grid. Guards: `LmkdMemoryGuard` (MemoryInfo polling + 512MB margin + trim-memory unload), `ThermalGovernor` (PowerManager listener → native `setThermalReading`), `VibeLinkForegroundService` (dataSync, notification, wake lock), `AutoUnloadIdleTimer` (300s default). LAN toggle generates a `SecureRandom` token and starts the token-gated server; HTTP fallback when the native lib is unavailable.
+Kotlin + Jetpack Compose, Material 3 Obsidian Dark (`#090A0F` / `#131620`). Tabs: Scan & Match, 10-Pillar Leaderboard, Vibe Bench, Chat & Vibe-Link LAN Worker, Vibe Grid. Guards: `LmkdMemoryGuard` (MemoryInfo polling + 512MB margin + trim-memory unload), `ThermalGovernor` (PowerManager listener → native `setThermalReading`), `VibeLinkForegroundService` (dataSync, notification, wake lock), `AutoUnloadIdleTimer` (300s default). LAN toggle generates a `SecureRandom` token and starts the token-gated server; HTTP fallback when the native lib is unavailable.
 
 ## 7. Benchmark suite (`benchmarks/`)
 
@@ -251,7 +251,7 @@ Vanilla JS under strict CSP: zero `innerHTML`, all DOM via `createElement`/`text
 vibe-local bench Qwen2.5-Coder-7B
   → hf_crawler.discover (SSRF-guarded) → pick trusted Q4_K_M → download to models/
   → gguf.parse_file (header validation + RAM estimates) → gguf_inspections
-  → engine.load (llama-server or builtin) → engine.vibemark(15s)
+  → engine.load (llama-server or builtin) → engine.vibebench(15s)
   → vibemark_runs + benchmarks(hardware_throughput, latency_thermal_efficiency)
   → catalog_entries(measured)  [quality pillars inherited from seeds, labeled]
   → optional POST /api/leaderboard/submit → remote Vibe-Link node
@@ -416,7 +416,7 @@ live on the reference host (only RX 580 reported).
   process — no repeated multi-second PowerShell stalls per request.
 - **8 HTTP workers** (was 4) so slow routes (vibemark, discover, chat)
   cannot starve `/api/status`; **single-flight guards**: a second
-  concurrent VibeMark or prewarm gets `409` instead of queueing.
+  concurrent Vibe Bench run or prewarm gets `409` instead of queueing.
 
 ### 16.2 Speculative decoding, auto-context, prewarm
 
@@ -477,7 +477,7 @@ bounds, replica speed-learning identity, monotonic-to-wall-clock last-seen
 reconstruction, unreadable-battery skipping, backbone-promotion host-paging
 re-pinning, percent-decoded query parameters, UDP discovery responder/probe,
 end-to-end capability routing with unknown-label 400), cli 34 (prewarm
-202/200/409 + concurrent-VibeMark 409 under a live benchmark, DNS-rebinding
+202/200/409 + concurrent Vibe Bench run 409 under a live benchmark, DNS-rebinding
 Host guard, thermal plausibility window, unsafe job-id rejection,
 multi-turn `/v1` chat with reply-carried model id, UTF-8 truncation, 8 MiB
 body-limit 413 semantics, mDNS multi-question/compression-pointer parsing,
@@ -614,7 +614,7 @@ SO_REUSEADDR coexistence), jni 5
 - **Task 7 — Android UI rewrite (navigation, models, assistants,
   settings)**: the app keeps the Obsidian Dark theme and all five bottom
   tabs, and gains a navigation drawer with nine destinations (Chat,
-  Models, Assistants, Scan & Match, Leaderboard, VibeMark, Vibe Grid,
+  Models, Assistants, Scan & Match, Leaderboard, Vibe Bench, Vibe Grid,
   Settings, App Info) plus the chat history in the drawer (grouped
   Pinned / Today / Yesterday / This week / Last week / Older; pin /
   rename / duplicate / export / delete per session, multi-select
@@ -639,10 +639,10 @@ SO_REUSEADDR coexistence), jni 5
   (`VibeRepository.setRemoteHost` + token) because the engine keeps
   exactly one. Settings holds model defaults (ngl/ctx/draft), the HF
   token, idle auto-unload, remote host/token, the local API server card
-  (the LAN worker), display options and storage paths. VibeMark gains
+  (the LAN worker), display options and storage paths. Vibe Bench gains
   saved-runs history (share/delete/clear) and a device-info card.
   Vibe Grid, the recommender, the 10-pillar benchmark and leaderboard,
-  VibeMark, the thermal/memory guards, vision/embeddings, ternary and
+  Vibe Bench, the thermal/memory guards, vision/embeddings, ternary and
   SDT scaffolding all stay first-class and unchanged by the rewrite.
   Deliberately NOT built: voice input/TTS/hands-free (needs on-device
   Whisper/TTS engines), full Markdown rendering (no library; code
@@ -699,10 +699,10 @@ SO_REUSEADDR coexistence), jni 5
   `cache_type_k` / `cache_type_v` (validated in `LoadRequest::validate`,
   forwarded by the pure `server_args()`; Kotlin `AppPrefs` +
   `VibeRepository.loadModelWithDefaults` + a collapsed-by-default
-  Settings card; VibeMark keeps its fixed load protocol so results
+  Settings card; Vibe Bench keeps its fixed load protocol so results
   stay comparable); (C) local-import conflict dialog (Replace / Keep
   both / Cancel — the import no longer silently overwrites); (D)
-  Models refresh button; (E) VibeMark run-length picker (15/30/60 s,
+  Models refresh button; (E) Vibe Bench run-length picker (15/30/60 s,
   submitted with the run); (F) App Info copy-version button (the build
   number was already shown); (G) pal templates — Assistant / Roleplay
   (seeded system prompt, greeting, suggested prompts); (H) a single

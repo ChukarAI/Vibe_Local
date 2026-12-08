@@ -285,7 +285,7 @@ pub fn start_server(config: ServerConfig) -> anyhow::Result<Arc<ServerHandle>> {
     let state = Arc::new(AppState {
         config: config.clone(),
         stop: Arc::clone(&stop),
-        vibemark_running: AtomicBool::new(false),
+        vibebench_running: AtomicBool::new(false),
         prewarm_running: Arc::new(AtomicBool::new(false)),
         activity: ActivityLog::new(),
     });
@@ -317,7 +317,7 @@ pub fn start_server(config: ServerConfig) -> anyhow::Result<Arc<ServerHandle>> {
 struct AppState {
     config: ServerConfig,
     stop: Arc<AtomicBool>,
-    vibemark_running: AtomicBool,
+    vibebench_running: AtomicBool,
     prewarm_running: Arc<AtomicBool>,
     activity: ActivityLog,
 }
@@ -710,20 +710,20 @@ fn route(
             // Only one benchmark at a time: a second request gets 409
             // immediately instead of occupying another worker thread.
             if state
-                .vibemark_running
+                .vibebench_running
                 .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
                 .is_err()
             {
-                return Ok(err_json(409, "a VibeMark run is already in progress"));
+                return Ok(err_json(409, "a Vibe Bench run is already in progress"));
             }
-            let result = vibemark_route(request, state);
-            state.vibemark_running.store(false, Ordering::SeqCst);
+            let result = vibebench_route(request, state);
+            state.vibebench_running.store(false, Ordering::SeqCst);
             result
         }
         (Method::Get, "/api/vibemark/latest") => {
             let db = state.config.db.lock().unwrap();
             Ok(ok_json(
-                json!({"ok": true, "result": db.latest_vibemark()?}),
+                json!({"ok": true, "result": db.latest_vibebench()?}),
             ))
         }
         (Method::Get, "/v1/models") => {
@@ -1024,7 +1024,7 @@ trait ThroughputBackend {
 
 /// Body of POST /api/vibemark, split out so the 409 concurrency guard can
 /// reset its flag on every exit path (including errors).
-fn vibemark_route(request: &mut Request, state: &AppState) -> HttpResult {
+fn vibebench_route(request: &mut Request, state: &AppState) -> HttpResult {
     let body = read_body(request)?;
     let value: serde_json::Value = if body.trim().is_empty() {
         json!({})
@@ -1041,9 +1041,9 @@ fn vibemark_route(request: &mut Request, state: &AppState) -> HttpResult {
         }
     }
     let budget = value["budget_secs"].as_u64().unwrap_or(15);
-    let result = state.config.engine.vibemark(budget)?;
+    let result = state.config.engine.vibebench(budget)?;
     let db = state.config.db.lock().unwrap();
-    db.insert_vibemark(
+    db.insert_vibebench(
         &result.model,
         &result.backend,
         &result.engine,
@@ -1658,7 +1658,7 @@ mod tests {
     }
 
     #[test]
-    fn prewarm_and_vibemark_concurrency_guards() {
+    fn prewarm_and_vibebench_concurrency_guards() {
         let (_h, base) = test_state(false, None);
         if vibe_local_engine::supervisor::find_llama_server(None, None).is_some() {
             return; // synthetic GGUFs only load in builtin mode
@@ -1705,7 +1705,7 @@ mod tests {
             |path: &str, body: serde_json::Value| post_status(format!("{base}{path}"), body, 30);
         // path is required.
         assert_eq!(post_json("/api/prewarm", json!({})).0, 400);
-        // Hold the engine worker with a VibeMark run (~6s builtin budget).
+        // Hold the engine worker with a Vibe Bench run (~6s builtin budget).
         let base2 = base.clone();
         let pa = paths[0].clone();
         let mark = std::thread::spawn(move || {
@@ -1717,7 +1717,7 @@ mod tests {
             .0
         });
         std::thread::sleep(Duration::from_millis(1000));
-        // Concurrent VibeMark -> 409.
+        // Concurrent Vibe Bench -> 409.
         assert_eq!(post_json("/api/vibemark", json!({})).0, 409);
         // Prewarm a different model while the engine is busy: both requests
         // race for the prewarm slot; one wins (202 queued), the other gets 409.
@@ -1744,7 +1744,7 @@ mod tests {
         }
         assert_eq!(accepted, 1, "expected exactly one 202");
         assert_eq!(rejected, 1, "expected exactly one 409");
-        // First VibeMark completes normally.
+        // First Vibe Bench completes normally.
         assert_eq!(mark.join().unwrap(), 200);
         // Background prewarm settles; repeating it reports already_loaded.
         let deadline = std::time::Instant::now() + Duration::from_secs(15);

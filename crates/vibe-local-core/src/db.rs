@@ -260,7 +260,7 @@ impl Db {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn insert_vibemark(
+    pub fn insert_vibebench(
         &self,
         model_id: &str,
         backend: &str,
@@ -279,7 +279,7 @@ impl Db {
         Ok(self.conn.last_insert_rowid())
     }
 
-    pub fn latest_vibemark(&self) -> anyhow::Result<Option<serde_json::Value>> {
+    pub fn latest_vibebench(&self) -> anyhow::Result<Option<serde_json::Value>> {
         let mut stmt = self.conn.prepare(
             "SELECT ts, model_id, backend, engine, prefill_tps, decode_tps, ttft_ms, peak_ram_mb, duration_s
              FROM vibemark_runs ORDER BY id DESC LIMIT 1",
@@ -465,7 +465,7 @@ mod tests {
     }
 
     #[test]
-    fn benchmark_and_vibemark_persistence() {
+    fn benchmark_and_vibebench_persistence() {
         let db = Db::open_in_memory().unwrap();
         db.insert_benchmark(
             "M",
@@ -512,7 +512,7 @@ mod tests {
         );
         let rows = db.benchmark_rows("M").unwrap();
         assert_eq!(rows.len(), 1);
-        db.insert_vibemark(
+        db.insert_vibebench(
             "M",
             "vulkan",
             "llama-server",
@@ -523,7 +523,7 @@ mod tests {
             15.0,
         )
         .unwrap();
-        let vm = db.latest_vibemark().unwrap().unwrap();
+        let vm = db.latest_vibebench().unwrap().unwrap();
         assert_eq!(vm["decode_tps"], 30.0);
         assert_eq!(vm["provenance"], "measured");
     }

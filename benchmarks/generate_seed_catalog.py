@@ -48,7 +48,7 @@ PILLAR_LABELS = {
     "long_context_needle": "Long Context Needle Retrieval",
     "truthfulness_anti_sycophancy": "Truthfulness & Anti-Sycophancy",
     "quant_retention_kl": "Quantization Retention (KL / perplexity)",
-    "hardware_throughput": "Hardware Throughput (VibeMark)",
+    "hardware_throughput": "Hardware Throughput (Vibe Bench)",
     "latency_thermal_efficiency": "Latency & Thermal Efficiency",
 }
 
