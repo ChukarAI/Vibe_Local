@@ -30,6 +30,13 @@ class DownloadController(
     private val context: Context,
     private val dataDirs: DataDirManager,
     private val scope: CoroutineScope,
+    /**
+     * The configured Hugging Face token, read fresh on every download so a
+     * token change applies without restart. `null` when none is set.
+     * Sent only to Hugging Face hosts, per [DownloadAuth]: never leak it
+     * to another host (a foreign host answers 401 to an HF token).
+     */
+    private val hfToken: () -> String? = { null },
 ) {
 
     enum class Status { QUEUED, RUNNING, IMPORTING, DONE, FAILED }
@@ -86,6 +93,18 @@ class DownloadController(
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(true)
                 .setDestinationInExternalFilesDir(context, STAGING_DIR, filename)
+            // Gated models need the HF token; attach it only when the URL
+            // is a Hugging Face URL (DownloadAuth.buildAuthHeaders).
+            // Caveat (unverified on-device): DownloadManager follows the
+            // resolve-URL redirect to the file CDN itself; whether the
+            // header survives that redirect needs a device check against
+            // a gated model.
+            for ((name, value) in DownloadAuth.buildAuthHeaders(
+                listOf(candidate.downloadUrl),
+                hfToken(),
+            )) {
+                request.addRequestHeader(name, value)
+            }
             val id = manager.enqueue(request)
             activeIds[filename] = id
             meta[filename] = candidate

@@ -1143,6 +1143,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "vibe-local-download"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "vibe-local-engine"
 version = "0.1.0"
 dependencies = [

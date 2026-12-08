@@ -1,0 +1,17 @@
+[package]
+name = "vibe-local-download"
+description = "Download-extension auth rules (HF host check + bearer-token headers), ported from Atomic Chat extensions/download-extension/src/index.ts (Wave D, rust-anything Job 2, end state scaffold)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+# NOTE: serde_json is intentionally NOT the workspace dependency here: this
+# crate needs `preserve_order` (JS object key order is part of the port's
+# contract), and features unify across the workspace build, so this enables
+# `preserve_order` for every crate in the workspace — same as
+# vibe-local-sampling, which already enables it.
+serde_json = { version = "1", features = ["preserve_order"] }
+url.workspace = true

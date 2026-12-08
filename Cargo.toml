@@ -8,6 +8,7 @@ members = [
     "crates/vibe-local-cluster",
     "crates/vibe-local-types",
     "crates/vibe-local-sampling",
+    "crates/vibe-local-download",
 ]
 
 [workspace.package]
