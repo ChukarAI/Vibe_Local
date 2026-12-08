@@ -10,6 +10,8 @@
 pub mod backend;
 #[cfg(feature = "backend-bitnet")]
 pub mod bitnet;
+pub mod decision;
+pub mod embedding;
 pub mod microeval;
 #[cfg(any(feature = "backend-npu-android", feature = "backend-npu-windows"))]
 pub mod npu;
@@ -36,3 +38,19 @@ pub use supervisor::{
 };
 pub use thermal::{ThermalGovernor, ThermalState};
 pub use vibemark::VibeMarkResult;
+
+/// The OS name the ported host-support tables take: `"macos"` /
+/// `"windows"` / `"linux"`, or `"other"` for any host where none of those
+/// three flags is set — including Android, where the reference app's
+/// desktop globals were never defined.
+pub(crate) fn current_host_os() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "macos"
+    } else if cfg!(target_os = "windows") {
+        "windows"
+    } else if cfg!(target_os = "linux") {
+        "linux"
+    } else {
+        "other"
+    }
+}

@@ -57,6 +57,12 @@ pub struct LoadRequest {
     /// `builtin-microeval`), so this flag is a no-op without llama-server.
     #[serde(default, skip_serializing_if = "is_false")]
     pub embedding: bool,
+    /// Pooling for embedding loads (`--pooling`): "mean" | "cls" | "last".
+    /// None = the model's own pooling (llama-server default). Set only by
+    /// the embedding activation (`crate::embedding::load_request`); chat
+    /// loads never set it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pooling: Option<String>,
     /// Which runtime serves this model. `None` (default) = the legacy
     /// llama-server path. Any non-`Llama` kind is rejected by `load_model`
     /// until that backend's execution is wired: the supervisor only knows
@@ -102,6 +108,8 @@ pub struct LoadRequest {
 pub const CACHE_TYPES: &[&str] = &["f32", "f16", "bf16", "q8_0", "q4_0", "q4_1", "iq4_nl"];
 /// Flash-attention modes llama-server accepts for `--flash-attn`.
 pub const FLASH_ATTN_MODES: &[&str] = &["auto", "on", "off"];
+/// Pooling modes the embedding activation forwards for `--pooling`.
+pub const POOLING_MODES: &[&str] = &["mean", "cls", "last"];
 
 impl LoadRequest {
     /// Rejects out-of-range or unknown advanced parameters with a
@@ -144,6 +152,12 @@ impl LoadRequest {
                 );
             }
         }
+        if let Some(p) = &self.pooling {
+            anyhow::ensure!(
+                POOLING_MODES.contains(&p.as_str()),
+                "pooling must be one of mean|cls|last, got {p}"
+            );
+        }
         Ok(())
     }
 
@@ -164,6 +178,7 @@ impl LoadRequest {
             draft_max: value["draft_max"].as_u64().map(|v| v as u32),
             mmproj_path: value["mmproj_path"].as_str().map(String::from),
             embedding: value["embedding"].as_bool().unwrap_or(false),
+            pooling: value["pooling"].as_str().map(String::from),
             backend_kind: serde_json::from_value::<Option<BackendKind>>(
                 value["backend_kind"].clone(),
             )
@@ -806,6 +821,40 @@ impl Engine {
         self.call(|tx| EngineCommand::Load(req, tx), Duration::from_secs(180))
     }
 
+    /// Load a catalog embedding model: refuse first when the model's
+    /// `min_engine` is newer than the installed engine build, then build
+    /// the request from the catalog entry and load it. `data_dir` is the
+    /// folder the `embedding/models/<id>/` tree lives under;
+    /// `version_backend` is the installed engine's build tag (e.g.
+    /// `b11454/macos-arm64`), or `None` when it is not known (unknown
+    /// reads as ready — the ported floor only bites when both sides are
+    /// known). See `crate::embedding`.
+    pub fn load_embedding_model(
+        &self,
+        model: serde_json::Value,
+        data_dir: &Path,
+        version_backend: Option<String>,
+    ) -> anyhow::Result<()> {
+        crate::embedding::check_readiness(&model, version_backend.as_deref())?;
+        let req = crate::embedding::load_request(&model, data_dir)?;
+        self.load(req)
+    }
+
+    /// Load a catalog decision model: same shape as
+    /// [`load_embedding_model`](Self::load_embedding_model). A checkpoint
+    /// model resolves to its folder, which the stock engine cannot load —
+    /// that fails honestly in `load_model` (see `crate::decision`).
+    pub fn load_decision_model(
+        &self,
+        model: serde_json::Value,
+        data_dir: &Path,
+        version_backend: Option<String>,
+    ) -> anyhow::Result<()> {
+        crate::decision::check_readiness(&model, version_backend.as_deref())?;
+        let req = crate::decision::load_request(&model, data_dir)?;
+        self.load(req)
+    }
+
     pub fn unload(&self) {
         let (tx, rx) = sync_channel(1);
         if self.tx.send(EngineCommand::Unload(tx)).is_ok() {
@@ -1239,6 +1288,10 @@ fn server_args(req: &LoadRequest, internal_port: u16) -> Vec<String> {
     }
     if req.embedding {
         args.push("--embedding".into());
+    }
+    if let Some(pooling) = &req.pooling {
+        args.push("--pooling".into());
+        args.push(pooling.clone());
     }
     args
 }
@@ -2486,6 +2539,7 @@ mod tests {
             draft_max: None,
             mmproj_path: None,
             embedding: false,
+            pooling: None,
             backend_kind: None,
             n_batch: None,
             n_ubatch: None,
@@ -2645,6 +2699,10 @@ mod tests {
         );
         req.cache_type_v = Some("f16".into());
         assert!(req.validate().is_ok(), "a full valid set must validate");
+        req.pooling = Some("rank".into());
+        assert!(req.validate().unwrap_err().to_string().contains("pooling"));
+        req.pooling = Some("mean".into());
+        assert!(req.validate().is_ok(), "mean is a valid pooling");
     }
 
     #[test]
@@ -2681,6 +2739,7 @@ mod tests {
         req.flash_attn = Some("on".into());
         req.cache_type_k = Some("q8_0".into());
         req.cache_type_v = Some("q4_0".into());
+        req.pooling = Some("mean".into());
         let args = server_args(&req, 20129);
         let joined = args.join(" ");
         assert!(joined.contains("--batch-size 1024"), "{joined}");
@@ -2691,6 +2750,7 @@ mod tests {
         assert!(joined.contains("--flash-attn on"), "{joined}");
         assert!(joined.contains("--cache-type-k q8_0"), "{joined}");
         assert!(joined.contains("--cache-type-v q4_0"), "{joined}");
+        assert!(joined.contains("--pooling mean"), "{joined}");
         // Explicit false/true the other way round must NOT emit the flags.
         let mut req2 = req_for(4096, 0, "cpu");
         req2.use_mlock = Some(false);
@@ -2846,6 +2906,133 @@ mod tests {
             assert!(!status.has_vision);
             assert!(!status.has_embeddings);
         }
+        engine.shutdown();
+    }
+
+    #[test]
+    fn load_embedding_model_builtin() {
+        let dir = tempfile::tempdir().unwrap();
+        let model = serde_json::json!({
+            "id": "bge-m3",
+            "context": 1024,
+            "pooling": "mean",
+            "min_engine": "b11454",
+            "engine": "llamacpp-upstream",
+            "format": "gguf",
+            "files": [
+                {"path": "bge-m3-q8_0.gguf", "role": "model", "bytes": 600,
+                 "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+            ],
+        });
+        let engine = Engine::start(EngineConfig::default());
+        // The readiness floor refuses before anything is spawned.
+        let err = engine
+            .load_embedding_model(model.clone(), dir.path(), Some("b11443".into()))
+            .unwrap_err();
+        assert!(err.to_string().contains("b11454"), "{err}");
+        if find_llama_server(None, None).is_some() {
+            engine.shutdown();
+            return;
+        }
+        // The model file must exist for the load to proceed.
+        let err = engine
+            .load_embedding_model(model.clone(), dir.path(), Some("b11454".into()))
+            .unwrap_err();
+        assert!(err.to_string().contains("model file not found"), "{err}");
+        // With the file in place the catalog load succeeds in builtin
+        // mode and the status reports the embedding flag.
+        let model_dir = dir.path().join("embedding/models/bge-m3");
+        std::fs::create_dir_all(&model_dir).unwrap();
+        tiny_gguf(&model_dir, "bge-m3-q8_0.gguf");
+        engine
+            .load_embedding_model(model.clone(), dir.path(), Some("b11454".into()))
+            .unwrap();
+        let status = engine.status().unwrap();
+        assert!(status.has_embeddings);
+        assert!(
+            status
+                .loaded_model
+                .as_deref()
+                .unwrap()
+                .ends_with("embedding/models/bge-m3/bge-m3-q8_0.gguf")
+        );
+        assert!(crate::embedding::is_active(
+            status.loaded_model.as_deref(),
+            &model,
+            dir.path()
+        ));
+        engine.shutdown();
+    }
+
+    #[test]
+    fn load_decision_model_builtin() {
+        let dir = tempfile::tempdir().unwrap();
+        let model = serde_json::json!({
+            "id": "clef-flash",
+            "engine": "llamacpp-upstream",
+            "format": "gguf",
+            "context": 8192,
+            "min_engine": "b11418",
+            "files": [
+                {"path": "Clef-Flash-Q4_K_M.gguf", "role": "model", "bytes": 6000,
+                 "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+                {"path": "mmproj-Clef-Flash-Q8_0.gguf", "role": "mmproj", "bytes": 600,
+                 "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+            ],
+        });
+        let checkpoint = serde_json::json!({
+            "id": "laya-multilingual",
+            "engine": "llamacpp",
+            "format": "checkpoint",
+            "context": 1024,
+            "min_engine": "b10269-1.7.0",
+            "files": [],
+        });
+        let engine = Engine::start(EngineConfig::default());
+        // The readiness floor refuses before anything is spawned.
+        let err = engine
+            .load_decision_model(model.clone(), dir.path(), Some("b11370".into()))
+            .unwrap_err();
+        assert!(err.to_string().contains("b11418"), "{err}");
+        if find_llama_server(None, None).is_some() {
+            engine.shutdown();
+            return;
+        }
+        // A checkpoint model resolves to its folder, which the stock
+        // engine cannot load as a file.
+        let err = engine
+            .load_decision_model(checkpoint, dir.path(), None)
+            .unwrap_err();
+        assert!(err.to_string().contains("model file not found"), "{err}");
+        // The model file must exist for the load to proceed.
+        let err = engine
+            .load_decision_model(model.clone(), dir.path(), Some("b11418".into()))
+            .unwrap_err();
+        assert!(err.to_string().contains("model file not found"), "{err}");
+        // With both files in place the catalog load succeeds in builtin
+        // mode, with the projector reported as vision.
+        let model_dir = dir.path().join("decision/models/clef-flash");
+        std::fs::create_dir_all(&model_dir).unwrap();
+        tiny_gguf(&model_dir, "Clef-Flash-Q4_K_M.gguf");
+        tiny_gguf(&model_dir, "mmproj-Clef-Flash-Q8_0.gguf");
+        engine
+            .load_decision_model(model.clone(), dir.path(), Some("b11418".into()))
+            .unwrap();
+        let status = engine.status().unwrap();
+        assert!(status.has_vision);
+        assert!(!status.has_embeddings);
+        assert!(
+            status
+                .loaded_model
+                .as_deref()
+                .unwrap()
+                .ends_with("decision/models/clef-flash/Clef-Flash-Q4_K_M.gguf")
+        );
+        assert!(crate::decision::is_active(
+            status.loaded_model.as_deref(),
+            &model,
+            dir.path()
+        ));
         engine.shutdown();
     }
 

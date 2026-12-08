@@ -113,6 +113,7 @@ pub fn bench(
         draft_max: None,
         mmproj_path: None,
         embedding: false,
+        pooling: None,
         backend_kind: None,
         n_batch: None,
         n_ubatch: None,

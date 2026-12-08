@@ -13,6 +13,8 @@ serde.workspace = true
 serde_json.workspace = true
 ureq.workspace = true
 vibe-local-core.workspace = true
+vibe-local-decision.workspace = true
+vibe-local-embedding.workspace = true
 vibe-local-sampling.workspace = true
 vibe-local-types.workspace = true
 

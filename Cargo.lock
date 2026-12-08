@@ -1184,6 +1184,8 @@ dependencies = [
  "tempfile",
  "ureq",
  "vibe-local-core",
+ "vibe-local-decision",
+ "vibe-local-embedding",
  "vibe-local-sampling",
  "vibe-local-types",
 ]
