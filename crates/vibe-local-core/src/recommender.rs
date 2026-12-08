@@ -538,6 +538,42 @@ pub fn runtime_overhead_mb(spec: &ModelSpec, ctx: u64) -> u64 {
     (kv_mb + 384.0) as u64
 }
 
+/// The single ordering for the top-12 candidate list — the one place
+/// the ranking rule lives, so swapping it is one change in this function,
+/// not a hunt through [`recommend()`].
+///
+/// TEMPORARY rule (user-approved 2026-12-08, "biggest-fitting-first"):
+/// comfortable-fit candidates first, biggest file first, then tight-fit
+/// candidates (if any are ever admitted), biggest first; `wont_load`
+/// candidates sort last and never belong in the list. Today
+/// [`recommend()`] admits only comfortable candidates, so the list is
+/// simply biggest-first by `size_bytes`: the largest model that still
+/// fits comfortably sits on top, and a 7B that fits is no longer crowded
+/// out of the truncated list by 1.5B models. The crowding-out now runs
+/// the other way — the smallest models fall off the bottom of the list.
+///
+/// Ties in `size_bytes` keep registry order (stable sort).
+///
+/// Planned direction: Vibe Bench `vibe_quality_score` overall ranking —
+/// once the user connects it, this function's key changes and nothing
+/// else does. See ARCHITECTURE.md §2.2.
+pub fn order_candidates(candidates: &mut [Candidate], profile: &HardwareProfile) {
+    candidates.sort_by_key(|a| candidate_sort_key(a, profile));
+}
+
+/// Sort key for [`order_candidates`]: fit band first (comfortable 0,
+/// tight 1, wont_load / unknown 2), then file size descending.
+fn candidate_sort_key(c: &Candidate, profile: &HardwareProfile) -> (u8, std::cmp::Reverse<u64>) {
+    let fit_rank = match judge_memory_fit(c.size_bytes, profile) {
+        Some(MemoryFit::Comfortable) => 0,
+        Some(MemoryFit::Tight) => 1,
+        // WontLoad (or unknown size) sorts last; recommend() never
+        // admits it, so this arm is a guard, not a path.
+        _ => 2,
+    };
+    (fit_rank, std::cmp::Reverse(c.size_bytes))
+}
+
 pub fn recommend(hw: &HardwareReport) -> Recommendation {
     let Some(profile) = describe_hardware(hw) else {
         return Recommendation {
@@ -618,13 +654,10 @@ pub fn recommend(hw: &HardwareReport) -> Recommendation {
             });
         }
     }
-    // Best candidates first: smaller active set, then smaller footprint.
-    candidates.sort_by(|a, b| {
-        a.active_params_b
-            .partial_cmp(&b.active_params_b)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then(a.size_bytes.cmp(&b.size_bytes))
-    });
+    // Biggest-fitting-first (see order_candidates): the largest
+    // comfortable model on top, tight fits after (none admitted today),
+    // never wont_load. Then the top 12.
+    order_candidates(&mut candidates, &profile);
     candidates.truncate(12);
     Recommendation {
         tier: tier.id().into(),
@@ -817,12 +850,45 @@ mod tests {
                 .all(|c| c.size_bytes <= 6144 * 1024 * 1024)
         );
         assert!(rec.candidates.iter().all(|c| c.fit == "ram" && c.ngl == 0));
-        assert!(rec.candidates.iter().any(|c| c.model_id.contains("OLMoE")));
+        // Biggest-fitting-first: the largest comfortable file sits on top
+        // (Qwen2.5-Coder-7B Q6_K, ~6.3 GB), and the list is non-increasing
+        // in size — the ordering is the whole point of the top-12.
+        assert_eq!(rec.candidates[0].model_id, "Qwen2.5-Coder-7B-Instruct");
+        assert_eq!(rec.candidates[0].quant, "Q6_K");
         assert!(
             rec.candidates
-                .iter()
-                .any(|c| c.model_id.contains("Granite"))
+                .windows(2)
+                .all(|w| w[0].size_bytes >= w[1].size_bytes)
         );
+        // A 7B that fits surfaces above smaller models: Qwen2.5-Coder-7B
+        // Q4_K_M (~4.6 GB) is 8th in the list, ahead of every 3B/1.5B
+        // candidate (none of which makes the top 12 on this phone).
+        let pos_7b = rec
+            .candidates
+            .iter()
+            .position(|c| c.model_id == "Qwen2.5-Coder-7B-Instruct" && c.quant == "Q4_K_M")
+            .expect("7B Q4_K_M fits comfortably on 12 GiB and must surface");
+        assert_eq!(pos_7b, 7);
+        assert!(
+            rec.candidates.iter().all(|c| c.total_params_b >= 3.1),
+            "smallest models are crowded out of the top-12 by bigger fits"
+        );
+        // The crowding-out now runs the other way: Granite-3.1-3B still
+        // qualifies as a comfortable fit at unit level, but its biggest
+        // file (~2.35 GB) no longer makes the truncated list.
+        let profile = describe_hardware(&report).unwrap();
+        let granite_q5 = estimate_size_bytes(3.3, "Q5_K_M").unwrap();
+        assert_eq!(
+            judge_memory_fit(granite_q5, &profile),
+            Some(MemoryFit::Comfortable)
+        );
+        assert!(
+            !rec.candidates
+                .iter()
+                .any(|c| c.model_id.contains("Granite")),
+            "Granite fits but is crowded out of the top-12 by bigger models"
+        );
+        assert!(rec.candidates.iter().any(|c| c.model_id.contains("OLMoE")));
     }
 
     #[test]
@@ -836,10 +902,35 @@ mod tests {
         let rec = recommend(&with_gpu);
         assert_eq!(rec.tier, "ram_16");
         assert!(rec.candidates.iter().all(|c| c.fit == "ram" && c.ngl == 0));
+        // Biggest-fitting-first: the list is non-increasing in size, the
+        // largest comfortable file (Llama-3.1-8B Q8_0, ~8.5 GB) sits on
+        // top, and a 7B that fits surfaces above smaller models —
+        // Qwen2.5-Coder-7B Q8_0 is 2nd. Under the old smallest-first
+        // sort the 7B quants were crowded out of the truncated list by
+        // 1.5B models; now the crowding-out runs the other way (no
+        // sub-3B model makes the top 12 on this phone).
+        assert_eq!(rec.candidates[0].model_id, "Llama-3.1-8B-Instruct");
+        assert_eq!(rec.candidates[0].quant, "Q8_0");
+        assert!(
+            rec.candidates
+                .windows(2)
+                .all(|w| w[0].size_bytes >= w[1].size_bytes)
+        );
+        let pos_7b = rec
+            .candidates
+            .iter()
+            .position(|c| c.model_id == "Qwen2.5-Coder-7B-Instruct" && c.quant == "Q8_0")
+            .expect("7B Q8_0 fits comfortably on 16 GiB and must surface");
+        assert_eq!(pos_7b, 1);
+        assert!(
+            rec.candidates.iter().all(|c| c.total_params_b >= 3.1),
+            "smallest models are crowded out of the top-12 by bigger fits"
+        );
         // Qwen2.5-Coder-7B Q4_K_M (~4.6GB) is a comfortable fit on 16 GiB
-        // even though the top-12 list — sorted smallest-active-first —
-        // surfaces smaller models ahead of it (see the report: the
-        // unified sort crowds larger comfortable models out of the list).
+        // even though it still does not make this phone's top 12: twelve
+        // bigger comfortable files rank ahead of it, so it sits 14th of
+        // 50. Biggest-first surfaces the biggest 7B quants, not every
+        // 7B quant — the truncation still applies.
         let profile = describe_hardware(&with_gpu).unwrap();
         let q4_7b = estimate_size_bytes(7.6, "Q4_K_M").unwrap();
         assert_eq!(
@@ -847,9 +938,82 @@ mod tests {
             Some(MemoryFit::Comfortable)
         );
         assert!(
+            !rec.candidates
+                .iter()
+                .any(|c| c.model_id == "Qwen2.5-Coder-7B-Instruct" && c.quant == "Q4_K_M"),
+            "7B Q4_K_M is comfortable but 14th on 16 GiB — still truncated"
+        );
+        assert!(
             rec.candidates
                 .iter()
                 .all(|c| c.size_bytes <= 8192 * 1024 * 1024)
+        );
+    }
+
+    fn candidate(size_bytes: u64) -> Candidate {
+        Candidate {
+            model_id: format!("m-{size_bytes}"),
+            hf_repo: "test/repo".into(),
+            filename: format!("m-{size_bytes}.gguf"),
+            quant: "Q4_K_M".into(),
+            family: "dense".into(),
+            total_params_b: 1.0,
+            active_params_b: 1.0,
+            size_bytes,
+            download_url: "https://huggingface.co/test/repo/resolve/main/m.gguf".into(),
+            est_ram_mb: size_bytes / (1024 * 1024),
+            fit: "ram".into(),
+            ngl: 0,
+            reasons: vec![],
+            est_speedup_vs_dense_7b: 1.0,
+        }
+    }
+
+    #[test]
+    fn order_candidates_is_comfortable_first_biggest_first() {
+        // 10 GiB budget: comfortable ≤ 5120 MiB, tight ≤ 8704 MiB.
+        let profile = profile_for(10240);
+        let mib = |m: u64| m * 1024 * 1024;
+        let mut list = vec![
+            candidate(mib(1000)), // comfortable, small
+            candidate(mib(9000)), // wont_load — sorts last
+            candidate(mib(6000)), // tight, bigger
+            candidate(mib(5000)), // comfortable, biggest
+            candidate(mib(5500)), // tight, smaller
+        ];
+        order_candidates(&mut list, &profile);
+        assert_eq!(
+            list.iter().map(|c| c.size_bytes).collect::<Vec<_>>(),
+            vec![mib(5000), mib(1000), mib(6000), mib(5500), mib(9000)],
+            "comfortable first (biggest first), then tight (biggest first), wont_load last"
+        );
+    }
+
+    #[test]
+    fn seven_b_q4_does_not_fit_on_8_gib() {
+        // 8 GiB phone: comfortable cap is ~4 GiB, so 7B Q4_K_M (~4.6 GB)
+        // does not fit and must not surface — while the leaner 7B
+        // IQ4_XS (~4.0 GB) does.
+        let report = hw(8192, 5000, vec![], "cpu");
+        assert_eq!(classify_tier(&report), Some(Tier::Ram8));
+        let rec = recommend(&report);
+        assert_eq!(rec.tier, "ram_8");
+        assert!(
+            !rec.candidates
+                .iter()
+                .any(|c| c.model_id == "Qwen2.5-Coder-7B-Instruct" && c.quant == "Q4_K_M"),
+            "7B Q4_K_M is past the comfortable cap on 8 GiB"
+        );
+        assert!(
+            rec.candidates
+                .iter()
+                .any(|c| c.model_id == "Qwen2.5-Coder-7B-Instruct" && c.quant == "IQ4_XS"),
+            "7B IQ4_XS still fits comfortably on 8 GiB"
+        );
+        assert!(
+            rec.candidates
+                .iter()
+                .all(|c| c.size_bytes <= 4096 * 1024 * 1024)
         );
     }
 

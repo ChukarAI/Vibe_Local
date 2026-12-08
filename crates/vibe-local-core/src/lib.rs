@@ -24,7 +24,7 @@ pub use quant::{ActQuant, QuantFormat, SdtGranularity, SdtMetadata, SdtMode};
 pub use recommender::{
     ANDROID_LOAD_CEILING, ANDROID_MIN_RAM_MIB, COMFORTABLE_MEMORY_SHARE, HardwareProfile,
     MemoryFit, MemoryKind, Recommendation, Tier, classify_tier, describe_hardware,
-    judge_memory_fit, memory_ceiling_bytes, recommend, step_down_tier,
+    judge_memory_fit, memory_ceiling_bytes, order_candidates, recommend, step_down_tier,
 };
 
 /// Resolve the database path: explicit override > portable USB > default dir.
