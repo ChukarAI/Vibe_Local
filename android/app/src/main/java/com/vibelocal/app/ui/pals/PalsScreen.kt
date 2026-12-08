@@ -75,7 +75,7 @@ fun PalsScreen(
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
-        items(state.pals) { pal ->
+        items(state.pals, key = { it.id }) { pal ->
             SectionCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PalColorDot(colorHex = pal.colorHex)

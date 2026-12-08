@@ -262,7 +262,9 @@ fun MainScreen() {
                 drawerContainerColor = sidebarBackground(),
             ) {
                 DrawerContent(
-                    chatState = chatState,
+                    sessions = chatState.sessions,
+                    selectionMode = chatState.selectionMode,
+                    selectedSessionIds = chatState.selectedSessionIds,
                     destination = destination,
                     onNavigate = ::navigateTo,
                     onNewChat = {
@@ -312,36 +314,10 @@ fun MainScreen() {
                     .padding(padding),
             ) {
                 // Global safety banners (native fallback, thermal, memory).
-                val memory by container.memoryGuard.state.collectAsStateWithLifecycle()
-                val thermal by container.thermalGovernor.state.collectAsStateWithLifecycle()
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (!container.repository.nativeAvailable) {
-                        ErrorBanner(
-                            stringResource(R.string.banner_native_missing_title) + "\n" +
-                                stringResource(
-                                    R.string.banner_native_missing_detail,
-                                    container.repository.nativeLoadError ?: "?",
-                                ),
-                        )
-                    }
-                    if (thermal.inferencePaused) {
-                        WarningBanner(
-                            stringResource(R.string.banner_thermal_paused, thermalDescription(thermal)),
-                        )
-                    } else if (thermal.throttling) {
-                        WarningBanner(
-                            stringResource(R.string.banner_thermal_throttle, thermalDescription(thermal)),
-                        )
-                    }
-                    if (memory.lowMemory) {
-                        WarningBanner(stringResource(R.string.banner_low_memory))
-                    }
-                }
+                // Isolated in their own composable so the 2 s memory /
+                // 5 s thermal polls restart only this banner column —
+                // never the drawer or the screens below.
+                SafetyBanners(container)
 
                 Box(modifier = Modifier.weight(1f)) {
                     when (destination) {
@@ -417,10 +393,54 @@ fun MainScreen() {
     }
 }
 
+/**
+ * Global safety banners (native fallback, thermal, memory). This is a
+ * separate composable on purpose: it is the only place that reads the
+ * memory guard (2 s poll) and thermal governor (5 s poll) states, so
+ * those polls restart just this banner column — never the drawer or
+ * the screens. Before this, the reads lived in MainScreen's content
+ * lambda and every poll re-ran the whole content scope.
+ */
+@Composable
+private fun SafetyBanners(container: AppContainer) {
+    val memory by container.memoryGuard.state.collectAsStateWithLifecycle()
+    val thermal by container.thermalGovernor.state.collectAsStateWithLifecycle()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (!container.repository.nativeAvailable) {
+            ErrorBanner(
+                stringResource(R.string.banner_native_missing_title) + "\n" +
+                    stringResource(
+                        R.string.banner_native_missing_detail,
+                        container.repository.nativeLoadError ?: "?",
+                    ),
+            )
+        }
+        if (thermal.inferencePaused) {
+            WarningBanner(
+                stringResource(R.string.banner_thermal_paused, thermalDescription(thermal)),
+            )
+        } else if (thermal.throttling) {
+            WarningBanner(
+                stringResource(R.string.banner_thermal_throttle, thermalDescription(thermal)),
+            )
+        }
+        if (memory.lowMemory) {
+            WarningBanner(stringResource(R.string.banner_low_memory))
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DrawerContent(
-    chatState: com.vibelocal.app.ui.chat.ChatUiState,
+    sessions: List<ChatSessionMeta>,
+    selectionMode: Boolean,
+    selectedSessionIds: Set<String>,
     destination: VibeDestination,
     onNavigate: (VibeDestination) -> Unit,
     onNewChat: () -> Unit,
@@ -467,7 +487,7 @@ private fun DrawerContent(
                 )
             }
         }
-        items(VibeDestination.entries) { dest ->
+        items(VibeDestination.entries, key = { it.name }) { dest ->
             val selected = destination == dest
             NavigationDrawerItem(
                 label = {
@@ -535,23 +555,23 @@ private fun DrawerContent(
                 )
                 TextButton(onClick = onToggleSelectionMode) {
                     Text(
-                        if (chatState.selectionMode) stringResource(R.string.drawer_done)
+                        if (selectionMode) stringResource(R.string.drawer_done)
                         else stringResource(R.string.drawer_select),
                     )
                 }
             }
-            if (chatState.selectionMode) {
+            if (selectionMode) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = onSelectAllSessions) {
                         Text(stringResource(R.string.drawer_select_all))
                     }
                     TextButton(
                         onClick = onDeleteSelected,
-                        enabled = chatState.selectedSessionIds.isNotEmpty(),
+                        enabled = selectedSessionIds.isNotEmpty(),
                     ) { Text(stringResource(R.string.drawer_delete_selected)) }
                     TextButton(
                         onClick = onExportSelected,
-                        enabled = chatState.selectedSessionIds.isNotEmpty(),
+                        enabled = selectedSessionIds.isNotEmpty(),
                     ) { Text(stringResource(R.string.drawer_export_selected)) }
                 }
             }
@@ -565,7 +585,7 @@ private fun DrawerContent(
             }
         }
 
-        val groups = groupSessions(chatState.sessions)
+        val groups = remember(sessions) { groupSessions(sessions) }
         groups.forEach { (groupLabelRes, sessions) ->
             item {
                 Text(
@@ -575,7 +595,7 @@ private fun DrawerContent(
                     modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
                 )
             }
-            items(sessions) { session ->
+            items(sessions, key = { it.id }) { session ->
                 var menuExpanded by remember { mutableStateOf(false) }
                 Box {
                     Row(
@@ -583,7 +603,7 @@ private fun DrawerContent(
                             .fillMaxWidth()
                             .combinedClickable(
                                 onClick = {
-                                    if (chatState.selectionMode) {
+                                    if (selectionMode) {
                                         onToggleSelectSession(session.id)
                                     } else {
                                         onOpenSession(session.id)
@@ -594,9 +614,9 @@ private fun DrawerContent(
                             .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (chatState.selectionMode) {
+                        if (selectionMode) {
                             Checkbox(
-                                checked = session.id in chatState.selectedSessionIds,
+                                checked = session.id in selectedSessionIds,
                                 onCheckedChange = { onToggleSelectSession(session.id) },
                             )
                         }
@@ -644,7 +664,7 @@ private fun DrawerContent(
                             text = { Text(stringResource(R.string.drawer_select_item)) },
                             onClick = {
                                 menuExpanded = false
-                                if (!chatState.selectionMode) onToggleSelectionMode()
+                                if (!selectionMode) onToggleSelectionMode()
                                 onToggleSelectSession(session.id)
                             },
                         )
@@ -660,7 +680,7 @@ private fun DrawerContent(
     }
 
     val renameSession = renameTargetId?.let { id ->
-        chatState.sessions.firstOrNull { it.id == id }
+        sessions.firstOrNull { it.id == id }
     }
     renameSession?.let { session ->
         AlertDialog(
