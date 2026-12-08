@@ -41,6 +41,29 @@ produced on every push. Only `arm64-v8a` is built in CI (every modern
 phone is 64-bit ARM); `armeabi-v7a` can be added with a second
 `cargo ndk -t armeabi-v7a` invocation.
 
+## Debug signing (persistent debug keystore)
+
+The debug APK is signed with one committed debug keystore,
+`android/debug.keystore` (standard debug credentials: store/key password
+`android`, alias `androiddebugkey`), wired in via `signingConfigs.debug`
+in `android/app/build.gradle.kts`. It exists because every GitHub runner
+generates a fresh debug key by default: the Dec 7 debug build and the
+Dec 9 build were signed with different certificates, so Android refused
+to install the new APK over the old one ("App not installed",
+`INSTALL_FAILED_UPDATE_INCOMPATIBLE`). With the committed keystore every
+CI debug APK shares one signature and installs as an update over the
+previous one.
+
+Debug-only, by design: a debug key is not trusted for production and
+committing one is normal OSS practice — but NEVER use this keystore for a
+release build; release signing is a separate, user-held key. The keystore
+is excluded from the `*.keystore` ignore by the `!debug.keystore` line in
+`android/.gitignore`. Certificate SHA-256 fingerprint:
+`0E:C6:FE:7E:28:B7:6F:6C:E0:AD:F3:73:0E:94:44:0E:B4:EC:E2:78:23:B1:85:F1:40:CB:1C:3B:8F:B9:D6:C6`
+(valid Dec 2026 – Apr 2054). If the keystore is ever replaced, the
+fingerprint changes and the APK will again refuse to update over older
+installs — users must uninstall first.
+
 **Real on-device chat works now:** the APK ships a packaged
 `llama-server` (see "Packaged llama-server" below), so a chat load on
 the phone spawns the real server from the app's `nativeLibraryDir`

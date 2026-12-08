@@ -20,6 +20,22 @@ android {
         }
     }
 
+    signingConfigs {
+        // One committed debug keystore (android/debug.keystore) so every CI
+        // run signs the debug APK with the SAME certificate: without this,
+        // each GitHub runner generates a fresh debug key, and Android
+        // refuses to install the new APK over the old one
+        // (INSTALL_FAILED_UPDATE_INCOMPATIBLE). Debug-only credentials:
+        // storePassword/keyPassword "android", alias "androiddebugkey".
+        // NEVER use this keystore for a release build.
+        debug {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -31,6 +47,7 @@ android {
         }
         debug {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
