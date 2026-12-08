@@ -79,7 +79,7 @@ data class GenerationSettings(
          * assistant parameters (parity spec §2.2, `useAssistant.ts:61-66`):
          * temperature 0.7, top_p 0.8, top_k 20, repeat_penalty 1.12.
          * Everything else stays null (= the engine's own default).
-         * The VibeMark probe keeps its own fixed temperature 0.0
+         * The Vibe Bench probe keeps its own fixed temperature 0.0
          * (deterministic benchmark) and does not use this.
          */
         val DEFAULT = GenerationSettings(

@@ -280,7 +280,7 @@ data class ServerStatus(
     }
 }
 
-data class VibeMarkResult(
+data class VibeBenchResult(
     val model: String,
     val backend: String,
     val engine: String,
@@ -292,7 +292,7 @@ data class VibeMarkResult(
     val provenance: String,
 ) {
     companion object {
-        fun fromJson(o: JSONObject): VibeMarkResult = VibeMarkResult(
+        fun fromJson(o: JSONObject): VibeBenchResult = VibeBenchResult(
             model = o.str("model"),
             backend = o.str("backend"),
             engine = o.str("engine"),

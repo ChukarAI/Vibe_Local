@@ -42,7 +42,7 @@ class DataDirManager(
             is Root.Saf -> r.fsPath
         }
 
-    /** Filesystem path handed to native startServer()/load/vibemark. */
+    /** Filesystem path handed to native startServer()/load/vibebench. */
     val dataDirPath: String
         get() = when (val r = _root.value) {
             is Root.Internal -> r.dir.absolutePath

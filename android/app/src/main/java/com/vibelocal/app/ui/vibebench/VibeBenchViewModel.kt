@@ -1,4 +1,4 @@
-package com.vibelocal.app.ui.vibemark
+package com.vibelocal.app.ui.vibebench
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -10,8 +10,8 @@ import com.vibelocal.app.R
 import com.vibelocal.app.VibeLocalApp
 import com.vibelocal.app.core.HardwareInfo
 import com.vibelocal.app.core.ModelFile
-import com.vibelocal.app.core.VibeMarkResult
-import com.vibelocal.app.data.VibeMarkRecord
+import com.vibelocal.app.core.VibeBenchResult
+import com.vibelocal.app.data.VibeBenchRecord
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,26 +21,26 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-data class VibeMarkUiState(
+data class VibeBenchUiState(
     val models: List<ModelFile> = emptyList(),
     val selectedPath: String? = null,
     val running: Boolean = false,
     val elapsedSecs: Int = 0,
-    val budgetSecs: Int = VibeMarkViewModel.BUDGET_SECS,
-    val result: VibeMarkResult? = null,
+    val budgetSecs: Int = VibeBenchViewModel.BUDGET_SECS,
+    val result: VibeBenchResult? = null,
     val error: String? = null,
     val submitting: Boolean = false,
     val submitted: Boolean = false,
     /** Rust-built leaderboard entry for [result]; the submit payload. */
     val entryJson: String? = null,
-    val history: List<VibeMarkRecord> = emptyList(),
+    val history: List<VibeBenchRecord> = emptyList(),
     val hardwareSummary: String? = null,
 )
 
-class VibeMarkViewModel(private val container: AppContainer) : ViewModel() {
+class VibeBenchViewModel(private val container: AppContainer) : ViewModel() {
 
-    private val _state = MutableStateFlow(VibeMarkUiState())
-    val state: StateFlow<VibeMarkUiState> = _state.asStateFlow()
+    private val _state = MutableStateFlow(VibeBenchUiState())
+    val state: StateFlow<VibeBenchUiState> = _state.asStateFlow()
 
     /** Cached hardware scan used to enrich submitted entries. */
     private var hardware: HardwareInfo? = null
@@ -103,7 +103,7 @@ class VibeMarkViewModel(private val container: AppContainer) : ViewModel() {
         val s = _state.value
         val path = s.selectedPath
         if (path == null) {
-            _state.update { it.copy(error = container.appContext.getString(R.string.vm_select_model_first)) }
+            _state.update { it.copy(error = container.appContext.getString(R.string.vb_select_model_first)) }
             return
         }
         if (s.running) return
@@ -118,12 +118,12 @@ class VibeMarkViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
             container.idleTimer.touch()
-            val result = container.repository.runVibeMark(path, s.budgetSecs)
+            val result = container.repository.runVibeBench(path, s.budgetSecs)
             ticker.cancel()
             result.fold(
                 onSuccess = { outcome ->
                     _state.update { it.copy(running = false, result = outcome.result, entryJson = outcome.entryJson) }
-                    // VibeMark leaves the model loaded; arm the idle guard.
+                    // Vibe Bench leaves the model loaded; arm the idle guard.
                     container.idleTimer.arm()
                     viewModelScope.launch {
                         container.benchmarkHistory.add(outcome.result)
@@ -153,7 +153,7 @@ class VibeMarkViewModel(private val container: AppContainer) : ViewModel() {
         val entryJson = s.entryJson
         if (entryJson == null) {
             _state.update {
-                it.copy(error = container.appContext.getString(R.string.vm_submit_unavailable_http))
+                it.copy(error = container.appContext.getString(R.string.vb_submit_unavailable_http))
             }
             return
         }
@@ -180,7 +180,7 @@ class VibeMarkViewModel(private val container: AppContainer) : ViewModel() {
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as VibeLocalApp
-                VibeMarkViewModel(app.container)
+                VibeBenchViewModel(app.container)
             }
         }
     }

@@ -1,6 +1,6 @@
 package com.vibelocal.app.data
 
-import com.vibelocal.app.core.VibeMarkResult
+import com.vibelocal.app.core.VibeBenchResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -9,11 +9,12 @@ import java.io.File
 import java.util.UUID
 
 /**
- * Saved VibeMark runs (benchmark history), newest first, capped at 50.
- * Stored as one JSON document at `<dataDir>/vibemark_history.json`.
+ * Saved Vibe Bench runs (benchmark history), newest first, capped at 50.
+ * Stored as one JSON document at `<dataDir>/vibemark_history.json`
+ * (kept filename: renaming would orphan existing saved runs).
  * Only measured numbers are stored — nothing here invents scores.
  */
-data class VibeMarkRecord(
+data class VibeBenchRecord(
     val id: String,
     val model: String,
     val prefillTps: Double,
@@ -27,7 +28,7 @@ data class VibeMarkRecord(
     val savedAtMs: Long,
 ) {
     fun toShareText(): String = buildString {
-        append("VibeMark: ").append(model).append("\n")
+        append("Vibe Bench: ").append(model).append("\n")
         append("Prefill ").append("%.1f".format(prefillTps)).append(" tok/s · ")
         append("Decode ").append("%.1f".format(decodeTps)).append(" tok/s\n")
         append("Time to first token ").append("%.0f".format(ttftMs)).append(" ms · ")
@@ -41,7 +42,7 @@ class BenchmarkHistoryStore(private val dataDirs: DataDirManager) {
 
     private fun file(): File = File(dataDirs.dataDirPath, "vibemark_history.json")
 
-    suspend fun list(): List<VibeMarkRecord> = withContext(Dispatchers.IO) {
+    suspend fun list(): List<VibeBenchRecord> = withContext(Dispatchers.IO) {
         val f = file()
         if (!f.isFile) return@withContext emptyList()
         runCatching {
@@ -50,8 +51,8 @@ class BenchmarkHistoryStore(private val dataDirs: DataDirManager) {
         }.getOrDefault(emptyList())
     }
 
-    suspend fun add(result: VibeMarkResult): VibeMarkRecord = withContext(Dispatchers.IO) {
-        val record = VibeMarkRecord(
+    suspend fun add(result: VibeBenchResult): VibeBenchRecord = withContext(Dispatchers.IO) {
+        val record = VibeBenchRecord(
             id = UUID.randomUUID().toString(),
             model = result.model,
             prefillTps = result.prefillTps,
@@ -77,7 +78,7 @@ class BenchmarkHistoryStore(private val dataDirs: DataDirManager) {
         runCatching { file().delete() }
     }
 
-    private fun saveAll(records: List<VibeMarkRecord>) {
+    private fun saveAll(records: List<VibeBenchRecord>) {
         val arr = JSONArray()
         for (r in records) {
             arr.put(
@@ -98,10 +99,10 @@ class BenchmarkHistoryStore(private val dataDirs: DataDirManager) {
         runCatching { file().writeText(JSONObject().put("records", arr).toString()) }
     }
 
-    private fun parse(o: JSONObject?): VibeMarkRecord? {
+    private fun parse(o: JSONObject?): VibeBenchRecord? {
         if (o == null) return null
         val id = o.optString("id").takeIf { it.isNotBlank() } ?: return null
-        return VibeMarkRecord(
+        return VibeBenchRecord(
             id = id,
             model = o.optString("model"),
             prefillTps = o.optDouble("prefill_tps"),

@@ -99,8 +99,8 @@ import com.vibelocal.app.ui.theme.sidebarBackground
 import com.vibelocal.app.ui.theme.sidebarForeground
 import com.vibelocal.app.ui.theme.sidebarPrimary
 import com.vibelocal.app.ui.theme.sidebarPrimaryForeground
-import com.vibelocal.app.ui.vibemark.VibeMarkScreen
-import com.vibelocal.app.ui.vibemark.VibeMarkViewModel
+import com.vibelocal.app.ui.vibebench.VibeBenchScreen
+import com.vibelocal.app.ui.vibebench.VibeBenchViewModel
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
@@ -110,7 +110,7 @@ import java.util.Calendar
  * label wrapped at 390 px) is deleted. The drawer is the primary nav.
  *
  * Destinations are the full §1 route map (Wave C): Chat, Projects, Hub,
- * Downloads, Launch, Assistants, Scan, Leaderboard, VibeMark, Vibe Grid,
+ * Downloads, Launch, Assistants, Scan, Leaderboard, Vibe Bench, Vibe Grid,
  * Connectors, Skills, Local API, Logs, System Monitor, Settings, App Info.
  *
  * Icons are stroke drawables ONLY, each with an EXPLICIT tint (selected /
@@ -128,7 +128,7 @@ enum class VibeDestination(val labelRes: Int, val iconRes: Int) {
     PALS(R.string.tab_pals, R.drawable.ic_keyline_bot),
     SCAN(R.string.tab_scan, R.drawable.ic_keyline_scan),
     LEADERBOARD(R.string.tab_leaderboard, R.drawable.ic_keyline_trophy),
-    VIBEMARK(R.string.tab_vibemark, R.drawable.ic_keyline_zap),
+    VIBEBENCH(R.string.tab_vibebench, R.drawable.ic_keyline_zap),
     GRID(R.string.tab_grid, R.drawable.ic_keyline_grid_2x2),
     CONNECTORS(R.string.tab_connectors, R.drawable.ic_keyline_plug),
     SKILLS(R.string.tab_skills, R.drawable.ic_keyline_sparkles),
@@ -147,7 +147,7 @@ fun MainScreen() {
 
     val scanVm: ScanViewModel = viewModel(factory = ScanViewModel.Factory)
     val leaderboardVm: LeaderboardViewModel = viewModel(factory = LeaderboardViewModel.Factory)
-    val vibeMarkVm: VibeMarkViewModel = viewModel(factory = VibeMarkViewModel.Factory)
+    val vibeBenchVm: VibeBenchViewModel = viewModel(factory = VibeBenchViewModel.Factory)
     val chatVm: ChatViewModel = viewModel(factory = ChatViewModel.Factory)
     val gridVm: GridViewModel = viewModel(factory = GridViewModel.Factory)
     val modelsVm: ModelsViewModel = viewModel(factory = ModelsViewModel.Factory)
@@ -189,9 +189,9 @@ fun MainScreen() {
                 modelsVm.refreshFreeRam()
             }
             VibeDestination.PALS -> palsVm.refresh()
-            VibeDestination.VIBEMARK -> {
-                vibeMarkVm.refreshModels()
-                vibeMarkVm.refreshHistory()
+            VibeDestination.VIBEBENCH -> {
+                vibeBenchVm.refreshModels()
+                vibeBenchVm.refreshHistory()
             }
             VibeDestination.SETTINGS -> settingsVm.refresh()
             VibeDestination.PROJECTS -> projectsVm.refresh()
@@ -323,7 +323,7 @@ fun MainScreen() {
                     when (destination) {
                         VibeDestination.SCAN -> ScanMatchScreen(scanVm, onOpenDrawer = openDrawer)
                         VibeDestination.LEADERBOARD -> LeaderboardScreen(leaderboardVm, onOpenDrawer = openDrawer)
-                        VibeDestination.VIBEMARK -> VibeMarkScreen(vibeMarkVm, onOpenDrawer = openDrawer, onShareText = ::shareText)
+                        VibeDestination.VIBEBENCH -> VibeBenchScreen(vibeBenchVm, onOpenDrawer = openDrawer, onShareText = ::shareText)
                         VibeDestination.CHAT -> ChatScreen(
                             onOpenDrawer = openDrawer,
                             onNavigateModels = { destination = VibeDestination.HUB },

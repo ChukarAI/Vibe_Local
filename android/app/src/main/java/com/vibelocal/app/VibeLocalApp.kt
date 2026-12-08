@@ -71,7 +71,7 @@ class AppContainer(val appContext: Context) {
     /** Agent workspace files (no agent mode on-device yet). */
     val agentWorkspace = AgentWorkspace(dataDirs)
 
-    /** Saved VibeMark runs (benchmark history). */
+    /** Saved Vibe Bench runs (benchmark history). */
     val benchmarkHistory = BenchmarkHistoryStore(dataDirs)
 
     /** Read-only Hugging Face Hub API client (model search + file lists). */

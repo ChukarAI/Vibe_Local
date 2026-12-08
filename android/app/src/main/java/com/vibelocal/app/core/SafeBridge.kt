@@ -19,6 +19,7 @@ object SafeBridge {
 
     fun inspectGguf(path: String): BridgeResult = invoke { VibeLocalBridge.inspectGguf(path) }
 
+    // Kept name: mirrors the JNI symbol in VibeLocalBridge (see there).
     fun runVibeMark(path: String, budgetSecs: Int, profileId: String, deviceLabel: String): BridgeResult =
         invoke { VibeLocalBridge.runVibeMark(path, budgetSecs, profileId, deviceLabel) }
 

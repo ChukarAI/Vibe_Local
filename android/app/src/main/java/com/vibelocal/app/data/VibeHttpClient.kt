@@ -4,7 +4,7 @@ import com.vibelocal.app.core.HardwareInfo
 import com.vibelocal.app.core.LeaderboardData
 import com.vibelocal.app.core.Recommendations
 import com.vibelocal.app.core.ServerStatus
-import com.vibelocal.app.core.VibeMarkResult
+import com.vibelocal.app.core.VibeBenchResult
 import com.vibelocal.app.core.extractChatContent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -144,10 +144,10 @@ class VibeHttpClient {
     suspend fun unload(base: String): Result<Unit> =
         postJson(base, "/api/unload", null).map { }
 
-    suspend fun vibemark(base: String, path: String, budgetSecs: Int): Result<VibeMarkResult> {
+    suspend fun vibebench(base: String, path: String, budgetSecs: Int): Result<VibeBenchResult> {
         val body = JSONObject().put("path", path).put("budget_secs", budgetSecs)
         return postJson(base, "/api/vibemark", body)
-            .mapCatching { VibeMarkResult.fromJson(it as JSONObject) }
+            .mapCatching { VibeBenchResult.fromJson(it as JSONObject) }
     }
 
     suspend fun chat(

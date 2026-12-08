@@ -318,7 +318,7 @@ private fun EntryCard(
                 }
             }
             entry.provenance?.let {
-                KeyValueRow(stringResource(R.string.vm_provenance), it)
+                KeyValueRow(stringResource(R.string.vb_provenance), it)
             }
         }
 

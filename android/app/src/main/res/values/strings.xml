@@ -5,7 +5,7 @@
     <!-- Tabs -->
     <string name="tab_scan">Scan &amp; Match</string>
     <string name="tab_leaderboard">Leaderboard</string>
-    <string name="tab_vibemark">VibeMark</string>
+    <string name="tab_vibebench">Vibe Bench</string>
     <string name="tab_chat">Chat</string>
 
     <!-- Global banners -->
@@ -122,30 +122,30 @@
     <string name="lb_pareto_empty">Run a scan or load entries to draw the Pareto frontier.</string>
     <string name="lb_entries_count">%1$d entries</string>
 
-    <!-- VibeMark -->
-    <string name="vm_pick_model">Downloaded models</string>
-    <string name="vm_no_models">No .gguf files found in the models folder. Download one from Scan &amp; Match.</string>
-    <string name="vm_run">Run VibeMark</string>
-    <string name="vm_budget_title">Run length</string>
-    <string name="vm_budget_secs">%1$d s</string>
-    <string name="vm_running">Benchmarking…</string>
-    <string name="vm_elapsed">Elapsed: %1$d s</string>
-    <string name="vm_results_title">Measured result</string>
-    <string name="vm_prefill">Prefill</string>
-    <string name="vm_decode">Decode</string>
-    <string name="vm_ttft">Time to first token</string>
-    <string name="vm_peak_ram">Peak RAM</string>
-    <string name="vm_duration">Duration</string>
-    <string name="vm_provenance">Provenance</string>
-    <string name="vm_backend">Backend</string>
-    <string name="vm_engine">Engine</string>
-    <string name="vm_submit">Submit to leaderboard</string>
-    <string name="vm_submitting">Submitting…</string>
-    <string name="vm_submitted">Submitted. Thank you!</string>
-    <string name="vm_submit_failed">Submit failed: %1$s</string>
-    <string name="vm_submit_unavailable_http">Submitting requires the native engine; it is unavailable in HTTP fallback mode.</string>
-    <string name="vm_profile_label">Submit as this device</string>
-    <string name="vm_select_model_first">Select a model first.</string>
+    <!-- Vibe Bench -->
+    <string name="vb_pick_model">Downloaded models</string>
+    <string name="vb_no_models">No .gguf files found in the models folder. Download one from Scan &amp; Match.</string>
+    <string name="vb_run">Run Vibe Bench</string>
+    <string name="vb_budget_title">Run length</string>
+    <string name="vb_budget_secs">%1$d s</string>
+    <string name="vb_running">Benchmarking…</string>
+    <string name="vb_elapsed">Elapsed: %1$d s</string>
+    <string name="vb_results_title">Measured result</string>
+    <string name="vb_prefill">Prefill</string>
+    <string name="vb_decode">Decode</string>
+    <string name="vb_ttft">Time to first token</string>
+    <string name="vb_peak_ram">Peak RAM</string>
+    <string name="vb_duration">Duration</string>
+    <string name="vb_provenance">Provenance</string>
+    <string name="vb_backend">Backend</string>
+    <string name="vb_engine">Engine</string>
+    <string name="vb_submit">Submit to leaderboard</string>
+    <string name="vb_submitting">Submitting…</string>
+    <string name="vb_submitted">Submitted. Thank you!</string>
+    <string name="vb_submit_failed">Submit failed: %1$s</string>
+    <string name="vb_submit_unavailable_http">Submitting requires the native engine; it is unavailable in HTTP fallback mode.</string>
+    <string name="vb_profile_label">Submit as this device</string>
+    <string name="vb_select_model_first">Select a model first.</string>
 
     <!-- Chat -->
     <string name="chat_hint">Message the local model…</string>
@@ -809,7 +809,7 @@
     <string name="settings_advanced_title">Advanced model settings</string>
     <string name="settings_advanced_show">Show advanced settings</string>
     <string name="settings_advanced_hide">Hide advanced settings</string>
-    <string name="settings_advanced_body">Applied to every model load. Blank or Default means the llama-server default. A value the engine rejects fails the load with an error — it is never silently ignored. VibeMark keeps its own fixed load protocol, so these do not change benchmark results.</string>
+    <string name="settings_advanced_body">Applied to every model load. Blank or Default means the llama-server default. A value the engine rejects fails the load with an error — it is never silently ignored. Vibe Bench keeps its own fixed load protocol, so these do not change benchmark results.</string>
     <string name="settings_n_batch">Batch size</string>
     <string name="settings_n_batch_hint">Prompt tokens per batch (1–4096). Larger is faster but uses more memory.</string>
     <string name="settings_n_ubatch">Physical batch size</string>
@@ -847,12 +847,12 @@
     <string name="settings_storage_data">Data folder: %1$s</string>
     <string name="settings_storage_models">Models folder: %1$s</string>
 
-    <!-- VibeMark history -->
-    <string name="vm_device_title">This device</string>
-    <string name="vm_history_title">Saved runs</string>
-    <string name="vm_history_line">Decode %1$.1f tok/s · Prefill %2$.1f tok/s · %3$s</string>
-    <string name="vm_history_clear">Clear all</string>
-    <string name="vm_history_clear_confirm">Clear all saved runs?</string>
+    <!-- Vibe Bench history -->
+    <string name="vb_device_title">This device</string>
+    <string name="vb_history_title">Saved runs</string>
+    <string name="vb_history_line">Decode %1$.1f tok/s · Prefill %2$.1f tok/s · %3$s</string>
+    <string name="vb_history_clear">Clear all</string>
+    <string name="vb_history_clear_confirm">Clear all saved runs?</string>
 
     <!-- App info -->
     <string name="info_title">About Vibe Local</string>

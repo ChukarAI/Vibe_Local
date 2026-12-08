@@ -28,6 +28,9 @@ object VibeLocalBridge {
 
     external fun inspectGguf(path: String): String
 
+    // Kept name: the JNI symbol Java_..._runVibeMark is fixed by the
+    // native side (crates/vibe-local-jni kept it deliberately); renaming
+    // this declaration would break the link at runtime.
     external fun runVibeMark(path: String, budgetSecs: Int, profileId: String, deviceLabel: String): String
 
     external fun leaderboard(profile: String): String

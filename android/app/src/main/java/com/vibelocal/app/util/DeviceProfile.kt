@@ -5,7 +5,7 @@ import android.os.Build
 /**
  * The real device this phone is — measured from [android.os.Build], never
  * a hard-coded hardware profile (HF-1.2/HF-1.3). The leaderboard profile
- * and the VibeMark submission identity both come from here, so a run is
+ * and the Vibe Bench submission identity both come from here, so a run is
  * always recorded under the device that actually ran it.
  *
  * On a Nothing Phone (2a) this is profile id "nothing_a065" and label

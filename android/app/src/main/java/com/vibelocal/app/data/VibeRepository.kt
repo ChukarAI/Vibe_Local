@@ -11,7 +11,7 @@ import com.vibelocal.app.core.NativeLib
 import com.vibelocal.app.core.Recommendations
 import com.vibelocal.app.core.SafeBridge
 import com.vibelocal.app.core.ServerStatus
-import com.vibelocal.app.core.VibeMarkResult
+import com.vibelocal.app.core.VibeBenchResult
 import com.vibelocal.app.core.buildMessagesArray
 import com.vibelocal.app.core.extractChatContent
 import com.vibelocal.app.util.DeviceProfile
@@ -264,18 +264,18 @@ class VibeRepository(
 
     fun listModels(): List<ModelFile> = dataDirs.listModels()
 
-    // -------------------------------------------------------------- vibemark
+    // -------------------------------------------------------------- vibebench
 
     /**
-     * A VibeMark run and the leaderboard entry the engine built for it.
+     * A Vibe Bench run and the leaderboard entry the engine built for it.
      * [entryJson] is the Rust-built [CatalogEntry] JSON (real-device
      * profile, throughput pillars, seed-inherited quality pillars) — the
      * exact payload [submitLeaderboard] posts. Null in HTTP fallback mode,
      * where submitting is unavailable.
      */
-    data class VibeMarkOutcome(val result: VibeMarkResult, val entryJson: String?)
+    data class VibeBenchOutcome(val result: VibeBenchResult, val entryJson: String?)
 
-    suspend fun runVibeMark(path: String, budgetSecs: Int): Result<VibeMarkOutcome> =
+    suspend fun runVibeBench(path: String, budgetSecs: Int): Result<VibeBenchOutcome> =
         withContext(Dispatchers.IO) {
             if (nativeAvailable) {
                 bridgeToResult(
@@ -288,20 +288,20 @@ class VibeRepository(
                 ) { raw ->
                     // The native call returns {"vibemark": {...}, "entry": {...}}.
                     val root = raw as JSONObject
-                    VibeMarkOutcome(
-                        result = VibeMarkResult.fromJson(root.optJSONObject("vibemark") ?: root),
+                    VibeBenchOutcome(
+                        result = VibeBenchResult.fromJson(root.optJSONObject("vibemark") ?: root),
                         entryJson = root.optJSONObject("entry")?.toString(),
                     )
                 }
             } else {
-                http.vibemark(prepareHttp(), path, budgetSecs)
-                    .map { VibeMarkOutcome(it, null) }
+                http.vibebench(prepareHttp(), path, budgetSecs)
+                    .map { VibeBenchOutcome(it, null) }
             }
         }
 
     suspend fun submitLeaderboard(entryJson: String): Result<Unit> = withContext(Dispatchers.IO) {
         if (!nativeAvailable) {
-            Result.failure(IOException(context.getString(R.string.vm_submit_unavailable_http)))
+            Result.failure(IOException(context.getString(R.string.vb_submit_unavailable_http)))
         } else {
             bridgeToResult(SafeBridge.submitLeaderboard(entryJson)) { }
         }
