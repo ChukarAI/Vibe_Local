@@ -85,12 +85,12 @@ data class LaunchAgent(
 
 enum class LaunchKind { CODING, ASSISTANT, EDITOR }
 
-/** Server order from the catalog: Claude Code, Codex, Atomic Agent,
+/** Server order from the catalog: Claude Code, Codex, Vibe Agent,
  * Hermes first, then the rest. */
 val LAUNCH_AGENTS: List<LaunchAgent> = listOf(
     LaunchAgent("Claude Code", LaunchKind.CODING, true, false, false, 32768),
     LaunchAgent("Codex CLI", LaunchKind.CODING, true, true, true, 32768),
-    LaunchAgent("Atomic Agent", LaunchKind.ASSISTANT, true, true, true, 32768),
+    LaunchAgent("Vibe Agent", LaunchKind.ASSISTANT, true, true, true, 32768),
     LaunchAgent("Hermes Agent", LaunchKind.ASSISTANT, true, true, true, 65536),
     LaunchAgent("Kilo Code", LaunchKind.CODING, true, true, true, 32768),
     LaunchAgent("pi", LaunchKind.CODING, true, true, true, 32768),
