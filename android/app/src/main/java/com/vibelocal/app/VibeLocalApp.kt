@@ -6,6 +6,7 @@ import com.vibelocal.app.core.AutoUnloadIdleTimer
 import com.vibelocal.app.core.LanWorkerController
 import com.vibelocal.app.core.LmkdMemoryGuard
 import com.vibelocal.app.core.ThermalGovernor
+import com.vibelocal.app.data.AgentWorkspace
 import com.vibelocal.app.data.AppPrefs
 import com.vibelocal.app.data.BenchmarkHistoryStore
 import com.vibelocal.app.data.ChatHistoryStore
@@ -68,6 +69,9 @@ class AppContainer(val appContext: Context) {
 
     /** Agent skills (stored intent; no agent mode on-device yet). */
     val skills = SkillStore(dataDirs)
+
+    /** Agent workspace files (no agent mode on-device yet). */
+    val agentWorkspace = AgentWorkspace(dataDirs)
 
     /** Saved VibeMark runs (benchmark history). */
     val benchmarkHistory = BenchmarkHistoryStore(dataDirs)
