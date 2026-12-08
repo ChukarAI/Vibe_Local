@@ -431,17 +431,9 @@ private fun ApiCurrentModel(state: ApiServerUiState, modifier: Modifier = Modifi
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                ENGINE_UNAVAILABLE.forEach { (nameRes, bodyRes) ->
-                    KeyValueRow(
-                        stringResource(nameRes),
-                        stringResource(R.string.api_engine_unavailable),
-                    )
-                    Text(
-                        text = stringResource(bodyRes),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                // No other engines are listed: none of them ships an
+                // Android runtime (Wave I — third-party engine names
+                // do not belong in this app).
             }
         }
         item {
@@ -461,17 +453,6 @@ private fun ApiCurrentModel(state: ApiServerUiState, modifier: Modifier = Modifi
         }
     }
 }
-
-/** Reference engines with no Android runtime (name, description). */
-private val ENGINE_UNAVAILABLE = listOf(
-    R.string.api_engine_turboquant to R.string.api_engine_turboquant_body,
-    R.string.api_engine_mlx to R.string.api_engine_mlx_body,
-    R.string.api_engine_prism to R.string.api_engine_prism_body,
-    R.string.api_engine_vllm to R.string.api_engine_vllm_body,
-    R.string.api_engine_foundry to R.string.api_engine_foundry_body,
-    R.string.api_engine_litert to R.string.api_engine_litert_body,
-    R.string.api_engine_geniex to R.string.api_engine_geniex_body,
-)
 
 @Composable
 private fun ApiLogs(modifier: Modifier = Modifier) {

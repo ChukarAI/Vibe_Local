@@ -395,9 +395,8 @@ fun ProvidersPage(
  * Provider detail (parity spec §1 route 27, `/settings/providers/$providerName`).
  * On the phone only the llama.cpp provider applies: the llama-server binary
  * is packaged with the app, so there is no install step — the page states
- * that, shows the engine version and native status, and names the
- * desktop/Apple-only providers that do NOT apply here instead of listing
- * them as installable.
+ * that, shows the engine version and native status, and notes that other
+ * providers do NOT apply here instead of listing them as installable.
  */
 @Composable
 fun ProviderDetailPage(state: SettingsUiState) {
