@@ -73,9 +73,29 @@ import com.vibelocal.app.ui.theme.statusWarningColor
  * progress, the HF browser, and local import / remote server (Vibe Local
  * extras, kept inside Hub as clearly-marked local sections).
  *
- * Vision files (mmproj) are listed separately in the model detail sheet:
+ * Vision files (mmproj) are listed separately in the model detail:
  * "Download with vision" fetches the GGUF and its mmproj together,
  * "Download text only" fetches just the GGUF.
+ *
+ * Model detail is an INLINE EXPANSION in the Hub list, not a sheet and
+ * not a full screen — that is the reference's actual flow, read from the
+ * clone at HEAD `2c4f6d2` (Wave E): `/hub/$modelId` is only a legacy
+ * redirect (`web-app/src/routes/hub/$modelId.tsx`, whole file) to
+ * `/hub/?model=…`, and the selected row expands in place
+ * (`web-app/src/containers/hub/LocalModelTable.tsx:418-452`: the
+ * selected row renders `<tr className="local-model-expanded">` holding
+ * `<ModelDetailPanel … onCollapse={() => onSelect(null)} />`;
+ * `web-app/src/containers/hub/ModelDetailPanel.tsx:231`,
+ * `data-testid="model-detail-panel"`). The `$modelId.tsx` comment
+ * calling it a "right-hand panel" is stale — the code expands the row.
+ * Wave C's AlertDialog sheets were therefore a deviation, not an
+ * equivalent: a modal dialog hides the list, cramps the quant list and
+ * has no inline progress. Spec §1 route 7 says "NEW screen", but the
+ * reference has no separate detail screen at all, and on a 390px phone
+ * the in-list expansion is the direct translation of the reference's
+ * phone behaviour (the same web bundle renders the same expanded row
+ * on mobile — no mobile-specific sheet/full-screen branch exists in
+ * `LocalModelTable.tsx`).
  */
 @Composable
 fun HubScreen(
@@ -88,7 +108,10 @@ fun HubScreen(
     var inspectModel by remember { mutableStateOf<ModelFile?>(null) }
     var deleteModel by remember { mutableStateOf<ModelFile?>(null) }
     var loadingPath by remember { mutableStateOf<String?>(null) }
-    var catalogDetail by remember { mutableStateOf<MobileCatalogEntry?>(null) }
+    // The catalog entry whose detail is expanded inline below its row
+    // (null = none). See the file KDoc: the reference expands the row in
+    // place; there is no detail sheet and no detail screen.
+    var expandedCatalogId by remember { mutableStateOf<String?>(null) }
 
     val pickLocal = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent(),
@@ -161,22 +184,39 @@ fun HubScreen(
 
         items(catalog, key = { it.id }) { entry ->
             val downloaded = state.models.any { it.name == entry.filename }
-            CatalogRow(
-                entry = entry,
-                downloaded = downloaded,
-                fits = viewModel.entryFits(entry),
-                onOpen = { catalogDetail = entry },
-                onLoad = {
-                    val path = state.models.firstOrNull { it.name == entry.filename }?.path
-                    if (path != null) {
-                        loadingPath = path
-                        viewModel.loadModel(path) { ok ->
-                            loadingPath = null
-                            if (ok) onNavigateChat()
+            Column {
+                CatalogRow(
+                    entry = entry,
+                    downloaded = downloaded,
+                    fits = viewModel.entryFits(entry),
+                    expanded = expandedCatalogId == entry.id,
+                    onToggleDetail = {
+                        expandedCatalogId = if (expandedCatalogId == entry.id) null else entry.id
+                    },
+                    onLoad = {
+                        val path = state.models.firstOrNull { it.name == entry.filename }?.path
+                        if (path != null) {
+                            loadingPath = path
+                            viewModel.loadModel(path) { ok ->
+                                loadingPath = null
+                                if (ok) onNavigateChat()
+                            }
                         }
-                    }
-                },
-            )
+                    },
+                )
+                // Inline detail, directly below its row — the reference's
+                // expanded-row flow (see the file KDoc).
+                if (expandedCatalogId == entry.id) {
+                    CatalogDetailCard(
+                        entry = entry,
+                        downloaded = downloaded,
+                        fits = viewModel.entryFits(entry),
+                        freeRamMb = state.freeRamMb,
+                        onDownload = { withVision -> viewModel.downloadCatalogEntry(entry, withVision) },
+                        onCollapse = { expandedCatalogId = null },
+                    )
+                }
+            }
         }
 
         item {
@@ -299,7 +339,31 @@ fun HubScreen(
                     )
                 }
                 state.searchResults.forEach { model ->
-                    SearchRow(model = model, onOpen = { viewModel.openDetail(model.id) })
+                    SearchRow(
+                        model = model,
+                        expanded = state.detailRepoId == model.id,
+                        onToggleDetail = {
+                            if (state.detailRepoId == model.id) viewModel.closeDetail()
+                            else viewModel.openDetail(model.id)
+                        },
+                    )
+                    // Inline detail, directly below its row — the
+                    // reference's expanded-row flow (see the file KDoc).
+                    if (state.detailRepoId == model.id) {
+                        ModelDetailCard(
+                            repoId = model.id,
+                            files = state.detailFiles,
+                            loading = state.detailLoading,
+                            error = state.detailError,
+                            needsToken = state.detailNeedsToken,
+                            onDownload = { file -> viewModel.downloadFile(model.id, file) },
+                            onDownloadWithVision = { file, mmproj ->
+                                viewModel.downloadFile(model.id, file)
+                                if (mmproj != null) viewModel.downloadFile(model.id, mmproj)
+                            },
+                            onCollapse = viewModel::closeDetail,
+                        )
+                    }
                 }
             }
         }
@@ -322,17 +386,6 @@ fun HubScreen(
                 )
             }
         }
-    }
-
-    catalogDetail?.let { entry ->
-        CatalogDetailSheet(
-            entry = entry,
-            downloaded = state.models.any { it.name == entry.filename },
-            fits = viewModel.entryFits(entry),
-            freeRamMb = state.freeRamMb,
-            onDownload = { withVision -> viewModel.downloadCatalogEntry(entry, withVision) },
-            onDismiss = { catalogDetail = null },
-        )
     }
 
     state.message?.let { message ->
@@ -370,24 +423,6 @@ fun HubScreen(
                     }
                 }
             },
-        )
-    }
-
-    if (state.detailRepoId != null) {
-        ModelDetailSheet(
-            repoId = state.detailRepoId!!,
-            files = state.detailFiles,
-            loading = state.detailLoading,
-            error = state.detailError,
-            needsToken = state.detailNeedsToken,
-            onDownload = { file -> viewModel.downloadFile(state.detailRepoId!!, file) },
-            onDownloadWithVision = { file ->
-                viewModel.downloadFile(state.detailRepoId!!, file)
-                state.detailFiles.firstOrNull { it.isMmproj }?.let { mmproj ->
-                    viewModel.downloadFile(state.detailRepoId!!, mmproj)
-                }
-            },
-            onDismiss = viewModel::closeDetail,
         )
     }
 
@@ -460,7 +495,8 @@ private fun CatalogRow(
     entry: MobileCatalogEntry,
     downloaded: Boolean,
     fits: Boolean,
-    onOpen: () -> Unit,
+    expanded: Boolean,
+    onToggleDetail: () -> Unit,
     onLoad: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -501,101 +537,90 @@ private fun CatalogRow(
             if (downloaded) {
                 Button(onClick = onLoad) { Text(stringResource(R.string.models_load)) }
             }
-            TextButton(onClick = onOpen) { Text(stringResource(R.string.hub_detail)) }
+            TextButton(onClick = onToggleDetail) {
+                Text(
+                    if (expanded) stringResource(R.string.common_close)
+                    else stringResource(R.string.hub_detail),
+                )
+            }
         }
     }
 }
 
-/** Catalog model detail: sizes, RAM need, fit warning, download actions. */
+/** Catalog model detail, expanded inline below its row (see the file KDoc). */
 @Composable
-private fun CatalogDetailSheet(
+private fun CatalogDetailCard(
     entry: MobileCatalogEntry,
     downloaded: Boolean,
     fits: Boolean,
     freeRamMb: Long,
     onDownload: (Boolean) -> Unit,
-    onDismiss: () -> Unit,
+    onCollapse: () -> Unit,
 ) {
     val context = LocalContext.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(entry.name) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(entry.description)
-                Text(
-                    text = stringResource(R.string.onboarding_download_size, formatSize(entry.sizeBytes)),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                entry.mmprojSizeBytes?.let {
-                    Text(
-                        text = stringResource(R.string.hub_mmproj_size, formatSize(it)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    text = stringResource(
-                        R.string.hub_ram_needed,
-                        entry.toCandidate().estRamMb,
-                        freeRamMb,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (!fits) {
-                    Text(
-                        text = stringResource(R.string.hub_no_fit_body),
-                        color = statusWarningColor(),
-                    )
-                }
-                if (downloaded) {
-                    Text(
-                        text = stringResource(R.string.common_downloaded),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            if (!downloaded) {
+    SectionCard(title = entry.name) {
+        Text(entry.description)
+        Text(
+            text = stringResource(R.string.onboarding_download_size, formatSize(entry.sizeBytes)),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        entry.mmprojSizeBytes?.let {
+            Text(
+                text = stringResource(R.string.hub_mmproj_size, formatSize(it)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            text = stringResource(
+                R.string.hub_ram_needed,
+                entry.toCandidate().estRamMb,
+                freeRamMb,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (!fits) {
+            Text(
+                text = stringResource(R.string.hub_no_fit_body),
+                color = statusWarningColor(),
+            )
+        }
+        if (downloaded) {
+            Text(
+                text = stringResource(R.string.common_downloaded),
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        if (!downloaded) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (fits) {
-                    Column(horizontalAlignment = Alignment.End) {
-                        TextButton(onClick = {
-                            onDownload(false)
-                            onDismiss()
-                        }) { Text(stringResource(R.string.models_dl_text_only)) }
-                        if (entry.mmprojId != null) {
-                            TextButton(onClick = {
-                                onDownload(true)
-                                onDismiss()
-                            }) { Text(stringResource(R.string.models_dl_with_vision)) }
+                    Button(onClick = { onDownload(false) }) {
+                        Text(stringResource(R.string.models_dl_text_only))
+                    }
+                    if (entry.mmprojId != null) {
+                        FilledTonalButton(onClick = { onDownload(true) }) {
+                            Text(stringResource(R.string.models_dl_with_vision))
                         }
                     }
                 } else {
-                    TextButton(onClick = {
-                        onDownload(false)
-                        onDismiss()
-                    }) { Text(stringResource(R.string.hub_download_anyway)) }
+                    Button(onClick = { onDownload(false) }) {
+                        Text(stringResource(R.string.hub_download_anyway))
+                    }
                 }
             }
-        },
-        dismissButton = {
-            Row {
-                TextButton(onClick = {
-                    val intent = Intent(
-                        Intent.ACTION_VIEW,
-                        Uri.parse("https://huggingface.co/${entry.repo}"),
-                    )
-                    runCatching { context.startActivity(intent) }
-                }) { Text(stringResource(R.string.hub_view_hf)) }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) }
-            }
-        },
-    )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = {
+                val intent = Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://huggingface.co/${entry.repo}"),
+                )
+                runCatching { context.startActivity(intent) }
+            }) { Text(stringResource(R.string.hub_view_hf)) }
+            TextButton(onClick = onCollapse) { Text(stringResource(R.string.common_close)) }
+        }
+    }
 }
 
 @Composable
@@ -668,9 +693,13 @@ private fun DownloadRow(
 }
 
 @Composable
-private fun SearchRow(model: HfModel, onOpen: () -> Unit) {
+private fun SearchRow(
+    model: HfModel,
+    expanded: Boolean,
+    onToggleDetail: () -> Unit,
+) {
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        TextButton(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
+        TextButton(onClick = onToggleDetail, modifier = Modifier.fillMaxWidth()) {
             Text(model.id, modifier = Modifier.fillMaxWidth())
         }
         Text(
@@ -682,83 +711,88 @@ private fun SearchRow(model: HfModel, onOpen: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = onToggleDetail) {
+                Text(
+                    if (expanded) stringResource(R.string.common_close)
+                    else stringResource(R.string.hub_detail),
+                )
+            }
+        }
     }
 }
 
+/** HF model detail, expanded inline below its row (see the file KDoc). */
 @Composable
-private fun ModelDetailSheet(
+private fun ModelDetailCard(
     repoId: String,
     files: List<HfFile>,
     loading: Boolean,
     error: String?,
     needsToken: Boolean,
     onDownload: (HfFile) -> Unit,
-    onDownloadWithVision: (HfFile) -> Unit,
-    onDismiss: () -> Unit,
+    onDownloadWithVision: (HfFile, HfFile?) -> Unit,
+    onCollapse: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(repoId) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                if (loading) {
-                    CircularProgressIndicator()
-                }
-                if (needsToken) {
+    val gguf = files.filter { it.isGguf && !it.isMmproj }
+    val mmproj = files.filter { it.isMmproj }
+    SectionCard(title = repoId) {
+        if (loading) {
+            CircularProgressIndicator()
+        }
+        if (needsToken) {
+            Text(
+                text = stringResource(R.string.models_detail_needs_token),
+                color = statusWarningColor(),
+            )
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (gguf.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.models_detail_gguf),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            gguf.forEach { file ->
+                Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                    Text(file.filename)
                     Text(
-                        text = stringResource(R.string.models_detail_needs_token),
-                        color = statusWarningColor(),
+                        text = file.sizeBytes?.let { formatSize(it) } ?: "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                val gguf = files.filter { it.isGguf && !it.isMmproj }
-                val mmproj = files.filter { it.isMmproj }
-                if (gguf.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.models_detail_gguf),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                    gguf.forEach { file ->
-                        Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                            Text(file.filename)
-                            Text(
-                                text = file.sizeBytes?.let { formatSize(it) } ?: "",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { onDownload(file) }) {
-                                    Text(stringResource(R.string.models_dl_text_only))
-                                }
-                                if (mmproj.isNotEmpty()) {
-                                    FilledTonalButton(onClick = { onDownloadWithVision(file) }) {
-                                        Text(stringResource(R.string.models_dl_with_vision))
-                                    }
-                                }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { onDownload(file) }) {
+                            Text(stringResource(R.string.models_dl_text_only))
+                        }
+                        if (mmproj.isNotEmpty()) {
+                            FilledTonalButton(onClick = {
+                                onDownloadWithVision(file, mmproj.first())
+                            }) {
+                                Text(stringResource(R.string.models_dl_with_vision))
                             }
                         }
                     }
                 }
-                if (mmproj.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.models_detail_mmproj),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                    mmproj.forEach { file ->
-                        Text(file.filename, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                if (!loading && gguf.isEmpty() && error == null) {
-                    Text(stringResource(R.string.models_detail_no_gguf))
-                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) }
-        },
-    )
+        }
+        if (mmproj.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.models_detail_mmproj),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            mmproj.forEach { file ->
+                Text(file.filename, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        if (!loading && gguf.isEmpty() && error == null) {
+            Text(stringResource(R.string.models_detail_no_gguf))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = onCollapse) { Text(stringResource(R.string.common_close)) }
+        }
+    }
 }
 
 @Composable
