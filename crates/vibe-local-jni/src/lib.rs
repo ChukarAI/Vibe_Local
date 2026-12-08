@@ -972,8 +972,9 @@ pub unsafe extern "C" fn vibe_local_load_model(config_json: *const c_char) -> *m
 
 /// # Safety
 /// `messages_json` must be a valid NUL-terminated C string containing a JSON
-/// array of OpenAI-style {"role","content"} messages. Uses the default
-/// sampling (temperature 0.0) and max_tokens 1024.
+/// array of OpenAI-style {"role","content"} messages. Uses the canonical
+/// default sampling (temperature 0.7, top_p 0.8, top_k 20, repeat_penalty
+/// 1.12) and max_tokens 1024.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vibe_local_chat_messages(
     messages_json: *const c_char,

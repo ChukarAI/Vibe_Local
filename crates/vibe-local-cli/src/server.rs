@@ -518,9 +518,11 @@ fn route(
             let strip = value["strip_think"].as_bool() == Some(true)
                 || request_header(request, "X-Vibe-Strip-Think").as_deref() == Some("1");
             let max_tokens = value["max_tokens"].as_u64().unwrap_or(512).min(8192) as u32;
-            // Sampling fields are optional; absent = today's defaults
-            // (temperature 0.0). Invalid values are a 400, not a 500:
-            // the caller sent nonsense, the engine is fine.
+            // Sampling fields are optional; absent = the canonical
+            // defaults (temperature 0.7, top_p 0.8, top_k 20,
+            // repeat_penalty 1.12), resolved at request time. Invalid
+            // values are a 400, not a 500: the caller sent nonsense, the
+            // engine is fine.
             let sampling = match SamplingParams::from_json_value(&value) {
                 Ok(s) => s,
                 Err(e) => return Ok(err_json(400, &e.to_string())),

@@ -14,6 +14,11 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use vibe_local_core::util;
+use vibe_local_sampling::{default_parameters, with_recommended_sampling};
+use vibe_local_types::{
+    ChatCompletionMessage, ChatCompletionMessageContent, ChatCompletionMessageContentPart,
+    ChatCompletionRole,
+};
 
 use crate::backend::BackendKind;
 use crate::microeval::{MicroEval, strip_think, tokenize, truncate_to_tokens};
@@ -286,6 +291,61 @@ impl ChatMessage {
             },
         })
     }
+
+    /// Convert to the canonical `vibe-local-types` message. Returns `None`
+    /// when the message does not map onto the canonical types: an unknown
+    /// role, or content parts the union cannot represent. The union form
+    /// (`ChatCompletionMessageContentPart`) is what makes this possible for
+    /// single-modality parts — the old intersection form could not parse
+    /// a text-only part at all.
+    pub fn to_canonical(&self) -> Option<ChatCompletionMessage> {
+        let role = match self.role.as_str() {
+            "system" => ChatCompletionRole::System,
+            "assistant" => ChatCompletionRole::Assistant,
+            "user" => ChatCompletionRole::User,
+            "tool" => ChatCompletionRole::Tool,
+            _ => return None,
+        };
+        let content = match &self.content_parts {
+            Some(parts) => {
+                let parts: Vec<ChatCompletionMessageContentPart> =
+                    serde_json::from_value(parts.clone()).ok()?;
+                ChatCompletionMessageContent::Parts(parts)
+            }
+            None => ChatCompletionMessageContent::Text(self.content.clone()),
+        };
+        Some(ChatCompletionMessage {
+            content: Some(content),
+            role,
+            r#type: None,
+            output: None,
+            tool_call_id: None,
+        })
+    }
+
+    /// The wire JSON for this message in a `/v1/chat/completions` body:
+    /// `{"role": ..., "content": ...}`, role first, exactly as before.
+    /// The content goes through the canonical type and is used only when
+    /// it round-trips exactly — a part carrying fields of more than one
+    /// modality parses as the variant its `type` selects and the other
+    /// fields would be dropped, so such a message falls back to the
+    /// verbatim serialization and still reaches the server intact.
+    pub fn to_wire_value(&self) -> serde_json::Value {
+        if let Some(canonical) = self.to_canonical()
+            && let Some(content) = &canonical.content
+            && let Ok(round_tripped) = serde_json::to_value(content)
+        {
+            let original = match &self.content_parts {
+                Some(parts) => parts.clone(),
+                None => serde_json::Value::String(self.content.clone()),
+            };
+            if round_tripped == original {
+                return serde_json::json!({"role": self.role, "content": round_tripped});
+            }
+        }
+        serde_json::to_value(self)
+            .unwrap_or_else(|_| serde_json::json!({"role": self.role, "content": self.content}))
+    }
 }
 
 /// Concatenate the text of OpenAI content parts: every
@@ -351,11 +411,17 @@ impl<'de> serde::Deserialize<'de> for ChatMessage {
 
 /// Sampling controls for one chat generation.
 ///
-/// Every field is optional: absent means "the engine default", which is
-/// exactly today's behaviour (llama-server gets `temperature: 0.0` and no
-/// other sampling key). The Kotlin `GenerationSettings` object serializes
-/// to the same field names (`temperature`, `top_p`, `top_k`, `min_p`,
-/// `repeat_penalty`, `presence_penalty`, `frequency_penalty`, `seed`).
+/// Every field is optional: absent means "the canonical default", resolved
+/// at request time by [`SamplingParams::resolve_for_model`] against
+/// `vibe-local-sampling` (temperature 0.7, top_p 0.8, top_k 20,
+/// repeat_penalty 1.12 — the reference's verified built-in assistant
+/// parameters). Min P and the two OpenAI-style penalties stay unset unless
+/// explicitly set: the canonical default leaves them unset. The Kotlin
+/// `GenerationSettings` object serializes to the same field names
+/// (`temperature`, `top_p`, `top_k`, `min_p`, `repeat_penalty`,
+/// `presence_penalty`, `frequency_penalty`, `seed`), and its preset already
+/// sends the verified defaults explicitly, so explicit values always win
+/// over the resolution below.
 ///
 /// `max_tokens` is deliberately NOT part of this struct: it already
 /// travels as its own parameter on `chat_messages` / `EngineCommand::Chat`
@@ -471,6 +537,76 @@ impl SamplingParams {
             .map_err(|e| anyhow::anyhow!("invalid sampling fields: {e}"))?;
         params.validate()?;
         Ok(params)
+    }
+
+    /// Whether the caller tuned sampling themselves, in the canonical
+    /// `has_custom_sampling` sense: any knob off its canonical default,
+    /// or any value at all for a knob the default leaves unset (Min P,
+    /// the two OpenAI-style penalties). An explicitly-set value that
+    /// equals the default does NOT count — so the Kotlin preset, which
+    /// sends the verified defaults explicitly, still lets the Gemma 4
+    /// QAT overlay apply.
+    pub fn has_custom_sampling(&self) -> bool {
+        if self.min_p.is_some()
+            || self.presence_penalty.is_some()
+            || self.frequency_penalty.is_some()
+        {
+            return true;
+        }
+        for (key, value) in default_parameters() {
+            let Some(n) = value.as_f64() else {
+                continue;
+            };
+            let off_default = match key {
+                "temperature" => self.temperature.is_some_and(|v| v != n),
+                "top_k" => self.top_k.is_some_and(|v| v as f64 != n),
+                "top_p" => self.top_p.is_some_and(|v| v != n),
+                "repeat_penalty" => self.repeat_penalty.is_some_and(|v| v != n),
+                _ => false,
+            };
+            if off_default {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Resolve absent fields against the canonical defaults
+    /// (`vibe-local-sampling`: temperature 0.7, top_k 20, top_p 0.8,
+    /// repeat_penalty 1.12), then layer the Gemma 4 QAT recommended
+    /// sampler for matching models when the caller did not tune sampling
+    /// themselves. Explicit fields always win. Min P and the two
+    /// OpenAI-style penalties stay unset unless explicitly set — the
+    /// canonical default leaves them unset. The overlay goes through the
+    /// canonical `with_recommended_sampling`, so its exact semantics
+    /// (including the integer `1` temperature) apply.
+    pub fn resolve_for_model(&self, model_id: &str) -> Self {
+        let mut resolved = self.clone();
+        for (key, value) in default_parameters() {
+            let Some(n) = value.as_f64() else {
+                continue;
+            };
+            match key {
+                "temperature" if resolved.temperature.is_none() => {
+                    resolved.temperature = Some(n);
+                }
+                "top_k" if resolved.top_k.is_none() => resolved.top_k = Some(n as i64),
+                "top_p" if resolved.top_p.is_none() => resolved.top_p = Some(n),
+                "repeat_penalty" if resolved.repeat_penalty.is_none() => {
+                    resolved.repeat_penalty = Some(n);
+                }
+                _ => {}
+            }
+        }
+        let user_overridden = self.has_custom_sampling();
+        let bag = serde_json::to_value(&resolved).unwrap_or(serde_json::json!({}));
+        if let Ok(overlaid) =
+            with_recommended_sampling(Some(model_id.to_string()), bag, user_overridden)
+            && let Ok(back) = Self::from_json_value(&overlaid)
+        {
+            return back;
+        }
+        resolved
     }
 }
 
@@ -642,7 +778,8 @@ impl Engine {
 
     /// Multi-turn chat: the full OpenAI message array reaches llama-server
     /// intact; the builtin fallback flattens it (labeled builtin-microeval).
-    /// Uses the default sampling (temperature 0.0, no other sampling keys).
+    /// Uses the canonical default sampling (temperature 0.7, top_p 0.8,
+    /// top_k 20, repeat_penalty 1.12), resolved at request time.
     pub fn chat_messages(
         &self,
         messages: Vec<ChatMessage>,
@@ -1163,40 +1300,57 @@ fn load_model(
 }
 
 /// Build the llama-server `/v1/chat/completions` request body for one
-/// generation. Absent sampling fields fall back to exactly today's body
-/// (`temperature: 0.0`, no other sampling keys), so callers passing
-/// `SamplingParams::default()` get byte-identical behaviour. Kept as a
-/// pure function so tests can assert the forwarding without a live server.
+/// generation. Kept as a pure function so tests can assert the forwarding
+/// without a live server.
+///
+/// Sampling: absent fields resolve against the canonical defaults
+/// (temperature 0.7, top_p 0.8, top_k 20, repeat_penalty 1.12), with the
+/// Gemma 4 QAT overlay for matching models — see
+/// [`SamplingParams::resolve_for_model`]. This is an INTENTIONAL change
+/// from the old default body (`temperature: 0.0`, no other sampling
+/// keys): the old body is reproduced only when the caller explicitly
+/// passes those values. Min P and the two OpenAI-style penalties are
+/// sent only when explicitly set. Messages go through the canonical
+/// `vibe-local-types` form and serialize back role-first, so the
+/// `messages` array is byte-identical to the old body for every message
+/// the canonical types represent exactly.
 fn chat_completions_body(
     messages: &[ChatMessage],
     max_tokens: u32,
     sampling: &SamplingParams,
+    model_id: &str,
 ) -> serde_json::Value {
+    let resolved = sampling.resolve_for_model(model_id);
+    let wire_messages: Vec<serde_json::Value> =
+        messages.iter().map(ChatMessage::to_wire_value).collect();
     let mut body = serde_json::json!({
-        "messages": messages,
+        "messages": wire_messages,
         "max_tokens": max_tokens,
-        "temperature": sampling.temperature.unwrap_or(0.0),
+        // Unreachable fallback: resolution always sets temperature from
+        // the canonical defaults. It mirrors that default so the body
+        // stays well-formed if the table ever shrinks.
+        "temperature": resolved.temperature.unwrap_or(0.7),
         "stream": false,
     });
-    if let Some(v) = sampling.top_p {
+    if let Some(v) = resolved.top_p {
         body["top_p"] = serde_json::json!(v);
     }
-    if let Some(v) = sampling.top_k {
+    if let Some(v) = resolved.top_k {
         body["top_k"] = serde_json::json!(v);
     }
-    if let Some(v) = sampling.min_p {
+    if let Some(v) = resolved.min_p {
         body["min_p"] = serde_json::json!(v);
     }
-    if let Some(v) = sampling.repeat_penalty {
+    if let Some(v) = resolved.repeat_penalty {
         body["repeat_penalty"] = serde_json::json!(v);
     }
-    if let Some(v) = sampling.presence_penalty {
+    if let Some(v) = resolved.presence_penalty {
         body["presence_penalty"] = serde_json::json!(v);
     }
-    if let Some(v) = sampling.frequency_penalty {
+    if let Some(v) = resolved.frequency_penalty {
         body["frequency_penalty"] = serde_json::json!(v);
     }
-    if let Some(v) = sampling.seed {
+    if let Some(v) = resolved.seed {
         body["seed"] = serde_json::json!(v);
     }
     body
@@ -1214,7 +1368,14 @@ fn chat_with(
     let start = Instant::now();
     let (text, tokens) = if model.engine == "llama-server" {
         let url = format!("http://127.0.0.1:{port}/v1/chat/completions");
-        let body = chat_completions_body(messages, max_tokens, sampling);
+        // The model id for the Gemma 4 QAT overlay is the file stem of
+        // the loaded model (e.g. `gemma-4-4b-it-qat-Q4_0`); the full
+        // path is the fallback when the stem is unavailable.
+        let model_id = Path::new(&model.req.path)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or(model.req.path.as_str());
+        let body = chat_completions_body(messages, max_tokens, sampling, model_id);
         let resp = ureq::AgentBuilder::new()
             .timeout(Duration::from_secs(240))
             .build()
@@ -1457,6 +1618,7 @@ fn run_vibemark(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vibe_local_types::{ChatCompletionMessageContentText, ChatCompletionMessageContentType};
 
     #[test]
     fn engine_lifecycle_builtin() {
@@ -1798,22 +1960,34 @@ mod tests {
     }
 
     #[test]
-    fn chat_completions_body_defaults_match_old_body() {
+    fn chat_completions_body_defaults_are_canonical() {
         let body = chat_completions_body(
             &[ChatMessage::text("user", "hi")],
             512,
             &SamplingParams::default(),
+            "tiny-model",
         );
-        // Exactly the body chat_with sent before sampling existed.
+        // The old default body was `temperature: 0.0` with no other
+        // sampling keys. The wired body intentionally differs in exactly
+        // four keys: the canonical defaults (0.7/0.8/20/1.12). Min P and
+        // the two OpenAI-style penalties stay unset, as the canonical
+        // default leaves them unset.
         assert_eq!(
             body,
             serde_json::json!({
                 "messages": [{"role": "user", "content": "hi"}],
                 "max_tokens": 512,
-                "temperature": 0.0,
+                "temperature": 0.7,
                 "stream": false,
+                "top_p": 0.8,
+                "top_k": 20,
+                "repeat_penalty": 1.12,
             })
         );
+        assert!(body.get("min_p").is_none());
+        assert!(body.get("presence_penalty").is_none());
+        assert!(body.get("frequency_penalty").is_none());
+        assert!(body.get("seed").is_none());
     }
 
     #[test]
@@ -1831,6 +2005,7 @@ mod tests {
                 frequency_penalty: Some(-0.2),
                 seed: Some(42),
             },
+            "tiny-model",
         );
         assert_eq!(body["temperature"], serde_json::json!(0.7));
         assert_eq!(body["top_p"], serde_json::json!(0.9));
@@ -1841,6 +2016,137 @@ mod tests {
         assert_eq!(body["frequency_penalty"], serde_json::json!(-0.2));
         assert_eq!(body["seed"], serde_json::json!(42));
         assert_eq!(body["max_tokens"], serde_json::json!(256));
+    }
+
+    #[test]
+    fn chat_completions_body_gemma4_qat_overlay() {
+        // Default sampling + a Gemma 4 QAT model: the recommended
+        // sampler (1.0/0.95/64) layers over the canonical defaults.
+        // repeat_penalty is not a recommended key, so it keeps 1.12.
+        let body = chat_completions_body(
+            &[ChatMessage::text("user", "hi")],
+            256,
+            &SamplingParams::default(),
+            "gemma-4-4b-it-qat-Q4_0",
+        );
+        assert_eq!(body["temperature"], serde_json::json!(1.0));
+        assert_eq!(body["top_p"], serde_json::json!(0.95));
+        assert_eq!(body["top_k"], serde_json::json!(64));
+        assert_eq!(body["repeat_penalty"], serde_json::json!(1.12));
+    }
+
+    #[test]
+    fn chat_completions_body_gemma4_qat_skipped_when_tuned() {
+        // A tuned temperature counts as user-overridden: the overlay is
+        // skipped entirely, and the other keys resolve to the canonical
+        // defaults, not the recommended ones.
+        let body = chat_completions_body(
+            &[ChatMessage::text("user", "hi")],
+            256,
+            &SamplingParams {
+                temperature: Some(1.5),
+                ..Default::default()
+            },
+            "gemma-4-4b-it-qat-Q4_0",
+        );
+        assert_eq!(body["temperature"], serde_json::json!(1.5));
+        assert_eq!(body["top_p"], serde_json::json!(0.8));
+        assert_eq!(body["top_k"], serde_json::json!(20));
+    }
+
+    #[test]
+    fn chat_completions_body_gemma4_qat_applies_for_explicit_defaults() {
+        // Explicitly passing exactly the canonical defaults is NOT
+        // tuning (has_custom_sampling is false), so the overlay still
+        // applies — this is the Kotlin preset's case: it sends the
+        // verified defaults explicitly.
+        let body = chat_completions_body(
+            &[ChatMessage::text("user", "hi")],
+            256,
+            &SamplingParams {
+                temperature: Some(0.7),
+                top_p: Some(0.8),
+                top_k: Some(20),
+                repeat_penalty: Some(1.12),
+                ..Default::default()
+            },
+            "gemma-4-4b-it-qat-Q4_0",
+        );
+        assert_eq!(body["temperature"], serde_json::json!(1.0));
+        assert_eq!(body["top_p"], serde_json::json!(0.95));
+        assert_eq!(body["top_k"], serde_json::json!(64));
+    }
+
+    #[test]
+    fn chat_message_to_canonical_parses_single_modality_part() {
+        // The union fix: a text-only part parses into the canonical
+        // Text variant (the old intersection form could not).
+        let msg = ChatMessage::from_openai(&serde_json::json!({
+            "role": "user",
+            "content": [{"type": "text", "text": "hi"}],
+        }))
+        .unwrap();
+        let canonical = msg.to_canonical().expect("text part parses");
+        assert_eq!(canonical.role, ChatCompletionRole::User);
+        assert_eq!(
+            canonical.content,
+            Some(ChatCompletionMessageContent::Parts(vec![
+                ChatCompletionMessageContentPart::Text(ChatCompletionMessageContentText {
+                    content_type: ChatCompletionMessageContentType::Text,
+                    text: "hi".to_string(),
+                })
+            ]))
+        );
+    }
+
+    #[test]
+    fn chat_completions_body_messages_are_byte_identical() {
+        // Canonical round-trip keeps the wire form: plain strings,
+        // single-modality text and image parts serialize back exactly.
+        let parts = serde_json::json!([
+            {"type": "text", "text": "Look at this"},
+            {"type": "image_url", "image_url": {"url": "https://example.invalid/cat.png"}},
+        ]);
+        let msg = ChatMessage::from_openai(&serde_json::json!({
+            "role": "user", "content": parts,
+        }))
+        .unwrap();
+        let body = chat_completions_body(&[msg], 256, &SamplingParams::default(), "tiny-model");
+        assert_eq!(body["messages"][0]["content"], parts);
+        assert_eq!(body["messages"][0]["role"], serde_json::json!("user"));
+    }
+
+    #[test]
+    fn chat_completions_body_multi_field_part_stays_verbatim() {
+        // A part carrying fields of more than one modality parses as the
+        // variant its `type` selects, which would drop the other fields
+        // — so the wire form falls back to the verbatim array.
+        let parts = serde_json::json!([
+            {"type": "text", "text": "Look at this",
+             "image_url": {"url": "https://example.invalid/cat.png"}},
+        ]);
+        let msg = ChatMessage::from_openai(&serde_json::json!({
+            "role": "user", "content": parts,
+        }))
+        .unwrap();
+        let body = chat_completions_body(&[msg], 256, &SamplingParams::default(), "tiny-model");
+        assert_eq!(body["messages"][0]["content"], parts);
+    }
+
+    #[test]
+    fn chat_completions_body_unknown_role_stays_verbatim() {
+        // No canonical role exists for "developer": the message passes
+        // through exactly as before.
+        let msg = ChatMessage {
+            role: "developer".to_string(),
+            content: "hi".to_string(),
+            content_parts: None,
+        };
+        let body = chat_completions_body(&[msg], 256, &SamplingParams::default(), "tiny-model");
+        assert_eq!(
+            body["messages"][0],
+            serde_json::json!({"role": "developer", "content": "hi"})
+        );
     }
 
     #[test]

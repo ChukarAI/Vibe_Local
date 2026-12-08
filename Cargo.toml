@@ -39,6 +39,8 @@ vibe-local-core = { path = "crates/vibe-local-core" }
 vibe-local-engine = { path = "crates/vibe-local-engine" }
 vibe-local-cli = { path = "crates/vibe-local-cli" }
 vibe-local-cluster = { path = "crates/vibe-local-cluster" }
+vibe-local-types = { path = "crates/vibe-local-types" }
+vibe-local-sampling = { path = "crates/vibe-local-sampling" }
 
 [profile.release]
 lto = "thin"
