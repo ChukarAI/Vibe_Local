@@ -11,13 +11,14 @@
 //! NOTE on the locked procedure: it names `DXCORE_HARDWARE_TYPE_ATTRIBUTE_NPU`
 //! and `DXCORE_ADAPTER_ATTRIBUTE_D3D12_GENERIC_ML` as `CreateAdapterList`
 //! filters. Their GUID values could NOT be verified from any primary
-//! source reachable from this sandbox (Wine 10.17's `dxcore_interface.h`
-//! predates the NPU additions; Microsoft Learn documents the property
-//! enum but not these attribute GUIDs), so they are deliberately NOT
+//! source reachable from this sandbox (the compatibility layer's
+//! `dxcore_interface.h` v10.17 predates the NPU additions; the platform
+//! documentation documents the property enum but not these attribute GUIDs), so they are deliberately NOT
 //! hardcoded here — a wrong GUID would silently return zero adapters and
 //! look like "no NPU". The probe instead enumerates all adapters and
 //! applies the same filters per adapter, using only GUIDs verified from
-//! Wine's header and property IDs verified from Microsoft Learn. A
+//! the compatibility layer's header and property IDs verified from the
+//! platform documentation. A
 //! follow-up can add the attribute-filtered queries once the GUIDs are
 //! confirmed against the local Windows SDK `dxcore.h`.
 //!
@@ -51,7 +52,7 @@ const VENDOR_INTEL: u32 = 0x8086;
 const VENDOR_AMD: u32 = 0x1022;
 const VENDOR_QUALCOMM: u32 = 0x17CB;
 
-/// `DXCoreAdapterProperty` values, verified from Microsoft Learn
+/// `DXCoreAdapterProperty` values, verified from the platform documentation
 /// (`ne-dxcore_interface-dxcoreadapterproperty`).
 const PROP_INSTANCE_LUID: u32 = 0;
 const PROP_DRIVER_DESCRIPTION: u32 = 2;
@@ -59,7 +60,7 @@ const PROP_HARDWARE_ID: u32 = 3;
 const PROP_IS_HARDWARE: u32 = 11;
 
 // ---------------------------------------------------------------------------
-// GUIDs (verified from Wine 10.17 `include/dxcore_interface.h`)
+// GUIDs (verified from the compatibility layer's v10.17 `include/dxcore_interface.h`)
 // ---------------------------------------------------------------------------
 
 #[repr(C)]

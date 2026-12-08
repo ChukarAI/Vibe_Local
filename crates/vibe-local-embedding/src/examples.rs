@@ -20,7 +20,7 @@ pub const API_KEY_PLACEHOLDER: &str = "YOUR_API_KEY";
 /// The file the image command reads; the API page says to point it at a real one.
 pub const IMAGE_FILE_PLACEHOLDER: &str = "photo.jpg";
 
-/// `JSON.stringify` of a string, exactly as V8 prints it: `"` and `\` escaped,
+/// `JSON.stringify` of a string, exactly as a JS engine prints it: `"` and `\` escaped,
 /// control characters as `\b` / `\f` / `\n` / `\r` / `\t` or `\u00XX`.
 /// U+2028 / U+2029 pass through raw (well-formed `JSON.stringify`, ES2019+),
 /// as does every other non-ASCII character.

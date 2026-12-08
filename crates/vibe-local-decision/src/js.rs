@@ -320,11 +320,11 @@ pub fn number(n: f64) -> serde_json::Value {
     }
 }
 
-/// JS `Array.prototype.sort(compare)`, as V8 runs it.
+/// JS `Array.prototype.sort(compare)`, as a JS engine runs it.
 ///
 /// With a consistent comparator any stable sort agrees with JS. With one that returns NaN or
 /// contradicts itself, the order depends on the algorithm: under 64 elements this reproduces
-/// V8's TimSort exactly (one run, then binary insertion); longer arrays use Rust's stable sort.
+/// the JS engine's TimSort exactly (one run, then binary insertion); longer arrays use Rust's stable sort.
 pub fn sort<T>(items: &mut [T], mut compare: impl FnMut(&T, &T) -> f64) {
     let n = items.len();
     if n < 2 {
@@ -382,7 +382,7 @@ pub fn as_number(value: &serde_json::Value) -> Option<f64> {
 }
 /// JS `Number.prototype.toString()` (what `${n}` and `String(n)` print): `1e+21`, `5e-324`,
 /// `0` for `-0`, `NaN`, `Infinity`, and the shortest digits that read back as the same number
-/// (the closest of them on a tie, as V8 picks). The digits come from serde_json's printer, several
+/// (the closest of them on a tie, as a JS engine picks). The digits come from serde_json's printer, several
 /// times faster than `format!`.
 #[allow(dead_code)]
 pub fn number_to_string(x: f64) -> String {

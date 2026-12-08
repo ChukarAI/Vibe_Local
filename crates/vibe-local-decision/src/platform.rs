@@ -3,13 +3,13 @@
 //! Gated by rust-anything as Wave H (see the crate `lib.rs` for the numbers).
 //! Port notes (behaviour kept as-is):
 //! - `isDecisionHostSupported` takes the OS as an explicit parameter (see
-//!   the extraction header): the original reads the Vite-defined globals
+//!   the extraction header): the original reads the build-defined globals
 //!   `IS_MACOS` / `IS_WINDOWS` / `IS_LINUX`. The truth table is unchanged;
 //!   `'other'` is any host where none of the three flags is set — including
 //!   Android, where the original falls through to `return false` (except
 //!   for an unreported arch, which counts as supported).
 //! - `engine` defaults to `'llamacpp'` in the original, so a missing engine
-//!   (`None` here) reads as TurboQuant.
+//!   (`None` here) reads as the bundled engine.
 //! - `isArmArch` lowercases with Rust's Unicode `to_lowercase`, as JS
 //!   `toLowerCase` does; the recorded regex-trap cases (Turkish i, Kelvin
 //!   sign) pin the shared cases.
@@ -32,7 +32,7 @@ pub fn is_decision_host_supported(
     }
     let arm = is_arm_arch(arch)?;
     let engine = engine.as_deref().unwrap_or("llamacpp");
-    // The original reads the Vite-defined `IS_MACOS` / `IS_WINDOWS` /
+    // The original reads the build-defined `IS_MACOS` / `IS_WINDOWS` /
     // `IS_LINUX` globals; the port takes the OS as `"macos" | "windows" |
     // "linux" | "other"`, where `"other"` is any host where none of the
     // three flags is set — including Android.
@@ -117,7 +117,7 @@ mod tests {
                 "{os}"
             );
         }
-        // The default engine is TurboQuant.
+        // The default engine is the bundled engine.
         assert!(
             is_decision_host_supported(Some("aarch64".into()), None, "windows".into()).unwrap()
                 == supported("aarch64", "llamacpp", "windows")

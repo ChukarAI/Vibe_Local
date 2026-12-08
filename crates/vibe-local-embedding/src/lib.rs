@@ -1,5 +1,5 @@
 //! Embedding models: paths, download task ids, engine readiness, and the
-//! API-page example commands — ported from Atomic Chat.
+//! API-page example commands — ported from the reference app.
 //!
 //! Ported from `web-app/src/lib/embedding/` (reference clone at HEAD
 //! `2c4f6d2`) as Wave G, by rust-anything. End state is `replace`: the sync
@@ -66,7 +66,7 @@
 //!   `lib/decision/engine.ts`, `isDecisionHostSupported` from
 //!   `lib/decision/platform.ts`, and `isArmArch` from
 //!   `lib/hardware-tier.ts`. One adaptation, call shape only: the
-//!   original `isDecisionHostSupported` reads the Vite-defined globals
+//!   original `isDecisionHostSupported` reads the build-defined globals
 //!   `IS_MACOS` / `IS_WINDOWS` / `IS_LINUX`, which cannot be an input to
 //!   a recorded case. The extraction takes the OS as an explicit
 //!   parameter (`"macos" | "windows" | "linux" | "other"`); the truth

@@ -1,5 +1,5 @@
 //! Decision models: paths, download task ids, engine readiness, and host
-//! support — ported from Atomic Chat.
+//! support — ported from the reference app.
 //!
 //! Ported from `web-app/src/lib/decision/` (reference clone at HEAD
 //! `2c4f6d2`) as Wave H, by rust-anything. End state is `replace`: the sync
@@ -58,7 +58,7 @@
 //! * `engine-sync.ts` is `engine.ts` verbatim except its imports,
 //!   replaced by minimal local type declarations.
 //! * `platform-sync.ts` is `platform.ts` with one adaptation, call shape
-//!   only: the original reads the Vite-defined globals `IS_MACOS` /
+//!   only: the original reads the build-defined globals `IS_MACOS` /
 //!   `IS_WINDOWS` / `IS_LINUX`, which cannot be an input to a recorded
 //!   case. The extraction takes the OS as an explicit parameter
 //!   (`"macos" | "windows" | "linux" | "other"`); the truth table is

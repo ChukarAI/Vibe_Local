@@ -7,7 +7,7 @@
 //!   the `regex` crate. `Number(...)` of the digits is an `f64` parse, which
 //!   rounds and overflows to infinity exactly as JS does.
 //! - `isEmbeddingHostSupported` takes the OS as an explicit parameter (see
-//!   the extraction header): the original reads the Vite-defined globals
+//!   the extraction header): the original reads the build-defined globals
 //!   `IS_MACOS` / `IS_WINDOWS` / `IS_LINUX`. The truth table is unchanged;
 //!   `'other'` is any host where none of the three flags is set — including
 //!   Android, where the original falls through to `return false` (except
@@ -149,7 +149,7 @@ pub fn is_decision_host_supported(
         return Ok(true);
     }
     let arm = is_arm_arch(arch)?;
-    // The original reads the Vite-defined `IS_MACOS` / `IS_WINDOWS` /
+    // The original reads the build-defined `IS_MACOS` / `IS_WINDOWS` /
     // `IS_LINUX` globals; the port takes the OS as `"macos" | "windows" |
     // "linux" | "other"`, where `"other"` is any host where none of the
     // three flags is set — including Android.

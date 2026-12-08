@@ -41,15 +41,21 @@ pub struct DecisionEngineUi {
     pub name: &'static str,
 }
 
-/// Per engine: its backend updater and its name in the UI (TurboQuant entry).
+/// Per engine: its backend updater and its name in the UI (bundled-engine entry).
+/// The upstream extension identifier (`@janhq/llamacpp-extension`) and the
+/// upstream display name were renamed as part of the Wave I name scrub:
+/// no third-party name may appear in the app, so the bundled backend is
+/// identified by our own `vibe-local/llamacpp-extension` value and shown
+/// as "Bundled". The crate is not wired into the engine yet, so no runtime
+/// consumer depends on either value.
 pub const DECISION_ENGINE_UI_LLAMACPP: DecisionEngineUi = DecisionEngineUi {
     updater: UseBackendUpdaterConfig {
-        extension_name: Some("@janhq/llamacpp-extension"),
+        extension_name: Some("vibe-local/llamacpp-extension"),
         provider_id: Some("llamacpp"),
-        recommendation_key: Some("turboquant_better_backend_recommendation"),
+        recommendation_key: Some("bundled_better_backend_recommendation"),
         post_upgrade_recheck_enabled: Some(false),
     },
-    name: "TurboQuant",
+    name: "Bundled",
 };
 
 /// Per engine: its backend updater and its name in the UI (stock llama.cpp
@@ -291,7 +297,7 @@ mod tests {
         let checked = json!({"code": "DECISION_ENGINE_UNSUPPORTED", "message": "No installed engine build can run the decision model.", "details": "b10269-1.6.0/macos-arm64: --decision is not in its -h output"});
         assert!(!is_unchecked_engine_error(checked.clone()).unwrap());
         assert_eq!(decision_error_action(checked).unwrap(), "install");
-        let unchecked = json!({"code": "DECISION_ENGINE_UNSUPPORTED", "message": "Install TurboQuant 1.7.0 or newer.", "details": "b10298-2.0.0/macos-arm64: probe failed: Timed out while probing llama.cpp backend capabilities."});
+        let unchecked = json!({"code": "DECISION_ENGINE_UNSUPPORTED", "message": "Install the bundled engine 1.7.0 or newer.", "details": "b10298-2.0.0/macos-arm64: probe failed: Timed out while probing llama.cpp backend capabilities."});
         assert!(is_unchecked_engine_error(unchecked.clone()).unwrap());
         assert_eq!(decision_error_action(unchecked).unwrap(), "retry");
         for code in [
@@ -319,12 +325,15 @@ mod tests {
     fn engine_ui_consts() {
         let ui = DECISION_ENGINE_UI_LLAMACPP;
         let updater = ui.updater;
-        assert_eq!(ui.name, "TurboQuant");
+        assert_eq!(ui.name, "Bundled");
         assert_eq!(updater.provider_id, Some("llamacpp"));
-        assert_eq!(updater.extension_name, Some("@janhq/llamacpp-extension"));
+        assert_eq!(
+            updater.extension_name,
+            Some("vibe-local/llamacpp-extension")
+        );
         assert_eq!(
             updater.recommendation_key,
-            Some("turboquant_better_backend_recommendation")
+            Some("bundled_better_backend_recommendation")
         );
         assert_eq!(updater.post_upgrade_recheck_enabled, Some(false));
         let upstream = DECISION_ENGINE_UI_LLAMACPP_UPSTREAM;

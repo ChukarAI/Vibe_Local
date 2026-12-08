@@ -1,6 +1,6 @@
 [package]
 name = "vibe-local-decision"
-description = "Decision-model paths, download task ids, engine readiness, and host support, ported from Atomic Chat web-app/src/lib/decision/ (Wave H, rust-anything)"
+description = "Decision-model paths, download task ids, engine readiness, and host support, ported from the reference app's web-app/src/lib/decision/ (Wave H, rust-anything)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
