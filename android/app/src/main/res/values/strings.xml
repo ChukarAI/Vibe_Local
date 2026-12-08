@@ -677,6 +677,13 @@
     <string name="settings_provider_body">The packaged llama-server runs models on this device.</string>
     <string name="settings_provider_native">Native engine loaded</string>
     <string name="settings_provider_fallback">Native engine not loaded — HTTP fallback mode</string>
+    <string name="settings_provider_detail_engine">Engine</string>
+    <string name="settings_provider_detail_engine_value">llama-server v1.1.1 (arm64-v8a)</string>
+    <string name="settings_provider_detail_status">Status</string>
+    <string name="settings_provider_detail_desc">CPU &amp; GPU inference. The llama-server binary is packaged with the app, so there is nothing to install — load a model and chat.</string>
+    <string name="settings_provider_detail_install">Built in — nothing to install</string>
+    <string name="settings_provider_detail_other">Other providers (MLX, Apple Foundation Models, Foundry Local, LiteRT-LM, GenieX, TensorRT-LLM, vLLM, SGLang) are desktop or Apple-only and do not apply on Android.</string>
+    <string name="settings_provider_detail_defaults">Model defaults</string>
     <string name="settings_attachments_enable">Allow image attachments</string>
     <string name="settings_attachments_body">Images attached to a chat are sent to a vision-capable model (mmproj loaded). At most 5 images, resized to 1024 px.</string>
     <string name="settings_voice_unavailable">Voice input is not available on this phone yet. No speech model or transcription engine is installed, so there is nothing to configure here.</string>

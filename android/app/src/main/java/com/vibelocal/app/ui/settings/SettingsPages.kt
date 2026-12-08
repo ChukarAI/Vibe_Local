@@ -184,10 +184,20 @@ fun GeneralPage(state: SettingsUiState, viewModel: SettingsViewModel) {
 // --------------------------------------------------------------- Providers
 
 @Composable
-fun ProvidersPage(state: SettingsUiState, viewModel: SettingsViewModel) {
+fun ProvidersPage(
+    state: SettingsUiState,
+    viewModel: SettingsViewModel,
+    onOpenDetail: () -> Unit = {},
+) {
     LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             SectionCard(title = stringResource(R.string.settings_provider_title)) {
+                SettingsRow(
+                    R.drawable.ic_keyline_plug_zap,
+                    stringResource(R.string.settings_provider_title),
+                    stringResource(R.string.settings_provider_detail_install),
+                    onClick = onOpenDetail,
+                )
                 Text(stringResource(R.string.settings_provider_body))
                 Text(
                     text = if (state.nativeAvailable) {
@@ -374,6 +384,57 @@ fun ProvidersPage(state: SettingsUiState, viewModel: SettingsViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
+
+/**
+ * Provider detail (parity spec §1 route 27, `/settings/providers/$providerName`).
+ * On the phone only the llama.cpp provider applies: the llama-server binary
+ * is packaged with the app, so there is no install step — the page states
+ * that, shows the engine version and native status, and names the
+ * desktop/Apple-only providers that do NOT apply here instead of listing
+ * them as installable.
+ */
+@Composable
+fun ProviderDetailPage(state: SettingsUiState) {
+    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            SectionCard(title = stringResource(R.string.settings_provider_title)) {
+                Text(stringResource(R.string.settings_provider_detail_desc))
+                KeyValueRow(
+                    stringResource(R.string.settings_provider_detail_engine),
+                    stringResource(R.string.settings_provider_detail_engine_value),
+                )
+                KeyValueRow(
+                    stringResource(R.string.settings_provider_detail_status),
+                    if (state.nativeAvailable) {
+                        stringResource(R.string.settings_provider_native)
+                    } else {
+                        stringResource(R.string.settings_provider_fallback)
+                    },
+                )
+            }
+        }
+        item {
+            SectionCard(title = stringResource(R.string.settings_provider_detail_defaults)) {
+                KeyValueRow(
+                    stringResource(R.string.settings_ngl),
+                    state.defaultNgl.toString(),
+                )
+                KeyValueRow(
+                    stringResource(R.string.settings_ctx),
+                    state.defaultCtx.toString(),
+                )
+                KeyValueRow(
+                    stringResource(R.string.settings_draft),
+                    state.models.firstOrNull { it.path == state.draftModelPath }?.name
+                        ?: stringResource(R.string.settings_draft_none),
+                )
+            }
+        }
+        item {
+            InfoBanner(stringResource(R.string.settings_provider_detail_other))
         }
     }
 }

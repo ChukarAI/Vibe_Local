@@ -96,26 +96,22 @@ pub struct DocUrl {
 /// `image_url` AND `doc_url` at once. Worse, the three `type` fields
 /// intersect to `never` (`'text' & 'image_url' & 'doc_url'`), so in strict
 /// TypeScript the array form is uninhabited: no value satisfies it. This
-/// is almost certainly an upstream bug — a union (`|`) was meant — but the
-/// port keeps the declared shape, bugs included: all four fields are
-/// required here, and only the impossible `type` field is relaxed to the
-/// plain `ChatCompletionMessageContentType` enum, since no value could
-/// otherwise be constructed at all.
+/// is almost certainly an upstream bug — a union (`|`) was meant.
 ///
-/// Consequence: a single-modality part such as
-/// `{"type": "text", "text": "hi"}` does NOT parse as a part today (see the
-/// `single_modality_part_does_not_parse_yet` test, which pins this). The
-/// fix — port the array form as a union of the three part structs — is a
-/// behaviour change that needs the user's yes first. Nothing in the
-/// reference constructs the array form at all (zero usages outside its
-/// definition), so no real payload contradicts the literal reading.
+/// Behaviour change (user-approved): the port uses the union instead of
+/// the literal intersection, so a single-modality part such as
+/// `{"type": "text", "text": "hi"}` parses, as do image-only and doc-only
+/// parts. Nothing in the reference constructs the array form at all (zero
+/// usages outside its definition), so no real payload contradicts this
+/// reading. Deserialization is untagged and tries the variants in
+/// declaration order, so a part carrying extra fields beyond its own
+/// modality still parses as the variant its `type` selects.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ChatCompletionMessageContentPart {
-    #[serde(rename = "type")]
-    pub content_type: ChatCompletionMessageContentType,
-    pub text: String,
-    pub image_url: ImageUrl,
-    pub doc_url: DocUrl,
+#[serde(untagged)]
+pub enum ChatCompletionMessageContentPart {
+    Text(ChatCompletionMessageContentText),
+    Image(ChatCompletionMessageContentImage),
+    Doc(ChatCompletionMessageContentDoc),
 }
 
 /// The `EventName` enumeration contains the names of all the available events in the Atomic Chat platform.
@@ -226,40 +222,95 @@ mod tests {
     }
 
     #[test]
-    fn chat_completion_message_content_part_round_trips() {
-        // The literal intersection form: all four fields present.
+    fn chat_completion_message_content_part_multi_field_parses() {
+        // A part carrying fields of more than one modality still parses:
+        // the untagged union selects the variant its `type` names and
+        // ignores the other fields. (It no longer round-trips the extra
+        // fields — they belong to other modalities, not to the selected
+        // variant.)
         let json = json!([
             {"type": "text", "text": "Look at this",
              "image_url": {"url": "https://example.invalid/cat.png"},
              "doc_url": {"url": "https://example.invalid/doc.pdf"}}
         ]);
-        let parsed: ChatCompletionMessageContent = serde_json::from_value(json.clone()).unwrap();
+        let parsed: ChatCompletionMessageContent = serde_json::from_value(json).unwrap();
         assert_eq!(
             parsed,
-            ChatCompletionMessageContent::Parts(vec![ChatCompletionMessageContentPart {
-                content_type: ChatCompletionMessageContentType::Text,
-                text: "Look at this".to_string(),
-                image_url: ImageUrl {
-                    url: "https://example.invalid/cat.png".to_string(),
-                },
-                doc_url: DocUrl {
-                    url: "https://example.invalid/doc.pdf".to_string(),
-                },
-            }])
+            ChatCompletionMessageContent::Parts(vec![ChatCompletionMessageContentPart::Text(
+                ChatCompletionMessageContentText {
+                    content_type: ChatCompletionMessageContentType::Text,
+                    text: "Look at this".to_string(),
+                }
+            )])
         );
-        let back = serde_json::to_value(&parsed).unwrap();
-        assert_eq!(back, json, "round-trip changed the JSON");
     }
 
     #[test]
-    fn single_modality_part_does_not_parse_yet() {
-        // Pins the known limitation documented on
-        // `ChatCompletionMessageContentPart`: the original's intersection
-        // type makes a plain `{"type": "text", "text": "hi"}` part
-        // unparseable. If the user approves the union fix, this test must
-        // change with it — it must not be weakened silently.
-        let part = json!({"type": "text", "text": "hi"});
-        assert!(serde_json::from_value::<ChatCompletionMessageContent>(json!([part])).is_err());
+    fn single_modality_text_part_parses() {
+        // The union fix: a text-only part parses.
+        let parsed: ChatCompletionMessageContent =
+            serde_json::from_value(json!([{"type": "text", "text": "hi"}])).unwrap();
+        assert_eq!(
+            parsed,
+            ChatCompletionMessageContent::Parts(vec![ChatCompletionMessageContentPart::Text(
+                ChatCompletionMessageContentText {
+                    content_type: ChatCompletionMessageContentType::Text,
+                    text: "hi".to_string(),
+                }
+            )])
+        );
+        let back = serde_json::to_value(&parsed).unwrap();
+        assert_eq!(back, json!([{"type": "text", "text": "hi"}]));
+    }
+
+    #[test]
+    fn single_modality_image_part_parses() {
+        // The union fix: an image-only part parses.
+        let parsed: ChatCompletionMessageContent = serde_json::from_value(json!([
+            {"type": "image_url", "image_url": {"url": "https://example.invalid/cat.png"}}
+        ]))
+        .unwrap();
+        assert_eq!(
+            parsed,
+            ChatCompletionMessageContent::Parts(vec![ChatCompletionMessageContentPart::Image(
+                ChatCompletionMessageContentImage {
+                    content_type: ChatCompletionMessageContentType::Image,
+                    image_url: ImageUrl {
+                        url: "https://example.invalid/cat.png".to_string(),
+                    },
+                }
+            )])
+        );
+        let back = serde_json::to_value(&parsed).unwrap();
+        assert_eq!(
+            back,
+            json!([{"type": "image_url", "image_url": {"url": "https://example.invalid/cat.png"}}])
+        );
+    }
+
+    #[test]
+    fn single_modality_doc_part_parses() {
+        // The union fix: a doc-only part parses.
+        let parsed: ChatCompletionMessageContent = serde_json::from_value(json!([
+            {"type": "doc_url", "doc_url": {"url": "https://example.invalid/doc.pdf"}}
+        ]))
+        .unwrap();
+        assert_eq!(
+            parsed,
+            ChatCompletionMessageContent::Parts(vec![ChatCompletionMessageContentPart::Doc(
+                ChatCompletionMessageContentDoc {
+                    content_type: ChatCompletionMessageContentType::Doc,
+                    doc_url: DocUrl {
+                        url: "https://example.invalid/doc.pdf".to_string(),
+                    },
+                }
+            )])
+        );
+        let back = serde_json::to_value(&parsed).unwrap();
+        assert_eq!(
+            back,
+            json!([{"type": "doc_url", "doc_url": {"url": "https://example.invalid/doc.pdf"}}])
+        );
     }
 
     #[test]

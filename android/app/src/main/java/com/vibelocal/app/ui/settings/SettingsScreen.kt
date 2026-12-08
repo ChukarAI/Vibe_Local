@@ -60,8 +60,14 @@ fun SettingsScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    // Provider detail is one level deeper than the Providers page
+    // (route 27, `/settings/providers/$providerName`); back from it
+    // returns to Providers, not to the landing page.
+    var providerDetail by rememberSaveable { mutableStateOf(false) }
 
-    BackHandler(enabled = page != null) { page = null }
+    BackHandler(enabled = providerDetail || page != null) {
+        if (providerDetail) providerDetail = false else page = null
+    }
 
     val current = page
     if (current == null) {
@@ -203,9 +209,11 @@ fun SettingsScreen(
             page = current,
             state = state,
             viewModel = viewModel,
-            onBack = { page = null },
+            onBack = { if (providerDetail) providerDetail = false else page = null },
             onNavigateApi = onNavigateApi,
             onNavigateMonitor = onNavigateMonitor,
+            providerDetail = providerDetail,
+            onOpenProviderDetail = { providerDetail = true },
             modifier = modifier,
         )
     }
@@ -220,6 +228,8 @@ private fun SettingsSubPage(
     onBack: () -> Unit,
     onNavigateApi: () -> Unit,
     onNavigateMonitor: () -> Unit,
+    providerDetail: Boolean = false,
+    onOpenProviderDetail: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -235,7 +245,10 @@ private fun SettingsSubPage(
                 )
             }
             Text(
-                text = stringResource(pageTitleRes(page)),
+                text = stringResource(
+                    if (providerDetail) R.string.settings_provider_title
+                    else pageTitleRes(page),
+                ),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -243,7 +256,9 @@ private fun SettingsSubPage(
         Box(modifier = Modifier.weight(1f)) {
             when (page) {
                 SettingsPage.GENERAL -> GeneralPage(state, viewModel)
-                SettingsPage.PROVIDERS -> ProvidersPage(state, viewModel)
+                SettingsPage.PROVIDERS ->
+                    if (providerDetail) ProviderDetailPage(state)
+                    else ProvidersPage(state, viewModel, onOpenDetail = onOpenProviderDetail)
                 SettingsPage.ATTACHMENTS -> AttachmentsPage(state, viewModel)
                 SettingsPage.VOICE -> VoicePage()
                 SettingsPage.MEDIA -> MediaPage()
