@@ -40,6 +40,7 @@ import com.vibelocal.app.ui.theme.statusWarningColor
 fun SectionCard(
     title: String? = null,
     modifier: Modifier = Modifier,
+    iconRes: Int? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
@@ -52,11 +53,22 @@ fun SectionCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (title != null) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (iconRes != null) {
+                        Icon(
+                            painter = painterResource(iconRes),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
             content()
         }

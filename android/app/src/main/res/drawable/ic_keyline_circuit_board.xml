@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Keyline Icons, MIT (see THIRD_PARTY_NOTICES.md). Converted from icons/stroke/circuit-board.svg by android/tools/convert-keyline.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M18 7H22M18 12H22M18 17H22M6 18H10M5 2H15C16.6569 2 18 3.343 18 5V19C18 20.657 16.6569 22 15 22H5C3.3431 22 2 20.657 2 19V5C2 3.343 3.3431 2 5 2ZM7 6H13C13.5523 6 14 6.448 14 7V12C14 12.552 13.5523 13 13 13H7C6.4477 13 6 12.552 6 12V7C6 6.448 6.4477 6 7 6Z"
+        android:strokeWidth="2"
+        android:strokeColor="?android:attr/colorControlNormal"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="?android:attr/colorControlNormal"
+        android:fillType="evenOdd"
+        android:pathData="M15 18C15 18.552 14.5523 19 14 19C13.4477 19 13 18.552 13 18C13 17.448 13.4477 17 14 17C14.5523 17 15 17.448 15 18Z" />
+</vector>

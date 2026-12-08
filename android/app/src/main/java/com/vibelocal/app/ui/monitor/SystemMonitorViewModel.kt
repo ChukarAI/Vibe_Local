@@ -1,10 +1,19 @@
 package com.vibelocal.app.ui.monitor
 
+import android.Manifest
 import android.app.ActivityManager
+import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.hardware.usb.UsbManager
+import android.net.wifi.WifiManager
 import android.os.BatteryManager
+import android.os.Build
+import android.os.StatFs
+import android.view.WindowManager
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -13,6 +22,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.vibelocal.app.AppContainer
 import com.vibelocal.app.VibeLocalApp
 import com.vibelocal.app.core.ThermalGovernor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,36 +31,108 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
 
 data class MonitorUiState(
-    /** CPU usage %, 2 decimals, null until the second sample. */
+    // Device — static, read once at startup.
+    val deviceName: String = "",
+    val androidVersion: String = "",
+    val chipset: String = "",
+    /** CPU model from /proc/cpuinfo ("Hardware" line); null when unreadable. */
+    val cpuModel: String? = null,
+    val cpuCores: Int = 0,
+    /** "1080 × 2400" from the real display metrics; null when unreadable. */
+    val displaySize: String? = null,
+    val refreshRateHz: Float? = null,
+    /** Vibe Grid coordinator URL from AppPrefs (default port 7900). */
+    val gridCoordinator: String = "",
+    // CPU — live, refreshed every 5 s.
+    /** CPU usage %, 2 decimals. A value is produced on first open: the
+     * first sample takes two /proc/stat reads 250 ms apart. */
     val cpuPercent: Double? = null,
+    /** GPU model from GLES GL_RENDERER; null until probed, "" when the
+     * probe ran and the device reported nothing. GPU *usage* is never
+     * shown: Android has no public API for it. */
+    val gpuModel: String? = null,
+    // Memory — live.
     val ramUsedMb: Long = 0L,
     val ramTotalMb: Long = 0L,
     /** RAM usage %, 2 decimals. */
     val ramPercent: Double = 0.0,
+    val storageFreeBytes: Long = 0L,
+    val storageTotalBytes: Long = 0L,
+    // Battery + thermal — live.
     val batteryPercent: Int? = null,
     val batteryCharging: Boolean = false,
+    val batteryTempCelsius: Double? = null,
+    val batteryHealth: String? = null,
     val thermalCelsius: Double? = null,
     /** PowerManager.THERMAL_STATUS_* value. */
     val thermalStatus: Int = 0,
+    // Connectivity — live.
+    val wifiEnabled: Boolean = false,
+    /** Connected SSID; null when not connected. */
+    val wifiSsid: String? = null,
+    /** True when the SSID cannot be read because the location permission
+     * (needed for SSIDs on modern Android) is not granted. The app never
+     * requests it silently; the row says so instead. */
+    val wifiSsidPermissionNeeded: Boolean = false,
+    val wifiIp: String? = null,
+    val wifiRssiDbm: Int? = null,
+    val wifiLinkSpeedMbps: Int? = null,
+    /** "2.4 GHz" / "5 GHz" / "6 GHz". */
+    val wifiBand: String? = null,
+    /** True when Bluetooth values may be read (pre-Android 12, or
+     * BLUETOOTH_CONNECT granted). Otherwise the rows say permission
+     * needed; the app never requests it silently. */
+    val btPermitted: Boolean = false,
+    val btEnabled: Boolean? = null,
+    val btName: String? = null,
+    val btPairedCount: Int? = null,
+    // USB — live.
+    val usbConnected: Boolean = false,
+    /** Raw USB function from the USB_STATE broadcast ("mtp", "ptp",
+     * "midi", "rndis", ...); null when the device reports none. */
+    val usbFunction: String? = null,
+    val usbVoltageVolts: Double? = null,
+    /** Charging current in mA; null when not charging or not reported. */
+    val usbCurrentMa: Int? = null,
+    /** Attached USB devices via OTG (listing needs no permission). */
+    val usbDeviceCount: Int = 0,
+    val usbDeviceNames: List<String> = emptyList(),
 )
 
 /**
- * System Monitor (parity spec §2.12, route `/system-monitor`): real
- * device CPU / RAM / battery / thermal values only, polled every 5 s.
- * CPU comes from /proc/stat deltas; RAM from ActivityManager; battery
- * from the sticky battery broadcast; thermal from the governor.
- * GPU usage is not reported by this device (no public Android API for
- * it) — the screen says so instead of showing a fabricated number.
+ * System Monitor (parity spec §2.12, route `/system-monitor`): the
+ * phone's own info, all values REAL and measured on-device, never
+ * fabricated. CPU from /proc/stat deltas; RAM from ActivityManager;
+ * battery from the sticky battery broadcast; thermal from the governor;
+ * storage from StatFs; display from WindowManager; GPU model from a
+ * one-shot EGL probe of GL_RENDERER; Wi-Fi from WifiManager; Bluetooth
+ * from BluetoothManager (permission-gated); USB from the sticky
+ * USB_STATE broadcast + UsbManager.getDeviceList(). Live values poll
+ * every 5 s; static values are read once. Anything a device does not
+ * report stays an honest n/a with the reason on screen.
+ *
+ * Honest limits, by design: GPU *usage* has no public Android API;
+ * the USB port type (USB-C vs micro-USB) is not exposed by any API
+ * and is never guessed from the model; ADB/debugging state is not
+ * readable by a regular app and is never claimed.
  */
 class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() {
 
-    private val _state = MutableStateFlow(MonitorUiState())
+    private val _state = MutableStateFlow(
+        MonitorUiState(
+            deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
+            androidVersion = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+            chipset = Build.HARDWARE,
+            cpuCores = Runtime.getRuntime().availableProcessors(),
+            gridCoordinator = container.prefs.gridCoordinator,
+        ),
+    )
     val state: StateFlow<MonitorUiState> = _state.asStateFlow()
 
     private var prevCpu: CpuSample? = null
+    private var gpuProbed = false
 
     init {
         viewModelScope.launch {
@@ -64,6 +146,8 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
             }
         }
         viewModelScope.launch {
+            val cpuModel = withContext(Dispatchers.IO) { readCpuModel() }
+            _state.update { it.copy(cpuModel = cpuModel) }
             while (isActive) {
                 sample()
                 delay(REFRESH_MS)
@@ -72,40 +156,31 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
     }
 
     private suspend fun sample() {
-        val snapshot = withContext(Dispatchers.IO) {
-            val cpu = readCpuSample()
-            val am = container.appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-            val mem = ActivityManager.MemoryInfo()
-            am.getMemoryInfo(mem)
-            val battery = container.appContext.registerReceiver(
-                null,
-                IntentFilter(Intent.ACTION_BATTERY_CHANGED),
-            )
-            val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-            val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-            val status = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-            MonitorSample(
-                cpu = cpu,
-                ramUsedMb = (mem.totalMem - mem.availMem) / (1024L * 1024L),
-                ramTotalMb = mem.totalMem / (1024L * 1024L),
-                batteryPercent = if (level >= 0 && scale > 0) level * 100 / scale else null,
-                charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-                    status == BatteryManager.BATTERY_STATUS_FULL,
-            )
+        val snapshot = withContext(Dispatchers.IO) { readSnapshot() }
+        // First value on first open: the old code stayed n/a until the
+        // second 5 s sample. Take two /proc/stat reads 250 ms apart.
+        var prev = prevCpu
+        var cpu = snapshot.cpu
+        if (prev == null && cpu != null) {
+            delay(250)
+            val second = withContext(Dispatchers.IO) { readCpuSample() }
+            if (second != null) {
+                prev = cpu
+                cpu = second
+            }
         }
-        val prev = prevCpu
-        val cpuPercent = if (prev != null && snapshot.cpu != null) {
-            val totalDelta = snapshot.cpu.total - prev.total
-            val idleDelta = snapshot.cpu.idle - prev.idle
+        val cpuPercent = if (prev != null && cpu != null) {
+            val totalDelta = cpu.total - prev.total
+            val idleDelta = cpu.idle - prev.idle
             if (totalDelta > 0) {
-                ((totalDelta - idleDelta).toDouble() / totalDelta * 100.0)
+                (totalDelta - idleDelta).toDouble() / totalDelta * 100.0
             } else {
                 null
             }
         } else {
             null
         }
-        prevCpu = snapshot.cpu
+        prevCpu = cpu
         val ramPercent = if (snapshot.ramTotalMb > 0) {
             snapshot.ramUsedMb.toDouble() / snapshot.ramTotalMb * 100.0
         } else {
@@ -114,13 +189,229 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
         _state.update {
             it.copy(
                 cpuPercent = cpuPercent ?: it.cpuPercent,
+                gpuModel = snapshot.gpuModel ?: it.gpuModel,
                 ramUsedMb = snapshot.ramUsedMb,
                 ramTotalMb = snapshot.ramTotalMb,
                 ramPercent = ramPercent,
+                storageFreeBytes = snapshot.storageFreeBytes,
+                storageTotalBytes = snapshot.storageTotalBytes,
                 batteryPercent = snapshot.batteryPercent,
                 batteryCharging = snapshot.charging,
+                batteryTempCelsius = snapshot.batteryTempCelsius,
+                batteryHealth = snapshot.batteryHealth,
+                displaySize = snapshot.displaySize ?: it.displaySize,
+                refreshRateHz = snapshot.refreshRateHz ?: it.refreshRateHz,
+                wifiEnabled = snapshot.wifiEnabled,
+                wifiSsid = snapshot.wifiSsid,
+                wifiSsidPermissionNeeded = snapshot.wifiSsidPermissionNeeded,
+                wifiIp = snapshot.wifiIp,
+                wifiRssiDbm = snapshot.wifiRssiDbm,
+                wifiLinkSpeedMbps = snapshot.wifiLinkSpeedMbps,
+                wifiBand = snapshot.wifiBand,
+                btPermitted = snapshot.btPermitted,
+                btEnabled = snapshot.btEnabled,
+                btName = snapshot.btName,
+                btPairedCount = snapshot.btPairedCount,
+                usbConnected = snapshot.usbConnected,
+                usbFunction = snapshot.usbFunction,
+                usbVoltageVolts = snapshot.usbVoltageVolts,
+                usbCurrentMa = snapshot.usbCurrentMa,
+                usbDeviceCount = snapshot.usbDeviceCount,
+                usbDeviceNames = snapshot.usbDeviceNames,
             )
         }
+    }
+
+    private fun readSnapshot(): MonitorSample {
+        val context = container.appContext
+        val cpu = readCpuSample()
+        val gpuModel = if (!gpuProbed) {
+            gpuProbed = true
+            readGpuRenderer()
+        } else {
+            null
+        }
+
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val mem = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(mem)
+
+        val stat = runCatching { StatFs(context.filesDir.absolutePath) }.getOrNull()
+        val storageTotal = stat?.let { it.blockCountLong * it.blockSizeLong } ?: 0L
+        val storageFree = stat?.let { it.availableBlocksLong * it.blockSizeLong } ?: 0L
+
+        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val status = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+        val tempTenths = battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
+        val health = battery?.getIntExtra(BatteryManager.EXTRA_HEALTH, -1) ?: -1
+        val voltageMv = battery?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1) ?: -1
+        val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+        val currentUa = runCatching {
+            batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+        }.getOrNull()
+
+        val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val display = runCatching { wm.defaultDisplay }.getOrNull()
+        val metrics = display?.let {
+            runCatching {
+                val m = android.util.DisplayMetrics()
+                @Suppress("DEPRECATION")
+                it.getRealMetrics(m)
+                m
+            }.getOrNull()
+        }
+        val displaySize = metrics?.let { "${it.widthPixels} × ${it.heightPixels}" }
+        val refreshRateHz = display?.let {
+            runCatching { it.refreshRate }.getOrNull()
+        }
+
+        val wifi = readWifi(context)
+        val bluetooth = readBluetooth(context)
+        val usb = readUsb(context, charging, voltageMv, currentUa)
+
+        return MonitorSample(
+            cpu = cpu,
+            gpuModel = gpuModel,
+            ramUsedMb = (mem.totalMem - mem.availMem) / (1024L * 1024L),
+            ramTotalMb = mem.totalMem / (1024L * 1024L),
+            storageFreeBytes = storageFree,
+            storageTotalBytes = storageTotal,
+            batteryPercent = if (level >= 0 && scale > 0) level * 100 / scale else null,
+            charging = charging,
+            batteryTempCelsius = if (tempTenths >= 0) tempTenths / 10.0 else null,
+            batteryHealth = if (health >= 0) batteryHealthName(health) else null,
+            displaySize = displaySize,
+            refreshRateHz = refreshRateHz,
+            wifiEnabled = wifi.enabled,
+            wifiSsid = wifi.ssid,
+            wifiSsidPermissionNeeded = wifi.ssidPermissionNeeded,
+            wifiIp = wifi.ip,
+            wifiRssiDbm = wifi.rssiDbm,
+            wifiLinkSpeedMbps = wifi.linkSpeedMbps,
+            wifiBand = wifi.band,
+            btPermitted = bluetooth.permitted,
+            btEnabled = bluetooth.enabled,
+            btName = bluetooth.name,
+            btPairedCount = bluetooth.pairedCount,
+            usbConnected = usb.connected,
+            usbFunction = usb.function,
+            usbVoltageVolts = usb.voltageVolts,
+            usbCurrentMa = usb.currentMa,
+            usbDeviceCount = usb.deviceCount,
+            usbDeviceNames = usb.deviceNames,
+        )
+    }
+
+    private fun readWifi(context: Context): WifiInfo {
+        val wifiManager = runCatching {
+            context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        }.getOrNull() ?: return WifiInfo(enabled = false)
+        val enabled = runCatching { wifiManager.isWifiEnabled }.getOrDefault(false)
+        if (!enabled) return WifiInfo(enabled = false)
+        val info = runCatching { wifiManager.connectionInfo }.getOrNull()
+            ?: return WifiInfo(enabled = true)
+        val locationGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+        val rawSsid = info.ssid
+        val ssid = if (rawSsid.isNullOrBlank() || rawSsid == "<unknown ssid>") null else rawSsid
+        val ip = info.ipAddress
+        val ipString = if (ip != 0) {
+            "${ip and 0xff}.${(ip shr 8) and 0xff}.${(ip shr 16) and 0xff}.${(ip shr 24) and 0xff}"
+        } else {
+            null
+        }
+        val frequency = info.frequency
+        val band = when {
+            frequency <= 0 -> null
+            frequency < 3000 -> "2.4 GHz"
+            frequency < 6000 -> "5 GHz"
+            else -> "6 GHz"
+        }
+        return WifiInfo(
+            enabled = true,
+            ssid = ssid,
+            // The SSID reads as "<unknown ssid>" without the location
+            // permission; never show that placeholder as a network name.
+            ssidPermissionNeeded = !locationGranted && ssid == null && ipString == null,
+            ip = ipString,
+            rssiDbm = if (info.rssi != WifiManager.INVALID_RSSI) info.rssi else null,
+            linkSpeedMbps = if (info.linkSpeed > 0) info.linkSpeed else null,
+            band = band,
+        )
+    }
+
+    private fun readBluetooth(context: Context): BluetoothInfo {
+        // Android 12+ gates the adapter name and bonded list behind
+        // BLUETOOTH_CONNECT. Without it every call throws, so check
+        // first and report "permission needed" instead of crashing.
+        val permitted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.BLUETOOTH_CONNECT,
+            ) == PackageManager.PERMISSION_GRANTED
+        if (!permitted) return BluetoothInfo(permitted = false)
+        val adapter = runCatching {
+            (context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
+        }.getOrNull() ?: return BluetoothInfo(permitted = true)
+        val enabled = runCatching { adapter.isEnabled }.getOrNull()
+        val name = runCatching { adapter.name }.getOrNull()
+        val paired = runCatching { adapter.bondedDevices?.size }.getOrNull()
+        return BluetoothInfo(
+            permitted = true,
+            enabled = enabled,
+            name = name?.takeIf { it.isNotBlank() },
+            pairedCount = paired,
+        )
+    }
+
+    private fun readUsb(
+        context: Context,
+        charging: Boolean,
+        voltageMv: Int,
+        currentUa: Int?,
+    ): UsbInfo {
+        // Sticky USB_STATE broadcast: "connected" / "configured" /
+        // "function" ("mtp", "ptp", "midi", "rndis", ...). The function
+        // key has no public constant, so the literal is used; a missing
+        // value means the device reports no function (charging only).
+        val state = context.registerReceiver(
+            null,
+            IntentFilter(UsbManager.ACTION_USB_STATE),
+        )
+        val connected = state?.getBooleanExtra(UsbManager.USB_CONNECTED, false) ?: false
+        val function = state?.getStringExtra("function")?.takeIf { it.isNotBlank() }
+        val voltageVolts = if (voltageMv > 0) voltageMv / 1000.0 else null
+        // Current is negative while discharging and Int.MIN_VALUE when
+        // the device does not report it; only a charging current counts.
+        val currentMa = if (charging && currentUa != null && currentUa != Int.MIN_VALUE && currentUa > 0) {
+            currentUa / 1000
+        } else {
+            null
+        }
+        val usbManager = runCatching {
+            context.getSystemService(Context.USB_SERVICE) as UsbManager
+        }.getOrNull()
+        // Listing needs no permission; opening a device would.
+        val devices = runCatching { usbManager?.deviceList?.values?.toList() }.getOrNull()
+            ?: emptyList()
+        val names = devices.mapNotNull {
+            runCatching { it.productName ?: it.deviceName }.getOrNull()
+                ?.takeIf { name -> name.isNotBlank() }
+        }
+        return UsbInfo(
+            connected = connected,
+            function = function,
+            voltageVolts = voltageVolts,
+            currentMa = currentMa,
+            deviceCount = devices.size,
+            deviceNames = names,
+        )
     }
 
     private fun readCpuSample(): CpuSample? {
@@ -134,6 +425,83 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
             val total = parts.sum()
             CpuSample(total = total, idle = idle)
         }.getOrNull()
+    }
+
+    private fun readCpuModel(): String? {
+        return runCatching {
+            java.io.File("/proc/cpuinfo").bufferedReader().useLines { lines ->
+                lines.firstOrNull { line ->
+                    line.startsWith("Hardware") || line.startsWith("model name")
+                }?.substringAfter(':')?.trim()?.takeIf { it.isNotBlank() }
+            }
+        }.getOrNull()
+    }
+
+    /**
+     * GPU model via a one-shot EGL pbuffer probe of GL_RENDERER
+     * (e.g. "Mali-G615 MC2"). Runs once, on the sampling thread;
+     * returns "" when EGL cannot be initialised, so the screen can
+     * tell "not reported" apart from "not probed yet".
+     */
+    private fun readGpuRenderer(): String {
+        return runCatching {
+            val egl = android.opengl.EGLContext.getEGL() as android.opengl.EGL10
+            val display = egl.eglGetDisplay(android.opengl.EGL10.EGL_DEFAULT_DISPLAY)
+            val version = IntArray(2)
+            if (!egl.eglInitialize(display, version)) return ""
+            try {
+                val configAttribs = intArrayOf(
+                    android.opengl.EGL10.EGL_SURFACE_TYPE, android.opengl.EGL10.EGL_PBUFFER_BIT,
+                    android.opengl.EGL10.EGL_RENDERABLE_TYPE, android.opengl.EGL10.EGL_OPENGL_ES2_BIT,
+                    android.opengl.EGL10.EGL_RED_SIZE, 8,
+                    android.opengl.EGL10.EGL_GREEN_SIZE, 8,
+                    android.opengl.EGL10.EGL_BLUE_SIZE, 8,
+                    android.opengl.EGL10.EGL_ALPHA_SIZE, 8,
+                    android.opengl.EGL10.EGL_NONE,
+                )
+                val configs = arrayOfNulls<android.opengl.EGLConfig>(1)
+                val numConfigs = IntArray(1)
+                if (!egl.eglChooseConfig(display, configAttribs, configs, 1, numConfigs) ||
+                    numConfigs[0] == 0 || configs[0] == null
+                ) {
+                    return ""
+                }
+                val surfaceAttribs = intArrayOf(
+                    android.opengl.EGL10.EGL_WIDTH, 1,
+                    android.opengl.EGL10.EGL_HEIGHT, 1,
+                    android.opengl.EGL10.EGL_NONE,
+                )
+                val surface = egl.eglCreatePbufferSurface(display, configs[0], surfaceAttribs)
+                val contextAttribs = intArrayOf(
+                    android.opengl.EGL10.EGL_CONTEXT_CLIENT_VERSION, 2,
+                    android.opengl.EGL10.EGL_NONE,
+                )
+                val context = egl.eglCreateContext(
+                    display, configs[0], android.opengl.EGL10.EGL_NO_CONTEXT, contextAttribs,
+                )
+                if (surface == android.opengl.EGL10.EGL_NO_SURFACE ||
+                    context == android.opengl.EGL10.EGL_NO_CONTEXT
+                ) {
+                    return ""
+                }
+                try {
+                    egl.eglMakeCurrent(display, surface, surface, context)
+                    android.opengl.GLES20.glGetString(android.opengl.GLES20.GL_RENDERER)
+                        ?.takeIf { it.isNotBlank() } ?: ""
+                } finally {
+                    egl.eglMakeCurrent(
+                        display,
+                        android.opengl.EGL10.EGL_NO_SURFACE,
+                        android.opengl.EGL10.EGL_NO_SURFACE,
+                        android.opengl.EGL10.EGL_NO_CONTEXT,
+                    )
+                    egl.eglDestroySurface(display, surface)
+                    egl.eglDestroyContext(display, context)
+                }
+            } finally {
+                egl.eglTerminate(display)
+            }
+        }.getOrDefault("")
     }
 
     private fun Long?.orZero(): Long = this ?: 0L
@@ -152,12 +520,62 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
 
 private data class CpuSample(val total: Long, val idle: Long)
 
+private data class WifiInfo(
+    val enabled: Boolean,
+    val ssid: String? = null,
+    val ssidPermissionNeeded: Boolean = false,
+    val ip: String? = null,
+    val rssiDbm: Int? = null,
+    val linkSpeedMbps: Int? = null,
+    val band: String? = null,
+)
+
+private data class BluetoothInfo(
+    val permitted: Boolean,
+    val enabled: Boolean? = null,
+    val name: String? = null,
+    val pairedCount: Int? = null,
+)
+
+private data class UsbInfo(
+    val connected: Boolean,
+    val function: String? = null,
+    val voltageVolts: Double? = null,
+    val currentMa: Int? = null,
+    val deviceCount: Int = 0,
+    val deviceNames: List<String> = emptyList(),
+)
+
 private data class MonitorSample(
     val cpu: CpuSample?,
+    val gpuModel: String?,
     val ramUsedMb: Long,
     val ramTotalMb: Long,
+    val storageFreeBytes: Long,
+    val storageTotalBytes: Long,
     val batteryPercent: Int?,
     val charging: Boolean,
+    val batteryTempCelsius: Double?,
+    val batteryHealth: String?,
+    val displaySize: String?,
+    val refreshRateHz: Float?,
+    val wifiEnabled: Boolean,
+    val wifiSsid: String?,
+    val wifiSsidPermissionNeeded: Boolean,
+    val wifiIp: String?,
+    val wifiRssiDbm: Int?,
+    val wifiLinkSpeedMbps: Int?,
+    val wifiBand: String?,
+    val btPermitted: Boolean,
+    val btEnabled: Boolean?,
+    val btName: String?,
+    val btPairedCount: Int?,
+    val usbConnected: Boolean,
+    val usbFunction: String?,
+    val usbVoltageVolts: Double?,
+    val usbCurrentMa: Int?,
+    val usbDeviceCount: Int,
+    val usbDeviceNames: List<String>,
 )
 
 /** Thermal status name, mirroring MainScreen's mapping. */
@@ -170,4 +588,15 @@ fun thermalStatusName(status: Int): String = when (status) {
     android.os.PowerManager.THERMAL_STATUS_EMERGENCY -> "emergency"
     android.os.PowerManager.THERMAL_STATUS_SHUTDOWN -> "shutdown"
     else -> "none"
+}
+
+/** Battery health name from BatteryManager.EXTRA_HEALTH. */
+fun batteryHealthName(health: Int): String = when (health) {
+    BatteryManager.BATTERY_HEALTH_GOOD -> "good"
+    BatteryManager.BATTERY_HEALTH_OVERHEAT -> "overheating"
+    BatteryManager.BATTERY_HEALTH_DEAD -> "dead"
+    BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "over voltage"
+    BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> "unknown"
+    BatteryManager.BATTERY_HEALTH_COLD -> "cold"
+    else -> "unknown"
 }

@@ -102,9 +102,9 @@ import xml.etree.ElementTree as ET
 ICONS = sorted(
     """
     activity arrow-down-to-line arrow-left arrow-right arrow-up-down award
-    badge-check battery-medium bin bot bot-message brain chart-scatter check
+    badge-check battery-medium bin bluetooth bot bot-message brain chart-scatter check
     chevron-down chevron-right circle-check circle-dashed circle-plus circle-stop
-    clipboard-copy cloud-download code compass copy cpu download eye
+    circuit-board clipboard-copy cloud-download code compass copy cpu download eye
     file-search file-text files filter folder folder-open folder-plus
     folder-tree gauge globe grid-2x2 hard-drive history image image-plus info
     key key-round keyboard list list-filter list-nested list-sort
