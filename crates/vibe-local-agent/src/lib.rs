@@ -1,7 +1,7 @@
 //! Agent skill/workspace wire types, IPC contracts and the skill
-//! revision counter, ported from Atomic Chat.
+//! revision counter, ported from the reference app.
 //!
-//! Ported from `web-app/src/services/agent/{skills,tauri}.ts`,
+//! Ported from `web-app/src/services/agent/skills.ts` and the IPC shim,
 //! `web-app/src/lib/agent-skill-revision.ts` and
 //! `web-app/src/types/agent.ts` (reference clone at HEAD `2c4f6d2`) as
 //! Wave E Job 1, by rust-anything. End state is `scaffold`: the bridge
@@ -20,8 +20,8 @@
 //! `~/workspace/.scratch/ra-orig-agent/rust/`:
 //!
 //! * `record --from-tests --inputs inputs.jsonl` (with the reference's
-//!   own `@tauri-apps/api/mocks` `mockIPC` installed as an echo backend
-//!   via `--node-arg`, because there is no Tauri runtime in the record
+//!   own IPC mock (`mockIPC`) installed as an echo backend
+//!   via `--node-arg`, because there is no such IPC runtime in the record
 //!   runner: without it every call throws `ReferenceError: window is
 //!   not defined` and the recording pins nothing): 856 cases (208
 //!   `createAgentSkill` + 220 `getAgentSkill` + 218
@@ -71,7 +71,7 @@
 //!
 //! # Skills oracle (from the reference, for the Kotlin reimplementation)
 //!
-//! Reference backend: `src-tauri/src/core/skills/`
+//! Reference backend: the reference app's Rust backend (`core/skills/`)
 //! (`commands.rs`, `registry.rs`, `manifest.rs`, `authoring.rs`,
 //! `mod.rs`). The Kotlin `SkillStore` keeps its own storage model
 //! (`skills.json`: id/name/description/instructions/enabled/uploaded
@@ -172,14 +172,14 @@
 //!
 //! # Workspace oracle (from the reference, for `AgentWorkspace`)
 //!
-//! Reference backend: `src-tauri/src/core/workspace_files/mod.rs`,
-//! `src-tauri/src/core/workspace.rs`,
-//! `src-tauri/src/core/chat_exec/workdir.rs`.
+//! Reference backend: the reference app's Rust backend
+//! (`core/workspace_files/mod.rs`, `core/workspace.rs`,
+//! `core/chat_exec/workdir.rs`).
 //!
 //! * Default workspace: `<data>/agent-workspace`, created on demand
 //!   (idempotent). A chat workdir is
 //!   `<data>/agent-workspace/chat/<threadId>` with `.tmp`, `.packages`,
-//!   `.bun`, `.atomic` created alongside it; the thread id must be a
+//!   `.bun`, `.vibe-local` created alongside it; the thread id must be a
 //!   non-empty single path component of at most 128 chars, else
 //!   `threadId must be a safe single path component`.
 //! * `root(path?, threadId?)`: a given `path` wins over `threadId`.

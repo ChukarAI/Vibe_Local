@@ -1,6 +1,6 @@
 //! Serde data model for agent skills and the agent workspace.
 //!
-//! Ported from Atomic Chat `web-app/src/services/agent/skills.ts` (the
+//! Ported from the reference app's `web-app/src/services/agent/skills.ts` (the
 //! `AgentSkill*` types) and `web-app/src/types/agent.ts` (the workspace,
 //! approval and run types), reference clone at HEAD `2c4f6d2`, as Wave E
 //! Job 1. End state is `scaffold`: the bridge that recorded the IPC

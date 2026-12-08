@@ -1,6 +1,6 @@
 //! The 14 agent IPC contracts: the exact `(command, args)` pair each
-//! service function in `web-app/src/services/agent/` sends to Tauri
-//! `invoke`, as pure functions over the wire types in [`crate::agent`].
+//! service function in `web-app/src/services/agent/` sends to the
+//! reference app's `invoke`, as pure functions over the wire types in [`crate::agent`].
 //!
 //! These are the port of the shims, lifted from the gated bridge
 //! (`rust/agent-rs/src/port.rs`, diff 856/856 exact, gate passed) and
@@ -8,15 +8,15 @@
 //!
 //! * the three `void` skill functions (`setAgentSkillEnabled`,
 //!   `exportAgentSkill`, `deleteAgentSkill`) — their contracts are pinned
-//!   by the unit's own vitest suite for set/delete, and by source
+//!   by the unit's own test suite for set/delete, and by source
 //!   reading for export, which has no test call;
 //! * the five workspace functions — their contracts are pinned by source
-//!   reading (`tauri.ts` + the reference Rust backend's `AgentWorkspace*`
+//!   reading (the reference IPC shim + the reference Rust backend's `AgentWorkspace*`
 //!   request/response shapes).
 //!
 //! Each function returns the `{"command": ..., "args": ...}` object the
 //! reference's mock backend echoes back in the recording — i.e. the pair
-//! the shim sent. On Android there is no Tauri: the Kotlin
+//! the shim sent. On Android there is no such IPC layer: the Kotlin
 //! `SkillStore` / `AgentWorkspace` are the backend, and these builders
 //! are the contract they implement (command names are kept as the
 //! identifiers so a future engine-side log can be matched against the
@@ -156,7 +156,7 @@ mod tests {
         }
     }
 
-    /// The reference unit's own vitest suite
+    /// The reference unit's own test suite
     /// (`skills.test.ts`, "uses typed Agent skills commands and payloads")
     /// asserts exactly these seven IPC calls through `mockIPC`. They are
     /// the recorded behaviour for the three `void` functions the bridge
@@ -203,7 +203,7 @@ mod tests {
 
     #[test]
     fn export_and_update_contracts_from_source() {
-        // `exportAgentSkill` has no test call; `tauri.ts`/`skills.ts`
+        // `exportAgentSkill` has no test call; the reference IPC shim / `skills.ts`
         // spell the pair: command `agent_export_skill`, args
         // `{ name, targetPath }`.
         assert_eq!(

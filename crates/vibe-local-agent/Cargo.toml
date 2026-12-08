@@ -1,6 +1,6 @@
 [package]
 name = "vibe-local-agent"
-description = "Agent skill/workspace wire types, IPC contracts and skill-revision counter, ported from Atomic Chat web-app/src/services/agent/ + web-app/src/types/agent.ts (Wave E, rust-anything Job 1, end state scaffold)"
+description = "Agent skill/workspace wire types, IPC contracts and skill-revision counter, ported from the reference app's web-app/src/services/agent/ + web-app/src/types/agent.ts (Wave E, rust-anything Job 1, end state scaffold)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

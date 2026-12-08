@@ -2,7 +2,7 @@
 //!
 //! Port of `web-app/src/lib/agent-skill-revision.ts` (27 lines): a bare
 //! module-level counter, deliberately not a store — it has to be readable
-//! from the chat transport without pulling Tauri IPC into the web build,
+//! from the chat transport without pulling the reference app's IPC into the web build,
 //! and skills mutate rarely enough that no subscription is needed; the
 //! next send re-reads it.
 //!
