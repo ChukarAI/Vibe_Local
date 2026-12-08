@@ -21,6 +21,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.vibelocal.app.AppContainer
 import com.vibelocal.app.VibeLocalApp
+import com.vibelocal.app.core.detectNpuLabel
 import com.vibelocal.app.core.ThermalGovernor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -45,6 +46,10 @@ data class MonitorUiState(
     val refreshRateHz: Float? = null,
     /** Vibe Grid coordinator URL from AppPrefs (default port 7900). */
     val gridCoordinator: String = "",
+    /** NPU detection label ("Hexagon") or null when no NPU is
+     * detected. Static, read once. Detection state only — NPU
+     * execution is not wired yet, so there is no usage percentage. */
+    val npuLabel: String? = null,
     // CPU — live, refreshed every 5 s.
     /** CPU usage %, 2 decimals. A value is produced on first open: the
      * first sample takes two /proc/stat reads 250 ms apart. */
@@ -147,7 +152,8 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
         }
         viewModelScope.launch {
             val cpuModel = withContext(Dispatchers.IO) { readCpuModel() }
-            _state.update { it.copy(cpuModel = cpuModel) }
+            val npuLabel = withContext(Dispatchers.IO) { detectNpuLabel() }
+            _state.update { it.copy(cpuModel = cpuModel, npuLabel = npuLabel) }
             while (isActive) {
                 sample()
                 delay(REFRESH_MS)
