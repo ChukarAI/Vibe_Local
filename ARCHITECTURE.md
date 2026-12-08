@@ -2,7 +2,7 @@
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-This document describes the system design of Vibe Local: a zero-cloud local inference manager, hardware-aware MoE-vs-Dense recommender, 10-pillar GGUF quantization benchmark suite and Android/PC ecosystem node for **Vibe Router** and **Vibe Assembly**.
+This document describes the system design of Vibe Local: a zero-cloud local inference manager, hardware-aware phone RAM-bucket recommender, 10-pillar GGUF quantization benchmark suite and Android/PC ecosystem node for **Vibe Router** and **Vibe Assembly**.
 
 ## 1. Workspace topology
 
@@ -67,11 +67,43 @@ Real OS reads, no hardcoded fallbacks:
 
 ### 2.2 Recommender (`recommender.rs`)
 
-Decision order:
+Phone RAM-bucket ladder — one unified pool, no VRAM ladder, no
+`cpu_only` tier. The tier is decided at recommendation time from **total
+RAM** only; VRAM (and its absence) is irrelevant on a phone.
 
-1. **`gpu_dense`** — a Vulkan/CUDA GPU with ≥6GB VRAM → dense 7–8B at `Q4_K_M`/`Q5_K_M`, `-ngl 99`, weights+KV+compute must fit VRAM with 512MB headroom.
-2. **`edge_compact`** — <2.5GB free RAM → dense 1.5–2B at `Q4_K_M`/`IQ4_XS` (LMKD-safe).
-3. **`moe_sparse`** — ≥8GB total RAM, bandwidth/compute-constrained → sparse MoE (OLMoE 6.9B/1.3B-active, Granite 3.3B/0.8B-active, Qwen1.5-MoE 14.3B/2.7B-active); total weights + overhead + 1GB headroom must fit free RAM.
+| Tier | Total RAM | Models offered (file size) |
+|---|---|---|
+| `ram_4` | < 4.5 GiB | ≤ ~2 GiB |
+| `ram_6` | < 6.5 GiB | ≤ ~3 GiB |
+| `ram_8` | < 8.5 GiB | ≤ ~4 GiB — mainstream |
+| `ram_12` | < 12.5 GiB | ≤ ~6 GiB |
+| `ram_16` | < 16.5 GiB | ≤ ~8 GiB |
+| `ram_16_plus` | ≥ 16.5 GiB | same offering as `ram_16` |
+
+- Caps are `COMFORTABLE_MEMORY_SHARE` (0.5) of each bucket's nominal RAM.
+  `recommend()` offers only candidates whose file is a **comfortable**
+  fit against the phone's actual total RAM (ratio ≤ 0.5), always with
+  `fit: "ram"` and `ngl: 0` — there is no GPU-offload tier on a phone.
+- `judge_memory_fit` bands: ratio ≤ 0.5 `comfortable`, 0.5–0.85 `tight`,
+  > 0.85 `wont_load`. There is no `spills` band: on a phone there is
+  nowhere to spill to.
+- `ANDROID_LOAD_CEILING = 0.85` is **PROVISIONAL — measured on macOS
+  Metal, not on Android** (load success falls off a cliff past 0.85 of
+  unified memory there; on Android overshoot ends in an LMKD kill, so
+  the phone number may differ). Freeze the value only after phone
+  load-success measurement; never present it as measured on Android.
+- **Floor:** total RAM < ~3.5 GiB gets no tier (`classify_tier` returns
+  `None`, `HardwareReport.tier` / `Recommendation.tier` are `""`) —
+  onboarding shows "no recommendation" instead of offering a model that
+  cannot run.
+- `step_down_tier` walks down the ladder to `ram_4`; `memoryKind` is
+  always `unified`, `vramMib` is always 0, `hardCeiling` is always `true`.
+- **Recommendation time vs load time are different checks.**
+  Recommendation (this module, total RAM) picks the bucket and the
+  comfortable models. Load time (`LmkdMemoryGuard`, avail RAM + 512 MiB)
+  can still refuse a tier-"comfortable" model when free RAM has dropped,
+  and the UI surfaces that verdict at the load site (Chat / Hub /
+  Downloads show "Load blocked: only X MB free…").
 
 Sizes derive from quant bits-per-weight tables; every candidate carries `reasons[]`, `est_ram_mb`, `fit`, `ngl` and an estimated decode speedup vs dense-7B (clamped 1–3×, labeled as estimate). The curated registry holds public parameter counts; HF discovery enriches it with live files.
 
@@ -202,7 +234,7 @@ vibe-local bench Qwen2.5-Coder-7B
 
 ## 10. Verification
 
-`cargo fmt --all -- --check` · `cargo clippy --workspace --all-targets -- -D warnings` · `cargo test --workspace` · `cargo build --release` · `python benchmarks/kaggle_10pillar_bench.py --self-test`. Tests cover GGUF parsing (synthetic binaries), SSRF classification, tier decisions for the three reference devices, Pareto math, DB WAL/busy-timeout, LAN auth/CSRF enforcement, router headers, think-stripping, thermal hysteresis, mDNS wire format and the JNI/C-ABI surface.
+`cargo fmt --all -- --check` · `cargo clippy --workspace --all-targets -- -D warnings` · `cargo test --workspace` · `cargo build --release` · `python benchmarks/kaggle_10pillar_bench.py --self-test`. Tests cover GGUF parsing (synthetic binaries), SSRF classification, phone RAM ladder boundary decisions (every threshold, the <3.5 GiB null floor, the 0.5/0.85 fit bands), Pareto math, DB WAL/busy-timeout, LAN auth/CSRF enforcement, router headers, think-stripping, thermal hysteresis, mDNS wire format and the JNI/C-ABI surface.
 
 ---
 
@@ -223,7 +255,8 @@ every registry subkey against:
    disabled iGPU while a discrete card drives the display).
 
 Verified on the reference host: `vibe-local scan` reports **only** the active
-`Radeon RX 580 Series (8192 MB, vulkan)`; tier `gpu_dense`.
+`Radeon RX 580 Series (8192 MB, vulkan)`; tier `ram_16` (that host has 16 GiB
+total RAM — VRAM no longer tiers anything).
 
 ## 12. `vibe-local-cluster` — compost v0.7.0 port
 

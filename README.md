@@ -4,20 +4,26 @@
 [![Rust](https://img.shields.io/badge/Rust-2024_edition-orange.svg)](https://www.rust-lang.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-lightgrey.svg)](#)
 
-**Zero-cloud local AI inference manager** with a hardware-aware **MoE vs. Dense** recommender, a **10-pillar independent GGUF quantization benchmark suite**, and a native **Android + PC** ecosystem node that plugs straight into **Vibe Router** (`127.0.0.1:20128`) and **Vibe Assembly**.
+**Zero-cloud local AI inference manager** with a hardware-aware **phone RAM-bucket** recommender, a **10-pillar independent GGUF quantization benchmark suite**, and a native **Android + PC** ecosystem node that plugs straight into **Vibe Router** (`127.0.0.1:20128`) and **Vibe Assembly**.
 
-Vibe Local runs GGUF models fully offline on your own hardware, tells you *which architecture and quantization actually fit your device*, measures *what you lose* when you quantize, and exposes an OpenAI-compatible endpoint that Vibe Router can route to at **zero cost** (`X-Vibe-Router-Cost-Micros: 0`).
+Vibe Local runs GGUF models fully offline on your own hardware, tells you *which models actually fit your phone's RAM*, measures *what you lose* when you quantize, and exposes an OpenAI-compatible endpoint that Vibe Router can route to at **zero cost** (`X-Vibe-Router-Cost-Micros: 0`).
 
 ---
 
-## Why MoE vs. Dense matters on your hardware
+## How the RAM tiers work on your phone
 
-| Your device | Tier | What Vibe Local recommends | Why |
+One unified RAM pool — no VRAM ladder, no `cpu_only` tier. A model is offered only when its file is at most half of total RAM, so the KV cache and working buffers fit alongside it.
+
+| Your phone | Tier | Models offered | Why |
 |---|---|---|---|
-| **Nothing Phone 2a** (12GB LPDDR5, CPU/NEON) | `moe_sparse` | OLMoE-1B-7B (1.3B active), Granite-3.1-3B-A800M (0.8B active) | Total weights fit in RAM; only 0.8–1.3B params activate per token → 2–3× faster decode, less heat |
-| **PC, i5-4690 + 16GB DDR3, CPU-only** | `moe_sparse` | Same sparse MoE family | DDR3 bandwidth is the bottleneck; sparse activation moves far fewer bytes per token |
-| **AMD RX 580 8GB (Vulkan)** / CUDA GPU ≥6GB | `gpu_dense` | Qwen2.5-Coder-7B, DeepSeek-R1-Distill-Qwen-7B, Llama-3.1-8B at `Q4_K_M`/`Q5_K_M` (4.6–5.4GB) | 100% of weights fit in fast VRAM with `-ngl 99` |
-| **<2.5GB free RAM** (budget phones, small VMs) | `edge_compact` | Qwen2.5-Coder-1.5B, DeepSeek-R1-Distill-Qwen-1.5B, SmolLM2-1.7B at `Q4_K_M`/`IQ4_XS` | Prevents Android LMKD kills and desktop OOM |
+| **< 4.5 GiB total RAM** | `ram_4` | Files ≤ ~2 GiB | Smallest bucket; compact models only |
+| **< 6.5 GiB** | `ram_6` | Files ≤ ~3 GiB | |
+| **< 8.5 GiB** | `ram_8` | Files ≤ ~4 GiB — mainstream | |
+| **< 12.5 GiB** | `ram_12` | Files ≤ ~6 GiB | e.g. Nothing Phone 2a (12 GB): OLMoE-1B-7B, Granite-3.1-3B-A800M and other comfortable fits |
+| **< 16.5 GiB** | `ram_16` | Files ≤ ~8 GiB | |
+| **≥ 16.5 GiB** | `ram_16_plus` | Same as `ram_16` | |
+
+Below ~3.5 GiB total RAM there is no tier and no recommendation. A tier-"comfortable" model can still be refused at load time when free RAM drops below its size + 512 MB — the load-time guard blocks it and says so. The 0.85 load ceiling is provisional (measured on macOS Metal, not on Android); see `ARCHITECTURE.md` §2.2.
 
 All hardware numbers are **read from the OS** — `GlobalMemoryStatusEx` (Windows), `/proc/meminfo` (Linux/Android), `sysctl hw.memsize` (macOS), real CPU feature probes (`AVX2`, `AVX512`, `NEON`, `dotprod`, `i8mm`), and GPU/VRAM detection via the Windows registry (`HardwareInformation.qwMemorySize`), `/sys/class/drm` + `dlopen` (Linux), `system_profiler` (macOS). Nothing is hardcoded.
 
@@ -26,7 +32,7 @@ All hardware numbers are **read from the OS** — `GlobalMemoryStatusEx` (Window
 ```bash
 cargo build --release
 
-# 1. See your hardware + the MoE-vs-Dense verdict
+# 1. See your hardware + the RAM-tier verdict
 ./target/release/vibe-local scan
 
 # 2. Discover GGUF quants from trusted quantizers (bartowski, unsloth, ggml-org, MaziyarPanahi)
