@@ -443,6 +443,29 @@
     <string name="launch_kind_assistant">Assistant</string>
     <string name="launch_kind_editor">Editor</string>
 
+    <!-- Logs (§2.12) -->
+    <string name="logs_title">Logs</string>
+    <string name="logs_filter_all">All</string>
+    <string name="logs_filter_app">App</string>
+    <string name="logs_filter_core">Core</string>
+    <string name="logs_follow">Follow tail</string>
+    <string name="logs_empty">No log lines yet.</string>
+
+    <!-- System Monitor (§2.12) -->
+    <string name="monitor_title">System Monitor</string>
+    <string name="monitor_cpu_title">CPU</string>
+    <string name="monitor_cpu">CPU usage</string>
+    <string name="monitor_gpu">GPU usage</string>
+    <string name="monitor_gpu_unavailable">Not reported by this device</string>
+    <string name="monitor_ram_title">Memory</string>
+    <string name="monitor_ram_used">RAM used</string>
+    <string name="monitor_ram_percent">RAM usage</string>
+    <string name="monitor_device_title">Device</string>
+    <string name="monitor_battery">Battery</string>
+    <string name="monitor_charging">Charging</string>
+    <string name="monitor_thermal">Thermal</string>
+    <string name="monitor_poll_note">Values refresh every 5 seconds.</string>
+
     <!-- Models -->
     <string name="models_title">Models</string>
     <string name="models_ready_title">Ready to use</string>
