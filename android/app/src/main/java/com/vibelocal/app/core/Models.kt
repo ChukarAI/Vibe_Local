@@ -165,9 +165,13 @@ data class LeaderboardEntry(
             val modelId = o.firstString("model_id", "model", "id") ?: ""
             // Per-pillar scores may arrive as "pillar_scores" or "pillars" object.
             val pillars = o.doubleMap("pillar_scores").ifEmpty { o.doubleMap("pillars") }
+            // The server/DB key is "hardware_profile"; older payloads used
+            // "profile". Either way this is the profile the entry was
+            // measured under — never a selectable list on the phone.
+            val profile = o.strOrNull("hardware_profile") ?: o.strOrNull("profile")
             return LeaderboardEntry(
                 id = o.firstString("id")
-                    ?: (modelId + "|" + o.str("profile") + "|" + o.str("backend")),
+                    ?: (modelId + "|" + (profile ?: "") + "|" + o.str("backend")),
                 modelName = o.firstString("model_name", "name", "model", "model_id") ?: modelId,
                 modelId = modelId,
                 hfRepo = o.strOrNull("hf_repo"),
@@ -176,7 +180,7 @@ data class LeaderboardEntry(
                 family = o.strOrNull("family"),
                 backend = o.strOrNull("backend"),
                 device = o.strOrNull("device"),
-                profile = o.strOrNull("profile"),
+                profile = profile,
                 totalParamsB = o.firstDouble("total_params_b") ?: 0.0,
                 activeParamsB = o.firstDouble("active_params_b") ?: 0.0,
                 vibeQualityScore = o.firstDouble("vibe_quality_score", "quality_score") ?: 0.0,
@@ -192,7 +196,6 @@ data class LeaderboardEntry(
 data class LeaderboardData(
     val pillars: List<String>,
     val pillarLabels: Map<String, String>,
-    val profiles: Map<String, String>,
     val entries: List<LeaderboardEntry>,
 ) {
     companion object {
@@ -212,23 +215,12 @@ data class LeaderboardData(
 
         fun fromJson(o: JSONObject): LeaderboardData {
             val pillars = o.stringList("pillars").ifEmpty { DEFAULT_PILLARS }
-            // profiles may be {id: "label"} or {id: {"label": ...}}.
-            val profilesObj = o.optJSONObject("profiles")
-            val profiles = LinkedHashMap<String, String>()
-            if (profilesObj != null) {
-                for (k in profilesObj.keys()) {
-                    val v = profilesObj.opt(k)
-                    profiles[k] = when (v) {
-                        is String -> v
-                        is JSONObject -> v.firstString("label", "name") ?: k
-                        else -> k
-                    }
-                }
-            }
+            // The server payload still carries a "profiles" map for the web
+            // leaderboard; the phone never reads it (HF-1.2: no picker, the
+            // profile is the real device only).
             return LeaderboardData(
                 pillars = pillars,
                 pillarLabels = o.stringMap("pillar_labels"),
-                profiles = profiles,
                 entries = o.optJSONArray("entries")?.toObjectList()
                     ?.map(LeaderboardEntry::fromJson) ?: emptyList(),
             )

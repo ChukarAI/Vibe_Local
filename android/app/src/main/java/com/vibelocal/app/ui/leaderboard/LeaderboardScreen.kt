@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -52,30 +50,19 @@ import com.vibelocal.app.ui.common.SectionCard
 fun LeaderboardScreen(vm: LeaderboardViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val entries = vm.sortedEntries()
+    val entries = vm.thisDeviceEntries()
+    val remoteEntries = vm.remoteEntries()
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Profile switcher.
-        Row(
+        // Real device only (HF-1.2): no profile picker. The header names
+        // the device that ran the runs below, measured from Build.
+        Text(
+            text = stringResource(R.string.lb_this_device, vm.deviceLabel),
+            style = MaterialTheme.typography.titleMedium,
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            LeaderboardViewModel.PROFILES.forEach { profile ->
-                val label = state.data?.profiles?.get(profile) ?: profileLabel(profile)
-                FilterChip(
-                    selected = state.profile == profile,
-                    onClick = { vm.setProfile(profile) },
-                    label = { Text(label) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                )
-            }
-        }
+        )
 
         // Sort controls.
         Row(
@@ -166,6 +153,29 @@ fun LeaderboardScreen(vm: LeaderboardViewModel) {
                     onOpenHf = { openHuggingFace(context, entry) },
                 )
             }
+
+            // Remote/peer runs: entries from other devices, each labelled
+            // with its own measured device string — never a hard-coded
+            // desktop profile (HF-1.2).
+            if (remoteEntries.isNotEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.lb_other_devices),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
+                itemsIndexed(remoteEntries, key = { index, entry -> "remote-$index-${entry.id}" }) { _, entry ->
+                    EntryCard(
+                        entry = entry,
+                        data = state.data,
+                        expanded = entry.id in state.expandedIds,
+                        onToggle = { vm.toggleExpanded(entry.id) },
+                        onOpenHf = { openHuggingFace(context, entry) },
+                        showDeviceFallback = true,
+                    )
+                }
+            }
         }
     }
 }
@@ -190,6 +200,8 @@ private fun EntryCard(
     expanded: Boolean,
     onToggle: () -> Unit,
     onOpenHf: () -> Unit,
+    /** Remote entries always show a device row, even when the run recorded none. */
+    showDeviceFallback: Boolean = false,
 ) {
     SectionCard {
         Row(
@@ -246,7 +258,17 @@ private fun EntryCard(
                 stringResource(R.string.units_params_b, entry.totalParamsB),
             )
         }
-        entry.device?.let { KeyValueRow(stringResource(R.string.lb_device), it) }
+        // The device string comes from the run's own provenance. A remote
+        // entry without one is labelled "Unknown device" rather than given
+        // a fabricated hardware name.
+        if (entry.device != null) {
+            KeyValueRow(stringResource(R.string.lb_device), entry.device)
+        } else if (showDeviceFallback) {
+            KeyValueRow(
+                stringResource(R.string.lb_device),
+                stringResource(R.string.lb_device_unknown),
+            )
+        }
 
         if (expanded) {
             Text(
@@ -306,15 +328,6 @@ private fun EntryCard(
 
 private fun prettifyPillar(id: String): String =
     id.split('_').joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } }
-
-/**
- * Display label for a leaderboard profile id. The server provides labels
- * for known profiles; anything else shows its prettified id. The four
- * desktop-profile strings were deleted (HF-1.1), so no hard-coded label
- * exists for them anymore — the profile picker itself (HF-1.2, real device
- * only) belongs to the Leaderboard wave.
- */
-private fun profileLabel(id: String): String = prettifyPillar(id)
 
 /** Custom Tabs first, plain ACTION_VIEW as fallback. */
 private fun openHuggingFace(context: Context, entry: LeaderboardEntry) {

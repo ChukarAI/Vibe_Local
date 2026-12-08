@@ -86,7 +86,6 @@
     <string name="data_dir_saf_failed">Could not take persistent access to that folder.</string>
 
     <!-- Leaderboard -->
-    <string name="lb_profile">Hardware profile</string>
     <string name="lb_empty">No entries for this profile yet.</string>
     <string name="lb_sort_quality">Quality</string>
     <string name="lb_sort_power">Power / param</string>
@@ -101,6 +100,9 @@
     <string name="lb_pillar_scores">Per-pillar scores</string>
     <string name="lb_open_hf">Hugging Face</string>
     <string name="lb_device">Device</string>
+    <string name="lb_this_device">This device: %1$s</string>
+    <string name="lb_other_devices">Other devices</string>
+    <string name="lb_device_unknown">Unknown device</string>
     <string name="lb_pareto_title">Quality vs active parameters</string>
     <string name="lb_pareto_x">active params (B)</string>
     <string name="lb_pareto_y">vibe quality score</string>
@@ -129,7 +131,7 @@
     <string name="vm_submitted">Submitted. Thank you!</string>
     <string name="vm_submit_failed">Submit failed: %1$s</string>
     <string name="vm_submit_unavailable_http">Submitting requires the native engine; it is unavailable in HTTP fallback mode.</string>
-    <string name="vm_profile_label">Submit under profile</string>
+    <string name="vm_profile_label">Submit as this device</string>
     <string name="vm_select_model_first">Select a model first.</string>
 
     <!-- Chat -->

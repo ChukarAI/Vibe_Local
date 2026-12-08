@@ -38,12 +38,12 @@ import com.vibelocal.app.ui.theme.statusOkColor
 import com.vibelocal.app.core.ModelFile
 import com.vibelocal.app.core.VibeMarkResult
 import com.vibelocal.app.data.VibeMarkRecord
+import com.vibelocal.app.util.DeviceProfile
 import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.ErrorBanner
 import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.KeyValueRow
 import com.vibelocal.app.ui.common.SectionCard
-import com.vibelocal.app.ui.leaderboard.LeaderboardViewModel
 import com.vibelocal.app.util.formatBytes
 import java.text.DateFormat
 import java.util.Date
@@ -148,19 +148,13 @@ fun VibeMarkScreen(vm: VibeMarkViewModel, onShareText: (String) -> Unit = {}) {
 
             item {
                 SectionCard(title = stringResource(R.string.vm_profile_label)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LeaderboardViewModel.PROFILES.forEach { profile ->
-                            FilterChip(
-                                selected = state.profile == profile,
-                                onClick = { vm.setProfile(profile) },
-                                label = { Text(profile, style = MaterialTheme.typography.labelSmall) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                ),
-                            )
-                        }
-                    }
+                    // Real device only (HF-1.3): no profile picker. The run
+                    // is submitted under the device that ran it, measured
+                    // from Build.
+                    Text(
+                        text = DeviceProfile.deviceLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                     Button(
                         onClick = vm::submit,
                         enabled = !state.submitting && !state.submitted,

@@ -14,6 +14,7 @@ import com.vibelocal.app.core.ServerStatus
 import com.vibelocal.app.core.VibeMarkResult
 import com.vibelocal.app.core.buildMessagesArray
 import com.vibelocal.app.core.extractChatContent
+import com.vibelocal.app.util.DeviceProfile
 import com.vibelocal.app.util.NetUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -265,14 +266,36 @@ class VibeRepository(
 
     // -------------------------------------------------------------- vibemark
 
-    suspend fun runVibeMark(path: String, budgetSecs: Int): Result<VibeMarkResult> =
+    /**
+     * A VibeMark run and the leaderboard entry the engine built for it.
+     * [entryJson] is the Rust-built [CatalogEntry] JSON (real-device
+     * profile, throughput pillars, seed-inherited quality pillars) — the
+     * exact payload [submitLeaderboard] posts. Null in HTTP fallback mode,
+     * where submitting is unavailable.
+     */
+    data class VibeMarkOutcome(val result: VibeMarkResult, val entryJson: String?)
+
+    suspend fun runVibeMark(path: String, budgetSecs: Int): Result<VibeMarkOutcome> =
         withContext(Dispatchers.IO) {
             if (nativeAvailable) {
-                bridgeToResult(SafeBridge.runVibeMark(path, budgetSecs)) {
-                    VibeMarkResult.fromJson(it as JSONObject)
+                bridgeToResult(
+                    SafeBridge.runVibeMark(
+                        path,
+                        budgetSecs,
+                        DeviceProfile.profileId,
+                        DeviceProfile.deviceLabel,
+                    ),
+                ) { raw ->
+                    // The native call returns {"vibemark": {...}, "entry": {...}}.
+                    val root = raw as JSONObject
+                    VibeMarkOutcome(
+                        result = VibeMarkResult.fromJson(root.optJSONObject("vibemark") ?: root),
+                        entryJson = root.optJSONObject("entry")?.toString(),
+                    )
                 }
             } else {
                 http.vibemark(prepareHttp(), path, budgetSecs)
+                    .map { VibeMarkOutcome(it, null) }
             }
         }
 

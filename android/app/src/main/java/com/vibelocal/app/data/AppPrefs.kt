@@ -30,10 +30,6 @@ class AppPrefs(context: Context) {
         get() = sp.getString(KEY_SAF_TREE, null)
         set(value) = sp.edit().putString(KEY_SAF_TREE, value).apply()
 
-    var lastProfile: String
-        get() = sp.getString(KEY_LAST_PROFILE, DEFAULT_PROFILE) ?: DEFAULT_PROFILE
-        set(value) = sp.edit().putString(KEY_LAST_PROFILE, value).apply()
-
     var stripThink: Boolean
         get() = sp.getBoolean(KEY_STRIP_THINK, true)
         set(value) = sp.edit().putBoolean(KEY_STRIP_THINK, value).apply()
@@ -142,7 +138,6 @@ class AppPrefs(context: Context) {
 
     companion object {
         const val DEFAULT_REMOTE_HOST = "http://127.0.0.1:20129"
-        const val DEFAULT_PROFILE = "nothing_phone_2a"
         const val DEFAULT_IDLE_TIMEOUT = 300
         const val MIN_IDLE_TIMEOUT = 60
         const val MAX_IDLE_TIMEOUT = 1800
@@ -154,7 +149,6 @@ class AppPrefs(context: Context) {
         private const val KEY_LAN_TOKEN = "lan_token"
         private const val KEY_IDLE_TIMEOUT = "idle_timeout_secs"
         private const val KEY_SAF_TREE = "saf_tree_uri"
-        private const val KEY_LAST_PROFILE = "last_profile"
         private const val KEY_STRIP_THINK = "strip_think"
         private const val KEY_GRID_COORDINATOR = "grid_coordinator"
         private const val KEY_GRID_KEY = "grid_key"

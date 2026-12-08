@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 data class VibeMarkUiState(
     val models: List<ModelFile> = emptyList(),
@@ -32,14 +31,15 @@ data class VibeMarkUiState(
     val error: String? = null,
     val submitting: Boolean = false,
     val submitted: Boolean = false,
-    val profile: String = "",
+    /** Rust-built leaderboard entry for [result]; the submit payload. */
+    val entryJson: String? = null,
     val history: List<VibeMarkRecord> = emptyList(),
     val hardwareSummary: String? = null,
 )
 
 class VibeMarkViewModel(private val container: AppContainer) : ViewModel() {
 
-    private val _state = MutableStateFlow(VibeMarkUiState(profile = container.prefs.lastProfile))
+    private val _state = MutableStateFlow(VibeMarkUiState())
     val state: StateFlow<VibeMarkUiState> = _state.asStateFlow()
 
     /** Cached hardware scan used to enrich submitted entries. */
@@ -99,11 +99,6 @@ class VibeMarkViewModel(private val container: AppContainer) : ViewModel() {
         _state.update { it.copy(budgetSecs = seconds.coerceIn(5, 300)) }
     }
 
-    fun setProfile(profile: String) {
-        container.prefs.lastProfile = profile
-        _state.update { it.copy(profile = profile) }
-    }
-
     fun run() {
         val s = _state.value
         val path = s.selectedPath
@@ -113,7 +108,7 @@ class VibeMarkViewModel(private val container: AppContainer) : ViewModel() {
         }
         if (s.running) return
         _state.update {
-            it.copy(running = true, elapsedSecs = 0, result = null, error = null, submitted = false)
+            it.copy(running = true, elapsedSecs = 0, result = null, error = null, submitted = false, entryJson = null)
         }
         viewModelScope.launch {
             val ticker: Job = launch {
@@ -126,12 +121,12 @@ class VibeMarkViewModel(private val container: AppContainer) : ViewModel() {
             val result = container.repository.runVibeMark(path, s.budgetSecs)
             ticker.cancel()
             result.fold(
-                onSuccess = { r ->
-                    _state.update { it.copy(running = false, result = r) }
+                onSuccess = { outcome ->
+                    _state.update { it.copy(running = false, result = outcome.result, entryJson = outcome.entryJson) }
                     // VibeMark leaves the model loaded; arm the idle guard.
                     container.idleTimer.arm()
                     viewModelScope.launch {
-                        container.benchmarkHistory.add(r)
+                        container.benchmarkHistory.add(outcome.result)
                         refreshHistory()
                     }
                 },
@@ -144,14 +139,27 @@ class VibeMarkViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /**
+     * Submit the run under the real device only (HF-1.3). The payload is
+     * the entry the engine built for this run — profile id and device
+     * string measured from this phone — not a hand-built JSON and never a
+     * picked profile. Without an entry (HTTP fallback mode) the honest
+     * unavailable error is shown instead.
+     */
     fun submit() {
         val s = _state.value
-        val result = s.result ?: return
+        if (s.result == null) return
         if (s.submitting || s.submitted) return
+        val entryJson = s.entryJson
+        if (entryJson == null) {
+            _state.update {
+                it.copy(error = container.appContext.getString(R.string.vm_submit_unavailable_http))
+            }
+            return
+        }
         _state.update { it.copy(submitting = true, error = null) }
         viewModelScope.launch {
-            val entry = buildEntryJson(result, s)
-            val outcome = container.repository.submitLeaderboard(entry.toString())
+            val outcome = container.repository.submitLeaderboard(entryJson)
             _state.update {
                 it.copy(
                     submitting = false,
@@ -160,45 +168,6 @@ class VibeMarkViewModel(private val container: AppContainer) : ViewModel() {
                 )
             }
         }
-    }
-
-    /**
-     * Submission payload: measured throughput plus provenance and hardware
-     * context. The server derives pillar scores; the client never invents
-     * quality numbers.
-     */
-    private fun buildEntryJson(result: VibeMarkResult, s: VibeMarkUiState): JSONObject {
-        val filename = s.models.firstOrNull { it.path == s.selectedPath }?.name
-            ?: result.model
-        val entry = JSONObject()
-            .put("model_id", filename.removeSuffix(".gguf"))
-            .put("model", result.model.ifBlank { filename })
-            .put("filename", filename)
-            .put("profile", s.profile)
-            .put("backend", result.backend)
-            .put("engine", result.engine)
-            .put("prefill_tps", result.prefillTps)
-            .put("decode_tps", result.decodeTps)
-            .put("ttft_ms", result.ttftMs)
-            .put("peak_ram_mb", result.peakRamMb)
-            .put("duration_s", result.durationS)
-            .put("budget_secs", s.budgetSecs)
-            .put("provenance", result.provenance)
-            .put("submitted_at_ms", System.currentTimeMillis())
-        hardware?.let { hw ->
-            entry.put(
-                "hardware",
-                JSONObject()
-                    .put("os", hw.os)
-                    .put("arch", hw.arch)
-                    .put("cpu_model", hw.cpuModel)
-                    .put("cpu_cores", hw.cpuCores)
-                    .put("ram_total_mb", hw.ramTotalMb)
-                    .put("preferred_backend", hw.preferredBackend)
-                    .put("tier", hw.tier),
-            )
-        }
-        return entry
     }
 
     fun clearError() {

@@ -9,6 +9,7 @@ import com.vibelocal.app.AppContainer
 import com.vibelocal.app.VibeLocalApp
 import com.vibelocal.app.core.LeaderboardData
 import com.vibelocal.app.core.LeaderboardEntry
+import com.vibelocal.app.util.DeviceProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,7 +19,6 @@ import kotlinx.coroutines.launch
 enum class LbSortKey { QUALITY, POWER, PARAMS, NAME }
 
 data class LeaderboardUiState(
-    val profile: String = "",
     val loading: Boolean = false,
     val data: LeaderboardData? = null,
     val error: String? = null,
@@ -27,30 +27,39 @@ data class LeaderboardUiState(
     val expandedIds: Set<String> = emptySet(),
 )
 
+/**
+ * Leaderboard for the real device only (HF-1.2). There is no profile
+ * picker: the profile is [DeviceProfile.profileId], measured from
+ * `android.os.Build`. The screen loads every entry and splits it into
+ * this device's runs and remote/peer runs (labelled with each run's own
+ * measured device string). Seed estimates are not runs, so they never
+ * appear here — an empty board is the honest empty state (HF-1.6).
+ */
 class LeaderboardViewModel(private val container: AppContainer) : ViewModel() {
 
-    private val _state = MutableStateFlow(LeaderboardUiState(profile = container.prefs.lastProfile))
+    /** Stable profile id of the real device running this app. */
+    val deviceProfileId: String = DeviceProfile.profileId
+
+    /** Measured device string shown in the header, e.g. "Nothing A065". */
+    val deviceLabel: String = DeviceProfile.deviceLabel
+
+    private val _state = MutableStateFlow(LeaderboardUiState())
     val state: StateFlow<LeaderboardUiState> = _state.asStateFlow()
 
     init {
-        load(_state.value.profile)
-    }
-
-    fun setProfile(profile: String) {
-        if (profile == _state.value.profile && _state.value.data != null) return
-        container.prefs.lastProfile = profile
-        _state.update { it.copy(profile = profile, expandedIds = emptySet()) }
-        load(profile)
+        load()
     }
 
     fun refresh() {
-        load(_state.value.profile)
+        load()
     }
 
-    private fun load(profile: String) {
+    private fun load() {
         _state.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {
-            val result = container.repository.leaderboard(profile)
+            // Empty profile = all entries; the split into this device vs
+            // remote happens below, never via a selectable profile.
+            val result = container.repository.leaderboard("")
             _state.update {
                 it.copy(
                     loading = false,
@@ -79,28 +88,31 @@ class LeaderboardViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    /** Pure sorting helper used by the screen during composition. */
-    fun sortedEntries(): List<LeaderboardEntry> {
-        val s = _state.value
-        val entries = s.data?.entries ?: return emptyList()
-        val comparator: Comparator<LeaderboardEntry> = when (s.sortKey) {
+    /** Real runs only — seed estimates are not benchmark results. */
+    private fun runEntries(): List<LeaderboardEntry> =
+        (_state.value.data?.entries ?: emptyList())
+            .filter { it.provenance != "seed_estimate" }
+
+    /** Runs measured on this device, sorted per the current sort key. */
+    fun thisDeviceEntries(): List<LeaderboardEntry> =
+        sort(runEntries().filter { it.profile == deviceProfileId })
+
+    /** Runs from other devices, each labelled with its own device string. */
+    fun remoteEntries(): List<LeaderboardEntry> =
+        sort(runEntries().filter { it.profile != deviceProfileId })
+
+    private fun sort(entries: List<LeaderboardEntry>): List<LeaderboardEntry> {
+        val comparator: Comparator<LeaderboardEntry> = when (_state.value.sortKey) {
             LbSortKey.QUALITY -> compareBy { it.vibeQualityScore }
             LbSortKey.POWER -> compareBy { it.powerPerParameter }
             LbSortKey.PARAMS -> compareBy { it.activeParamsB }
             LbSortKey.NAME -> compareBy { it.modelName.lowercase() }
         }
         val ordered = entries.sortedWith(comparator)
-        return if (s.descending) ordered.reversed() else ordered
+        return if (_state.value.descending) ordered.reversed() else ordered
     }
 
     companion object {
-        val PROFILES = listOf(
-            "rx580_vulkan",
-            "nothing_phone_2a",
-            "i5_4690_ddr3",
-            "tesla_t4",
-        )
-
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as VibeLocalApp

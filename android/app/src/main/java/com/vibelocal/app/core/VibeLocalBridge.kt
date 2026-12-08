@@ -28,7 +28,7 @@ object VibeLocalBridge {
 
     external fun inspectGguf(path: String): String
 
-    external fun runVibeMark(path: String, budgetSecs: Int): String
+    external fun runVibeMark(path: String, budgetSecs: Int, profileId: String, deviceLabel: String): String
 
     external fun leaderboard(profile: String): String
 
