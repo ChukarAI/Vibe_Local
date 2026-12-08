@@ -47,6 +47,7 @@ import com.vibelocal.app.data.AgentWorkspaceText
 import com.vibelocal.app.data.Skill
 import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.InfoBanner
+import com.vibelocal.app.ui.common.ScreenTopBar
 import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.util.formatBytes
 import java.io.File
@@ -63,6 +64,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun SkillsScreen(
+    onOpenDrawer: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SkillsViewModel = viewModel(factory = SkillsViewModel.Factory),
 ) {
@@ -135,9 +137,9 @@ fun SkillsScreen(
     }
 
     Column(modifier = modifier.fillMaxSize().padding(12.dp)) {
-        Text(
-            text = stringResource(R.string.skills_title),
-            style = MaterialTheme.typography.titleMedium,
+        ScreenTopBar(
+            title = stringResource(R.string.skills_title),
+            onOpenDrawer = onOpenDrawer,
         )
         Text(
             text = stringResource(R.string.skills_body),

@@ -29,6 +29,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.vibelocal.app.R
 import androidx.compose.material3.MaterialTheme
+import com.vibelocal.app.ui.common.BackTopBar
+import com.vibelocal.app.ui.common.ExternalLinkRow
 import com.vibelocal.app.ui.common.SectionCard
 
 
@@ -37,7 +39,7 @@ import com.vibelocal.app.ui.common.SectionCard
  * on-device; nothing here phones home.
  */
 @Composable
-fun AppInfoScreen(modifier: Modifier = Modifier) {
+fun AppInfoScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var versionCopied by remember { mutableStateOf(false) }
@@ -78,18 +80,18 @@ fun AppInfoScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
+            BackTopBar(
+                title = stringResource(R.string.info_title),
+                onBack = onBack,
+            )
+        }
+        item {
             Image(
                 painter = painterResource(R.drawable.vibe_local_logo),
                 contentDescription = stringResource(R.string.info_logo_desc),
                 modifier = Modifier
                     .size(96.dp)
                     .clip(RoundedCornerShape(16.dp)),
-            )
-        }
-        item {
-            Text(
-                text = stringResource(R.string.info_title),
-                style = MaterialTheme.typography.titleMedium,
             )
         }
         item {
@@ -115,16 +117,19 @@ fun AppInfoScreen(modifier: Modifier = Modifier) {
         }
         item {
             SectionCard(title = stringResource(R.string.info_links_title)) {
-                Column {
-                    TextButton(onClick = { openUrl(REPO_URL) }) {
-                        Text(stringResource(R.string.info_link_repo))
-                    }
-                    TextButton(onClick = { openUrl(HF_URL) }) {
-                        Text(stringResource(R.string.info_link_hf))
-                    }
-                    TextButton(onClick = { openUrl(LLAMA_URL) }) {
-                        Text(stringResource(R.string.info_link_llama))
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ExternalLinkRow(
+                        label = stringResource(R.string.info_link_repo),
+                        onClick = { openUrl(REPO_URL) },
+                    )
+                    ExternalLinkRow(
+                        label = stringResource(R.string.info_link_hf),
+                        onClick = { openUrl(HF_URL) },
+                    )
+                    ExternalLinkRow(
+                        label = stringResource(R.string.info_link_llama),
+                        onClick = { openUrl(LLAMA_URL) },
+                    )
                 }
             }
         }

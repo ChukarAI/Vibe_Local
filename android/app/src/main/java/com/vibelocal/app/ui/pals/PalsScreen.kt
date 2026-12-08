@@ -39,6 +39,7 @@ import com.vibelocal.app.data.Pal
 import com.vibelocal.app.data.PalStore
 import androidx.compose.material3.MaterialTheme
 import com.vibelocal.app.ui.common.PalColorDot
+import com.vibelocal.app.ui.common.ScreenTopBar
 import com.vibelocal.app.ui.common.SectionCard
 
 
@@ -51,6 +52,7 @@ import com.vibelocal.app.ui.common.SectionCard
 @Composable
 fun PalsScreen(
     onStartChat: (Pal) -> Unit,
+    onOpenDrawer: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: PalsViewModel = viewModel(factory = PalsViewModel.Factory),
 ) {
@@ -62,9 +64,9 @@ fun PalsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Text(
-                text = stringResource(R.string.pals_title),
-                style = MaterialTheme.typography.titleMedium,
+            ScreenTopBar(
+                title = stringResource(R.string.pals_title),
+                onOpenDrawer = onOpenDrawer,
             )
             Text(
                 text = stringResource(R.string.pals_body),

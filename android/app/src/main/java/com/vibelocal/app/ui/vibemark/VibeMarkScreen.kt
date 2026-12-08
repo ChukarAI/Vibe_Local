@@ -43,13 +43,14 @@ import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.ErrorBanner
 import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.KeyValueRow
+import com.vibelocal.app.ui.common.ScreenTopBar
 import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.util.formatBytes
 import java.text.DateFormat
 import java.util.Date
 
 @Composable
-fun VibeMarkScreen(vm: VibeMarkViewModel, onShareText: (String) -> Unit = {}) {
+fun VibeMarkScreen(vm: VibeMarkViewModel, onOpenDrawer: () -> Unit, onShareText: (String) -> Unit = {}) {
     val state by vm.state.collectAsStateWithLifecycle()
 
     LazyColumn(
@@ -57,6 +58,12 @@ fun VibeMarkScreen(vm: VibeMarkViewModel, onShareText: (String) -> Unit = {}) {
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item {
+            ScreenTopBar(
+                title = stringResource(R.string.tab_vibemark),
+                onOpenDrawer = onOpenDrawer,
+            )
+        }
         item {
             SectionCard(title = stringResource(R.string.vm_pick_model)) {
                 Row(

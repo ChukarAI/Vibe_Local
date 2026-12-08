@@ -37,6 +37,7 @@ import com.vibelocal.app.ui.theme.statusWarningColor
 @Composable
 fun LogsScreen(
     onShareText: (String) -> Unit,
+    onOpenDrawer: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: LogsViewModel = viewModel(factory = LogsViewModel.Factory),
 ) {
@@ -44,9 +45,9 @@ fun LogsScreen(
     Column(
         modifier = modifier.fillMaxSize().padding(12.dp),
     ) {
-        Text(
-            text = stringResource(R.string.logs_title),
-            style = MaterialTheme.typography.titleMedium,
+        ScreenTopBar(
+            title = stringResource(R.string.logs_title),
+            onOpenDrawer = onOpenDrawer,
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,

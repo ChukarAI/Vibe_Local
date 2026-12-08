@@ -37,6 +37,7 @@ import com.vibelocal.app.R
 import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.KeyValueRow
+import com.vibelocal.app.ui.common.ScreenTopBar
 import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.ui.logs.AppLogList
 import com.vibelocal.app.ui.logs.LogFilter
@@ -57,6 +58,7 @@ import java.util.Locale
  */
 @Composable
 fun ApiServerScreen(
+    onOpenDrawer: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ApiServerViewModel = viewModel(factory = ApiServerViewModel.Factory),
 ) {
@@ -76,9 +78,9 @@ fun ApiServerScreen(
     }
 
     Column(modifier = modifier.fillMaxSize().padding(12.dp)) {
-        Text(
-            text = stringResource(R.string.api_title),
-            style = MaterialTheme.typography.titleMedium,
+        ScreenTopBar(
+            title = stringResource(R.string.api_title),
+            onOpenDrawer = onOpenDrawer,
         )
         ScrollableTabRow(
             selectedTabIndex = tab.ordinal,

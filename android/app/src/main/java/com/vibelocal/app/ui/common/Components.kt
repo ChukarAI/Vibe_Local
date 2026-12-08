@@ -15,7 +15,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,7 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.vibelocal.app.R
@@ -195,4 +199,86 @@ fun PalColorDot(colorHex: String, modifier: Modifier = Modifier) {
             .size(12.dp)
             .background(color, shape = CircleShape),
     )
+}
+
+/**
+ * Top bar for a top-level (drawer) destination: hamburger + title.
+ * Every screen reachable from the drawer shows this, so the user can
+ * always get back to the drawer without the system gesture (the About
+ * screen had no top bar at all — its only way back was the system
+ * back — and the same was true of every other destination except Chat).
+ */
+@Composable
+fun ScreenTopBar(title: String, onOpenDrawer: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onOpenDrawer) {
+            Icon(
+                painter = painterResource(R.drawable.ic_keyline_panel_left),
+                contentDescription = stringResource(R.string.chat_open_menu),
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/**
+ * Top bar for a detail screen: back arrow + title. The back action
+ * returns to the previous destination (tracked by MainScreen), or to
+ * Chat when there is none.
+ */
+@Composable
+fun BackTopBar(title: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(
+                painter = painterResource(R.drawable.ic_keyline_arrow_left),
+                contentDescription = stringResource(R.string.common_back),
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/**
+ * An external link that is OBVIOUSLY tappable: a full-width outlined
+ * button with the label on the left and an open-in-new icon on the
+ * right. Plain TextButtons read as body text — the About links were
+ * reported as not looking tappable at all, and the Hub "View on
+ * Hugging Face" link had the same problem.
+ */
+@Composable
+fun ExternalLinkRow(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+            textAlign = TextAlign.Start,
+        )
+        Icon(
+            painter = painterResource(R.drawable.ic_keyline_square_arrow_out_up_right),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+        )
+    }
 }

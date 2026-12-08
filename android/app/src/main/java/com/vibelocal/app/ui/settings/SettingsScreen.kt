@@ -55,6 +55,7 @@ fun SettingsScreen(
     onNavigateSkills: () -> Unit = {},
     onNavigateApi: () -> Unit = {},
     onNavigateMonitor: () -> Unit = {},
+    onOpenDrawer: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
@@ -76,9 +77,9 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             item {
-                Text(
-                    text = stringResource(R.string.settings_title),
-                    style = MaterialTheme.typography.titleMedium,
+                ScreenTopBar(
+                    title = stringResource(R.string.settings_title),
+                    onOpenDrawer = onOpenDrawer,
                 )
             }
             item { SettingsGroupLabel(stringResource(R.string.settings_group_prefs)) }

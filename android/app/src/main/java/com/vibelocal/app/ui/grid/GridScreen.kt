@@ -51,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vibelocal.app.R
 import com.vibelocal.app.ui.common.ErrorBanner
 import com.vibelocal.app.ui.common.InfoBanner
+import com.vibelocal.app.ui.common.ScreenTopBar
 import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.ui.theme.chartColors
 import com.vibelocal.app.ui.theme.statusOkColor
@@ -64,7 +65,7 @@ private val shardPalette = listOf(
 )
 
 @Composable
-fun GridScreen(vm: GridViewModel) {
+fun GridScreen(vm: GridViewModel, onOpenDrawer: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
 
     DisposableEffect(Unit) {
@@ -77,15 +78,15 @@ fun GridScreen(vm: GridViewModel) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            Text(
-                stringResource(R.string.grid_title),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
+            ScreenTopBar(
+                title = stringResource(R.string.grid_title),
+                onOpenDrawer = onOpenDrawer,
             )
             Text(
                 stringResource(R.string.grid_subtitle),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
             )
         }
 

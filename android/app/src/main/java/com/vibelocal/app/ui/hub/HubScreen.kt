@@ -60,6 +60,8 @@ import com.vibelocal.app.data.HfModel
 import com.vibelocal.app.data.HfSort
 import com.vibelocal.app.ui.common.ChipLabel
 import com.vibelocal.app.ui.common.EmptyHint
+import com.vibelocal.app.ui.common.ExternalLinkRow
+import com.vibelocal.app.ui.common.ScreenTopBar
 import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.ui.onboarding.MOBILE_CATALOG_ANDROID
 import com.vibelocal.app.ui.onboarding.MobileCatalogEntry
@@ -101,6 +103,7 @@ import com.vibelocal.app.ui.theme.statusWarningColor
 @Composable
 fun HubScreen(
     onNavigateChat: () -> Unit,
+    onOpenDrawer: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ModelsViewModel = viewModel(factory = ModelsViewModel.Factory),
 ) {
@@ -137,9 +140,9 @@ fun HubScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Text(
-                text = stringResource(R.string.hub_title),
-                style = MaterialTheme.typography.titleMedium,
+            ScreenTopBar(
+                title = stringResource(R.string.hub_title),
+                onOpenDrawer = onOpenDrawer,
             )
             Text(
                 text = stringResource(R.string.hub_subtitle),
@@ -626,13 +629,17 @@ private fun CatalogDetailCard(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = {
-                val intent = Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse("https://huggingface.co/${entry.repo}"),
-                )
-                runCatching { context.startActivity(intent) }
-            }) { Text(stringResource(R.string.hub_view_hf)) }
+            ExternalLinkRow(
+                label = stringResource(R.string.hub_view_hf),
+                onClick = {
+                    val intent = Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse("https://huggingface.co/${entry.repo}"),
+                    )
+                    runCatching { context.startActivity(intent) }
+                },
+                modifier = Modifier.weight(1f),
+            )
             TextButton(onClick = onCollapse) { Text(stringResource(R.string.common_close)) }
         }
     }
