@@ -1,0 +1,22 @@
+[package]
+name = "vibe-local-embedding"
+description = "Embedding-model paths, download task ids, engine readiness, and API-page example commands, ported from Atomic Chat web-app/src/lib/embedding/ (Wave G, rust-anything)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+# NOTE: serde_json is intentionally NOT the workspace dependency here: this
+# crate needs `preserve_order` (JS object key order is part of the port's
+# contract — readiness results keep insertion order), `float_roundtrip`
+# (the vendored `js::number_to_string` prints floats exactly as JS does)
+# and `unbounded_depth` (the vendored `js::from_json` reads nested values
+# without the 128-level cap), and features unify across the workspace
+# build, so this enables them for every crate in the workspace. The only
+# other `serde_json::Map` constructions are the three `pillar_labels` maps
+# in vibe-local-cli, whose key order in JSON output is semantically
+# irrelevant.
+serde.workspace = true
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }

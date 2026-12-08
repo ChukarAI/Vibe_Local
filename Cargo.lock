@@ -1159,6 +1159,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "vibe-local-embedding"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "vibe-local-engine"
 version = "0.1.0"
 dependencies = [
