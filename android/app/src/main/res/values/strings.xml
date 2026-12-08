@@ -529,10 +529,27 @@
     <string name="drawer_import_failed">Could not import that file.</string>
     <string name="drawer_import_done">Imported %1$d chat(s).</string>
 
-    <string name="onboarding_title">Welcome to Vibe Local</string>
-    <string name="onboarding_body">A zero-cloud AI chat on your phone. Models run on-device — nothing is sent to a server unless you enable the LAN worker or point the app at a remote host.</string>
-    <string name="onboarding_need_model">To chat you need at least one model: download a GGUF from Hugging Face in the Models tab, or import a .gguf file you already have.</string>
+    <!-- Onboarding (§2.1): verified reference strings, name replaced by "Vibe Local" -->
+    <string name="onboarding_title">Meet Vibe Local.</string>
+    <string name="onboarding_lead">Your private, local AI.</string>
+    <string name="onboarding_lead_detail">The simplest way to run open models on any hardware.</string>
     <string name="onboarding_safety">Small models (1–3B) run best on a phone. Bigger models need more RAM than a phone has — the app warns you before loading one.</string>
-    <string name="onboarding_browse">Browse models</string>
-    <string name="onboarding_start">Start chatting</string>
+    <string name="onboarding_start">Let’s get set up</string>
+    <string name="onboarding_back">Back</string>
+    <string name="onboarding_skip">Skip setup</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_choose_model">Choose a model</string>
+    <string name="onboarding_on_device">On this device</string>
+    <string name="onboarding_recommended">Recommended for this device</string>
+    <string name="onboarding_more_models">More models</string>
+    <string name="onboarding_continue_without">Continue without a model</string>
+    <string name="onboarding_use_model">Use %1$s</string>
+    <string name="onboarding_download_size">%1$s download</string>
+    <string name="onboarding_ram_needed">%1$.1f GB RAM</string>
+    <string name="onboarding_finding_fit">Finding the best fit for your device…</string>
+    <string name="onboarding_download_ready">%1$s is ready</string>
+    <string name="onboarding_cpu_only">CPU only</string>
+    <string name="onboarding_no_fit_title">This model may not run on this device</string>
+    <string name="onboarding_no_fit_body">It needs more memory than this device has, so it may fail to load or run slowly.</string>
+    <string name="onboarding_download_anyway">Download anyway</string>
 </resources>

@@ -203,10 +203,7 @@ fun MainScreen() {
     }
 
     if (showOnboarding) {
-        OnboardingScreen(
-            onBrowseModels = { finishOnboarding(VibeDestination.MODELS) },
-            onStartChatting = { finishOnboarding(VibeDestination.CHAT) },
-        )
+        OnboardingScreen(onDone = { finishOnboarding(VibeDestination.CHAT) })
         return
     }
 
