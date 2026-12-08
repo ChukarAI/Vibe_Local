@@ -51,9 +51,7 @@ class AppContainer(val appContext: Context) {
     /** LAN worker lifecycle (uses Guard #3, the foreground service). */
     val lanWorker = LanWorkerController(appContext, repository, prefs, appScope)
 
-    val downloads = DownloadController(appContext, dataDirs, appScope) {
-        prefs.hfToken.takeIf { it.isNotBlank() }
-    }
+    val downloads = DownloadController(appContext, dataDirs, appScope, hfToken = { prefs.hfToken.takeIf { it.isNotBlank() } })
 
     /** Persistent chat sessions (drawer history). */
     val chatHistory = ChatHistoryStore(dataDirs)
