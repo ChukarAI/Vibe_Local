@@ -49,15 +49,14 @@ import com.vibelocal.app.R
 import com.vibelocal.app.ui.common.ErrorBanner
 import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.SectionCard
-import com.vibelocal.app.ui.theme.AccentCyan
-import com.vibelocal.app.ui.theme.AccentViolet
-import com.vibelocal.app.ui.theme.DangerRed
-import com.vibelocal.app.ui.theme.OkGreen
-import com.vibelocal.app.ui.theme.TextSecondary
-import com.vibelocal.app.ui.theme.WarnAmber
+import com.vibelocal.app.ui.theme.chartColors
+import com.vibelocal.app.ui.theme.statusOkColor
+import com.vibelocal.app.ui.theme.statusWarningColor
 
+// Categorical shard colours (node identity, not the theme). The old violet
+// entry is replaced by pink — the six banned hexes appear nowhere.
 private val shardPalette = listOf(
-    Color(0xFF7C5CFF), Color(0xFF22D3EE), Color(0xFF3DDC97), Color(0xFFFFB454),
+    Color(0xFFDB2777), Color(0xFF22D3EE), Color(0xFF3DDC97), Color(0xFFFFB454),
     Color(0xFFF472B6), Color(0xFF60A5FA), Color(0xFFFF5470), Color(0xFFA3E635),
 )
 
@@ -83,7 +82,7 @@ fun GridScreen(vm: GridViewModel) {
             Text(
                 stringResource(R.string.grid_subtitle),
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
@@ -100,7 +99,7 @@ fun GridScreen(vm: GridViewModel) {
             Text(
                 stringResource(R.string.grid_footer),
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 16.dp),
             )
         }
@@ -135,7 +134,7 @@ private fun ConnectionCard(state: GridUiState, vm: GridViewModel) {
             }) { Text(stringResource(R.string.grid_connect)) }
             Text(
                 if (state.connected) stringResource(R.string.grid_connected) else stringResource(R.string.grid_disconnected),
-                color = if (state.connected) OkGreen else DangerRed,
+                color = if (state.connected) statusOkColor() else MaterialTheme.colorScheme.error,
                 fontSize = 12.sp,
             )
         }
@@ -148,7 +147,7 @@ private fun ConnectionCard(state: GridUiState, vm: GridViewModel) {
                 Text(
                     stringResource(R.string.grid_discovering),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -156,7 +155,7 @@ private fun ConnectionCard(state: GridUiState, vm: GridViewModel) {
             Text(
                 stringResource(R.string.grid_discovered_none),
                 style = MaterialTheme.typography.bodySmall,
-                color = WarnAmber,
+                color = statusWarningColor(),
             )
         }
         state.discoveredUrls.forEach { found ->
@@ -179,7 +178,7 @@ private fun WorkerCard(state: GridUiState, vm: GridViewModel) {
         Text(
             stringResource(R.string.grid_worker_help),
             style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             stringResource(R.string.grid_capabilities),
@@ -201,7 +200,7 @@ private fun WorkerCard(state: GridUiState, vm: GridViewModel) {
         Text(
             stringResource(R.string.grid_capabilities_help),
             style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             stringResource(R.string.grid_workers_label, state.workers),
@@ -237,7 +236,7 @@ private fun FleetCard(state: GridUiState) {
             Text(
                 stringResource(R.string.grid_no_nodes),
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         state.nodes.forEach { n ->
@@ -247,18 +246,18 @@ private fun FleetCard(state: GridUiState) {
                     Spacer(Modifier.width(8.dp))
                     GuardBadge(
                         text = if (n.online) "online" else "offline",
-                        color = if (n.online) OkGreen else TextSecondary,
+                        color = if (n.online) statusOkColor() else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (n.paused.isNotEmpty()) {
                         Spacer(Modifier.width(6.dp))
                         GuardBadge(
                             text = n.paused,
-                            color = if (n.paused.contains("thermal", true)) DangerRed else WarnAmber,
+                            color = if (n.paused.contains("thermal", true)) MaterialTheme.colorScheme.error else statusWarningColor(),
                         )
                     }
                     if (n.hasLlm) {
                         Spacer(Modifier.width(6.dp))
-                        GuardBadge("LLM :20129", AccentViolet)
+                        GuardBadge("LLM :20129", MaterialTheme.colorScheme.primary)
                     }
                 }
                 val battery = if (n.batteryPct >= 0) " · battery ${n.batteryPct}%${if (n.onBattery) " (on battery)" else ""}" else ""
@@ -266,12 +265,12 @@ private fun FleetCard(state: GridUiState) {
                 Text(
                     "${n.os}/${n.arch} · ${n.cores} cores · ${n.memMb} MB$battery$temp",
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
                     "speed ×${"%.2f".format(n.speedFactor)} · done ${n.done} · failed ${n.failed}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -336,7 +335,7 @@ private fun PlannerCard(state: GridUiState, vm: GridViewModel) {
                     "%.1f".format(plan.estDecodeTps), "%.2f".format(plan.estSpeedup),
                 ),
                 style = MaterialTheme.typography.bodySmall,
-                color = AccentCyan,
+                color = MaterialTheme.colorScheme.primary,
             )
             // Expert shard allocation bar.
             val colorOf = remember(plan) {
@@ -355,7 +354,7 @@ private fun PlannerCard(state: GridUiState, vm: GridViewModel) {
                                 .weight(span.toFloat())
                                 .height(26.dp)
                                 .background(
-                                    (colorOf[s.nodeId] ?: AccentViolet).copy(
+                                    (colorOf[s.nodeId] ?: MaterialTheme.colorScheme.primary).copy(
                                         alpha = if (s.role == "host_paging") 0.45f else 1f
                                     )
                                 )
@@ -367,22 +366,22 @@ private fun PlannerCard(state: GridUiState, vm: GridViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
                     Box(
                         Modifier.width(10.dp).height(10.dp).clip(RoundedCornerShape(3.dp))
-                            .background(colorOf[s.nodeId] ?: AccentViolet)
+                            .background(colorOf[s.nodeId] ?: MaterialTheme.colorScheme.primary)
                     )
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text(s.nodeName, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
                         Text(
                             "experts ${s.expertStart}..${s.expertEnd} · ${s.sizeMb.toInt()} MB",
-                            fontSize = 11.sp, color = TextSecondary,
+                            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     GuardBadge(
                         s.role,
                         when (s.role) {
-                            "backbone" -> AccentViolet
-                            "host_paging" -> WarnAmber
-                            else -> AccentCyan
+                            "backbone" -> MaterialTheme.colorScheme.primary
+                            "host_paging" -> statusWarningColor()
+                            else -> chartColors()[0]
                         },
                     )
                 }
@@ -391,11 +390,11 @@ private fun PlannerCard(state: GridUiState, vm: GridViewModel) {
                 Text(
                     stringResource(R.string.grid_draft_nodes, plan.draftNodes.joinToString(", ")),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             plan.warnings.forEach { w ->
-                Text("⚠ $w", style = MaterialTheme.typography.bodySmall, color = WarnAmber)
+                Text("⚠ $w", style = MaterialTheme.typography.bodySmall, color = statusWarningColor())
             }
         }
     }
@@ -405,7 +404,7 @@ private fun PlannerCard(state: GridUiState, vm: GridViewModel) {
 private fun JobsCard(state: GridUiState, vm: GridViewModel) {
     SectionCard(title = stringResource(R.string.grid_jobs)) {
         if (state.jobs.isEmpty()) {
-            Text(stringResource(R.string.grid_no_jobs), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            Text(stringResource(R.string.grid_no_jobs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         state.jobs.forEach { j ->
             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -415,10 +414,10 @@ private fun JobsCard(state: GridUiState, vm: GridViewModel) {
                     GuardBadge(
                         j.status,
                         when (j.status) {
-                            "done" -> OkGreen
-                            "failed" -> DangerRed
-                            "cancelled" -> TextSecondary
-                            else -> WarnAmber
+                            "done" -> statusOkColor()
+                            "failed" -> MaterialTheme.colorScheme.error
+                            "cancelled" -> MaterialTheme.colorScheme.onSurfaceVariant
+                            else -> statusWarningColor()
                         },
                     )
                 }
@@ -432,7 +431,7 @@ private fun JobsCard(state: GridUiState, vm: GridViewModel) {
                         (if (j.waiting.isNotEmpty()) " · ${j.waiting}" else "") +
                         (if (j.error.isNotEmpty()) " · ${j.error}" else ""),
                     fontSize = 11.sp,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (j.status == "queued" || j.status == "running") {
                     OutlinedButton(onClick = { vm.cancelJob(j.id) }) {
@@ -500,14 +499,14 @@ private fun SubmitCard(state: GridUiState, vm: GridViewModel) {
         if (kind == "llm_batch") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = verify, onCheckedChange = { verify = it })
-                Text(stringResource(R.string.grid_verify_mode), fontSize = 12.sp, color = TextSecondary)
+                Text(stringResource(R.string.grid_verify_mode), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = replicate, onCheckedChange = { replicate = it })
-            Text(stringResource(R.string.grid_replicate), fontSize = 12.sp, color = TextSecondary)
+            Text(stringResource(R.string.grid_replicate), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(stringResource(R.string.grid_priority, priority.toInt()), fontSize = 12.sp, color = TextSecondary)
+        Text(stringResource(R.string.grid_priority, priority.toInt()), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Slider(value = priority, onValueChange = { priority = it }, valueRange = 0f..10f, steps = 9)
         Button(
             onClick = { vm.submitJob(kind, params, input, verify, replicate, priority.toInt()) },
@@ -530,7 +529,7 @@ private fun CoordinatorCard(state: GridUiState, vm: GridViewModel) {
             Text(
                 stringResource(R.string.grid_coordinator_help),
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedTextField(
                 value = addr,
@@ -541,7 +540,7 @@ private fun CoordinatorCard(state: GridUiState, vm: GridViewModel) {
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = protect, onCheckedChange = { protect = it })
-                Text(stringResource(R.string.grid_protect_artifacts), fontSize = 12.sp, color = TextSecondary)
+                Text(stringResource(R.string.grid_protect_artifacts), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(

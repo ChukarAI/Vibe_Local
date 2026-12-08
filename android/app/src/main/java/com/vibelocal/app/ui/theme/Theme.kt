@@ -5,8 +5,47 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import com.vibelocal.app.data.ThemeMode
+
+/** The theme VibeLocalTheme resolved (AUTO → system). Screens read it for
+ * colours the Material 3 scheme has no slot for (status, charts, drawer).
+ * `isSystemInDarkTheme()` would be wrong here when the user picks LIGHT or
+ * DARK explicitly, so this local is the single source of truth. */
+val LocalVibeDark = staticCompositionLocalOf { false }
+
+/** Functional status colours (measured ≥ 4.5:1 on bg and card, both themes). */
+@Composable
+fun statusOkColor(): Color =
+    if (LocalVibeDark.current) StatusOkDark else StatusOkLight
+
+@Composable
+fun statusWarningColor(): Color =
+    if (LocalVibeDark.current) StatusWarningDark else StatusWarningLight
+
+/** Achromatic chart palette (§3.2), in order. */
+@Composable
+fun chartColors(): List<Color> =
+    if (LocalVibeDark.current) RefChartsDark else RefChartsLight
+
+/** Drawer (sidebar) tokens (§3.2). */
+@Composable
+fun sidebarBackground(): Color =
+    if (LocalVibeDark.current) RefSidebarBackgroundDark else RefSidebarBackgroundLight
+
+@Composable
+fun sidebarForeground(): Color =
+    if (LocalVibeDark.current) RefSidebarForegroundDark else RefSidebarForegroundLight
+
+@Composable
+fun sidebarPrimary(): Color =
+    if (LocalVibeDark.current) RefSidebarPrimaryDark else RefSidebarPrimaryLight
+
+@Composable
+fun sidebarPrimaryForeground(): Color =
+    if (LocalVibeDark.current) RefSidebarPrimaryForegroundDark else RefSidebarPrimaryForegroundLight
 
 /**
  * Reference theme (parity spec §3.2–§3.4): neutral-grayscale light + dark
@@ -104,11 +143,13 @@ fun VibeLocalTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    MaterialTheme(
-        colorScheme = if (darkTheme) RefDarkScheme else RefLightScheme,
-        typography = VibeTypography,
-        content = content,
-    )
+    CompositionLocalProvider(LocalVibeDark provides darkTheme) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) RefDarkScheme else RefLightScheme,
+            typography = VibeTypography,
+            content = content,
+        )
+    }
 }
 
 /** The same AUTO/LIGHT/DARK resolution, for the framework theme + status bars. */

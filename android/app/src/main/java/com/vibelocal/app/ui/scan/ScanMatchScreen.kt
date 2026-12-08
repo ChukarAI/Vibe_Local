@@ -15,11 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -33,10 +28,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vibelocal.app.R
+import com.vibelocal.app.ui.theme.statusOkColor
 import com.vibelocal.app.core.HardwareInfo
 import com.vibelocal.app.core.ModelCandidate
 import com.vibelocal.app.core.Recommendations
@@ -46,8 +43,6 @@ import com.vibelocal.app.ui.common.ErrorBanner
 import com.vibelocal.app.ui.common.KeyValueRow
 import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.ui.common.WarningBanner
-import com.vibelocal.app.ui.theme.AccentCyan
-import com.vibelocal.app.ui.theme.OkGreen
 import com.vibelocal.app.util.formatBytes
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -85,7 +80,7 @@ fun ScanMatchScreen(vm: ScanViewModel) {
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.scan_scanning))
                 } else {
-                    Icon(Icons.Outlined.Refresh, contentDescription = null)
+                    Icon(painter = painterResource(R.drawable.ic_keyline_refresh_cw), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.scan_button))
                 }
@@ -105,7 +100,7 @@ fun ScanMatchScreen(vm: ScanViewModel) {
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { safLauncher.launch(null) }) {
-                        Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(painter = painterResource(R.drawable.ic_keyline_folder_open), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.data_dir_choose_usb))
                     }
@@ -218,9 +213,9 @@ private fun VerdictCard(rec: Recommendations) {
                     stringResource(R.string.scan_verdict_dense)
                 },
                 style = MaterialTheme.typography.titleMedium,
-                color = if (rec.prefersMoe) AccentCyan else MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.primary,
             )
-            ChipLabel(rec.tier, color = AccentCyan)
+            ChipLabel(rec.tier)
         }
         Text(
             text = rec.rationale,
@@ -244,7 +239,7 @@ private fun CandidateCard(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
-            ChipLabel(candidate.quant, color = AccentCyan)
+            ChipLabel(candidate.quant)
             ChipLabel(candidate.family.uppercase())
         }
         Text(
@@ -268,7 +263,7 @@ private fun CandidateCard(
             Text(
                 text = stringResource(R.string.units_x_speedup, candidate.estSpeedupVsDense7b),
                 style = MaterialTheme.typography.bodyLarge,
-                color = AccentCyan,
+                color = MaterialTheme.colorScheme.primary,
             )
         }
         if (candidate.reasons.isNotEmpty()) {
@@ -292,7 +287,7 @@ private fun CandidateCard(
                     WarningBanner(stringResource(R.string.download_invalid_url))
                 } else {
                     Button(onClick = onDownload, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(painter = painterResource(R.drawable.ic_keyline_download), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.common_download))
                     }
@@ -333,14 +328,14 @@ private fun CandidateCard(
             DownloadController.Status.DONE -> {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(
-                        Icons.Outlined.CheckCircle,
+                        painter = painterResource(R.drawable.ic_keyline_circle_check),
                         contentDescription = null,
-                        tint = OkGreen,
+                        tint = statusOkColor(),
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
                         text = stringResource(R.string.common_downloaded),
-                        color = OkGreen,
+                        color = statusOkColor(),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }

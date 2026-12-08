@@ -38,7 +38,6 @@ import com.vibelocal.app.R
 import com.vibelocal.app.data.Pal
 import com.vibelocal.app.data.PalStore
 import androidx.compose.material3.MaterialTheme
-import com.vibelocal.app.ui.theme.TextSecondary
 import com.vibelocal.app.ui.common.PalColorDot
 import com.vibelocal.app.ui.common.SectionCard
 
@@ -70,7 +69,7 @@ fun PalsScreen(
             Text(
                 text = stringResource(R.string.pals_body),
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
@@ -92,7 +91,7 @@ fun PalsScreen(
                     Text(
                         text = stringResource(R.string.pals_greeting, pal.greeting),
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }

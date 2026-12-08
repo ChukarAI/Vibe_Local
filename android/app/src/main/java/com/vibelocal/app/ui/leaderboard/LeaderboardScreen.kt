@@ -19,13 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.ArrowUpward
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -38,6 +31,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -52,8 +47,6 @@ import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.ErrorBanner
 import com.vibelocal.app.ui.common.KeyValueRow
 import com.vibelocal.app.ui.common.SectionCard
-import com.vibelocal.app.ui.theme.AccentCyan
-import com.vibelocal.app.ui.theme.AccentViolet
 
 @Composable
 fun LeaderboardScreen(vm: LeaderboardViewModel) {
@@ -99,14 +92,14 @@ fun LeaderboardScreen(vm: LeaderboardViewModel) {
             Spacer(Modifier.weight(1f))
             IconButton(onClick = { vm.setSortKey(state.sortKey) }) {
                 Icon(
-                    imageVector = if (state.descending) Icons.Outlined.ArrowDownward else Icons.Outlined.ArrowUpward,
+                    painter = painterResource(R.drawable.ic_keyline_arrow_up_down),
                     contentDescription = stringResource(R.string.lb_sort_direction),
-                    tint = AccentCyan,
+                    tint = MaterialTheme.colorScheme.primary,
                 )
             }
             IconButton(onClick = vm::refresh) {
                 Icon(
-                    Icons.Outlined.Refresh,
+                    painter = painterResource(R.drawable.ic_keyline_refresh_cw),
                     contentDescription = stringResource(R.string.common_refresh),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -209,7 +202,7 @@ private fun EntryCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(entry.modelName, style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    entry.quant?.let { ChipLabel(it, color = AccentCyan) }
+                    entry.quant?.let { ChipLabel(it) }
                     entry.family?.let { ChipLabel(it.uppercase()) }
                     entry.backend?.let { ChipLabel(it) }
                 }
@@ -218,7 +211,7 @@ private fun EntryCard(
                 Text(
                     text = String.format("%.1f", entry.vibeQualityScore),
                     style = MaterialTheme.typography.headlineSmall,
-                    color = AccentViolet,
+                    color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
@@ -229,14 +222,15 @@ private fun EntryCard(
             }
             Spacer(Modifier.width(8.dp))
             Icon(
-                imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                painter = painterResource(R.drawable.ic_keyline_chevron_down),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.rotate(if (expanded) 180f else 0f),
             )
         }
 
         if (entry.paretoOptimal) {
-            ChipLabel(stringResource(R.string.lb_pareto_optimal), color = AccentCyan)
+            ChipLabel(stringResource(R.string.lb_pareto_optimal))
         }
 
         KeyValueRow(
@@ -285,7 +279,7 @@ private fun EntryCard(
                         LinearProgressIndicator(
                             progress = { (score / maxScore).toFloat().coerceIn(0f, 1f) },
                             modifier = Modifier.fillMaxWidth(),
-                            color = AccentViolet,
+                            color = MaterialTheme.colorScheme.primary,
                             trackColor = MaterialTheme.colorScheme.surfaceVariant,
                         )
                     }
@@ -299,8 +293,9 @@ private fun EntryCard(
         if (entry.downloadUrl != null || entry.hfRepo != null) {
             TextButton(onClick = onOpenHf) {
                 Icon(
-                    Icons.AutoMirrored.Outlined.OpenInNew,
+                    painter = painterResource(R.drawable.ic_keyline_square_arrow_out_up_right),
                     contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(16.dp),
                 )
                 Spacer(Modifier.width(6.dp))

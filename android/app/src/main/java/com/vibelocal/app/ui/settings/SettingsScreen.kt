@@ -36,8 +36,6 @@ import com.vibelocal.app.R
 import com.vibelocal.app.data.AppPrefs
 import com.vibelocal.app.data.GenerationSettings
 import androidx.compose.material3.MaterialTheme
-import com.vibelocal.app.ui.theme.TextSecondary
-import com.vibelocal.app.ui.theme.DangerRed
 import com.vibelocal.app.ui.common.SectionCard
 
 import com.vibelocal.app.ui.chat.GenerationSettingsSheet
@@ -114,7 +112,7 @@ fun SettingsScreen(
                 Text(
                     text = stringResource(R.string.settings_draft_hint),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -124,7 +122,7 @@ fun SettingsScreen(
                 Text(
                     text = stringResource(R.string.settings_advanced_body),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (!showAdvanced) {
                     TextButton(onClick = { showAdvanced = true }) {
@@ -145,7 +143,7 @@ fun SettingsScreen(
                     Text(
                         text = stringResource(R.string.settings_n_batch_hint),
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     NumberField(
                         label = stringResource(R.string.settings_n_ubatch),
@@ -158,7 +156,7 @@ fun SettingsScreen(
                     Text(
                         text = stringResource(R.string.settings_n_ubatch_hint),
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     NumberField(
                         label = stringResource(R.string.settings_n_threads),
@@ -171,7 +169,7 @@ fun SettingsScreen(
                     Text(
                         text = stringResource(R.string.settings_n_threads_hint),
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     OptionDropdown(
                         label = stringResource(R.string.settings_mlock),
@@ -245,7 +243,7 @@ fun SettingsScreen(
                             ?: stringResource(R.string.settings_generation_default),
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Button(onClick = { genSheet = true }) {
                     Text(stringResource(R.string.settings_generation_edit))
@@ -270,7 +268,7 @@ fun SettingsScreen(
                 Text(
                     text = stringResource(R.string.settings_hf_hint),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -319,7 +317,7 @@ fun SettingsScreen(
                 Text(
                     text = stringResource(R.string.settings_remote_hint),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -346,7 +344,7 @@ fun SettingsScreen(
                     Text(
                         text = stringResource(R.string.settings_api_endpoints),
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     lan.token?.let { token ->
                         Row(
@@ -365,7 +363,7 @@ fun SettingsScreen(
                     }
                 }
                 lan.error?.let { error ->
-                    Text(error, color = DangerRed)
+                    Text(error, color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = viewModel::clearLanError) {
                         Text(stringResource(R.string.common_dismiss))
                     }

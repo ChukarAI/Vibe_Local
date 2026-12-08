@@ -12,10 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -32,11 +28,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vibelocal.app.R
+import com.vibelocal.app.ui.theme.statusOkColor
 import com.vibelocal.app.core.ModelFile
 import com.vibelocal.app.core.VibeMarkResult
 import com.vibelocal.app.data.VibeMarkRecord
@@ -46,8 +44,6 @@ import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.KeyValueRow
 import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.ui.leaderboard.LeaderboardViewModel
-import com.vibelocal.app.ui.theme.AccentCyan
-import com.vibelocal.app.ui.theme.OkGreen
 import com.vibelocal.app.util.formatBytes
 import java.text.DateFormat
 import java.util.Date
@@ -68,7 +64,7 @@ fun VibeMarkScreen(vm: VibeMarkViewModel, onShareText: (String) -> Unit = {}) {
                     horizontalArrangement = Arrangement.End,
                 ) {
                     androidx.compose.material3.TextButton(onClick = vm::refreshModels) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(painter = painterResource(R.drawable.ic_keyline_refresh_cw), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.common_refresh))
                     }
@@ -113,7 +109,7 @@ fun VibeMarkScreen(vm: VibeMarkViewModel, onShareText: (String) -> Unit = {}) {
                 enabled = !state.running && state.selectedPath != null,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.Outlined.PlayArrow, contentDescription = null)
+                Icon(painter = painterResource(R.drawable.ic_keyline_play), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.vm_run))
             }
@@ -188,12 +184,12 @@ fun VibeMarkScreen(vm: VibeMarkViewModel, onShareText: (String) -> Unit = {}) {
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Icon(
-                                Icons.Outlined.CheckCircle,
+                                painter = painterResource(R.drawable.ic_keyline_circle_check),
                                 contentDescription = null,
-                                tint = OkGreen,
+                                tint = statusOkColor(),
                                 modifier = Modifier.size(18.dp),
                             )
-                            Text(stringResource(R.string.vm_submitted), color = OkGreen)
+                            Text(stringResource(R.string.vm_submitted), color = statusOkColor())
                         }
                     }
                 }
@@ -306,7 +302,7 @@ private fun ResultCard(result: VibeMarkResult) {
         Text(
             text = result.model,
             style = MaterialTheme.typography.titleMedium,
-            color = AccentCyan,
+            color = MaterialTheme.colorScheme.primary,
         )
         KeyValueRow(stringResource(R.string.vm_prefill), stringResource(R.string.units_tok_s, result.prefillTps))
         KeyValueRow(stringResource(R.string.vm_decode), stringResource(R.string.units_tok_s, result.decodeTps))

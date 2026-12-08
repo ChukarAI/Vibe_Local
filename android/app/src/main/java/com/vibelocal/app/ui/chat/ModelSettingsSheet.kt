@@ -32,7 +32,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.vibelocal.app.R
 import com.vibelocal.app.core.ModelFile
-import com.vibelocal.app.ui.theme.TextSecondary
 
 /**
  * Per-chat model settings: the load parameters for the selected model
@@ -83,7 +82,7 @@ fun ModelSettingsSheet(
             Text(
                 text = stringResource(R.string.model_settings_hint),
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             NumberRow(
@@ -142,7 +141,7 @@ fun ModelSettingsSheet(
                 Text(
                     text = stringResource(R.string.model_settings_mmproj_empty),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 

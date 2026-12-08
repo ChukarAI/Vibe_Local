@@ -1,5 +1,6 @@
 package com.vibelocal.app.ui.common
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,10 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -26,17 +23,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.vibelocal.app.ui.theme.AccentCyan
-import com.vibelocal.app.ui.theme.AccentCyanDim
-import com.vibelocal.app.ui.theme.AccentViolet
-import com.vibelocal.app.ui.theme.DangerRed
-import com.vibelocal.app.ui.theme.DangerRedDim
-import com.vibelocal.app.ui.theme.WarnAmber
-import com.vibelocal.app.ui.theme.WarnAmberDim
+import com.vibelocal.app.R
+import com.vibelocal.app.ui.theme.statusWarningColor
 
 /** Rounded surface card with an optional accent title. */
 @Composable
@@ -66,18 +59,25 @@ fun SectionCard(
     }
 }
 
+/**
+ * Status banner. The container is the card surface (so the status-coloured
+ * text keeps its measured ≥ 4.5:1 contrast — a tinted container would drop
+ * it below the threshold) with a 1 dp border in the status colour.
+ * Icons are Keyline painters with an explicit tint, never Material icons.
+ */
 @Composable
 fun Banner(
     text: String,
     containerColor: Color,
     contentColor: Color,
-    icon: ImageVector?,
+    icon: Painter?,
     modifier: Modifier = Modifier,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = containerColor,
+        border = BorderStroke(1.dp, contentColor),
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -94,17 +94,35 @@ fun Banner(
 
 @Composable
 fun ErrorBanner(text: String, modifier: Modifier = Modifier) {
-    Banner(text, DangerRedDim, DangerRed, Icons.Outlined.ErrorOutline, modifier)
+    Banner(
+        text,
+        MaterialTheme.colorScheme.surface,
+        MaterialTheme.colorScheme.error,
+        painterResource(R.drawable.ic_keyline_triangle_alert),
+        modifier,
+    )
 }
 
 @Composable
 fun WarningBanner(text: String, modifier: Modifier = Modifier) {
-    Banner(text, WarnAmberDim, WarnAmber, Icons.Outlined.WarningAmber, modifier)
+    Banner(
+        text,
+        MaterialTheme.colorScheme.surface,
+        statusWarningColor(),
+        painterResource(R.drawable.ic_keyline_shield_alert),
+        modifier,
+    )
 }
 
 @Composable
 fun InfoBanner(text: String, modifier: Modifier = Modifier) {
-    Banner(text, AccentCyanDim, AccentCyan, Icons.Outlined.Info, modifier)
+    Banner(
+        text,
+        MaterialTheme.colorScheme.surface,
+        MaterialTheme.colorScheme.onSurface,
+        painterResource(R.drawable.ic_keyline_info),
+        modifier,
+    )
 }
 
 @Composable
@@ -130,7 +148,9 @@ fun KeyValueRow(label: String, value: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun ChipLabel(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+fun ChipLabel(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface) {
+    // NOTE: the default is onSurface, not onSurfaceVariant — muted text on
+    // the surfaceVariant chip is 4.35:1 in light (below 4.5:1).
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(50),
@@ -160,14 +180,15 @@ fun EmptyHint(text: String, modifier: Modifier = Modifier) {
 
 /**
  * A small colour dot for an assistant's `colorHex` ("#RRGGBB"). An
- * unparseable value falls back to the accent violet instead of crashing,
+ * unparseable value falls back to the theme primary instead of crashing,
  * so a hand-edited pals file can never break the UI.
  */
 @Composable
 fun PalColorDot(colorHex: String, modifier: Modifier = Modifier) {
-    val color = remember(colorHex) {
+    val fallback = MaterialTheme.colorScheme.primary
+    val color = remember(colorHex, fallback) {
         runCatching { Color(android.graphics.Color.parseColor(colorHex)) }
-            .getOrDefault(AccentViolet)
+            .getOrDefault(fallback)
     }
     Box(
         modifier = modifier

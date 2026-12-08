@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
+import com.vibelocal.app.ui.theme.statusWarningColor
 import com.vibelocal.app.core.ModelFile
 import com.vibelocal.app.data.DownloadController
 import com.vibelocal.app.data.HfFile
@@ -49,9 +50,6 @@ import com.vibelocal.app.data.HfModel
 import com.vibelocal.app.data.HfSort
 import com.vibelocal.app.ui.models.ImportChoice
 import androidx.compose.material3.MaterialTheme
-import com.vibelocal.app.ui.theme.WarnAmber
-import com.vibelocal.app.ui.theme.TextSecondary
-import com.vibelocal.app.ui.theme.DangerRed
 import com.vibelocal.app.ui.common.SectionCard
 
 
@@ -199,14 +197,14 @@ fun ModelsScreen(
                 if (state.searchNeedsToken) {
                     Text(
                         text = stringResource(R.string.models_search_needs_token),
-                        color = WarnAmber,
+                        color = statusWarningColor(),
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
                 state.searchError?.let { error ->
                     Text(
                         text = error,
-                        color = DangerRed,
+                        color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
@@ -229,7 +227,7 @@ fun ModelsScreen(
                 Text(
                     text = stringResource(R.string.models_add_hint),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
@@ -368,7 +366,7 @@ private fun ReadyRow(
         Text(
             text = formatSize(model.sizeBytes),
             style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (loading) {
@@ -403,7 +401,7 @@ private fun DownloadRow(
         Text(
             text = statusText,
             style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         download.progress?.let { progress ->
             LinearProgressIndicator(
@@ -437,7 +435,7 @@ private fun SearchRow(model: HfModel, onOpen: () -> Unit) {
                 model.likes,
             ),
             style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -464,10 +462,10 @@ private fun ModelDetailSheet(
                 if (needsToken) {
                     Text(
                         text = stringResource(R.string.models_detail_needs_token),
-                        color = WarnAmber,
+                        color = statusWarningColor(),
                     )
                 }
-                error?.let { Text(it, color = DangerRed) }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 val gguf = files.filter { it.isGguf && !it.isMmproj }
                 val mmproj = files.filter { it.isMmproj }
                 if (gguf.isNotEmpty()) {
@@ -482,7 +480,7 @@ private fun ModelDetailSheet(
                             Text(
                                 text = file.sizeBytes?.let { formatSize(it) } ?: "",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { onDownload(file) }) {
@@ -537,7 +535,7 @@ private fun RemoteServerDialog(
                 Text(
                     text = stringResource(R.string.models_remote_body),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 OutlinedTextField(
                     value = url,

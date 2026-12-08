@@ -1,6 +1,5 @@
 package com.vibelocal.app.ui.chat
 import androidx.compose.material3.MaterialTheme
-import com.vibelocal.app.ui.theme.TextSecondary
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -100,7 +99,7 @@ fun GenerationSettingsSheet(
             Text(
                 text = stringResource(R.string.gen_engine_note),
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             SliderRow(

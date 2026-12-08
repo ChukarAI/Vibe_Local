@@ -97,7 +97,7 @@ class PalStore(private val dataDirs: DataDirManager) {
     companion object {
         /** Small fixed palette for pal colours (hex, no alpha). */
         val PALETTE = listOf(
-            "#7C5CFF", "#22D3EE", "#3DDC97", "#FFB454",
+            "#DB2777", "#22D3EE", "#3DDC97", "#FFB454",
             "#F472B6", "#60A5FA", "#A3E635", "#FF5470",
         )
 
@@ -114,7 +114,7 @@ class PalStore(private val dataDirs: DataDirManager) {
                     "Explain a difficult idea simply",
                     "Write a short draft",
                 ),
-                colorHex = "#7C5CFF",
+                colorHex = "#DB2777",
             ),
             Pal(
                 id = "pal-code",

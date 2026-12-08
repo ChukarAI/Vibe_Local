@@ -24,11 +24,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AttachFile
-import androidx.compose.material.icons.outlined.Menu
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -63,14 +59,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
+import com.vibelocal.app.ui.theme.statusOkColor
 import com.vibelocal.app.core.ChatMessage
 import com.vibelocal.app.core.ChatRoles
 import com.vibelocal.app.data.Pal
 import androidx.compose.material3.MaterialTheme
-import com.vibelocal.app.ui.theme.TextSecondary
-import com.vibelocal.app.ui.theme.OkGreen
-import com.vibelocal.app.ui.theme.DangerRed
-import com.vibelocal.app.ui.theme.AccentViolet
 import com.vibelocal.app.ui.common.PalColorDot
 import com.vibelocal.app.ui.common.SectionCard
 
@@ -146,8 +139,9 @@ fun ChatScreen(
         ) {
             IconButton(onClick = onOpenDrawer) {
                 Icon(
-                    imageVector = Icons.Outlined.Menu,
+                    painter = painterResource(R.drawable.ic_keyline_panel_left),
                     contentDescription = stringResource(R.string.chat_open_menu),
+                    tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
             Text(
@@ -157,15 +151,17 @@ fun ChatScreen(
             )
             IconButton(onClick = { pickerSheet = true }) {
                 Icon(
-                    imageVector = Icons.Outlined.SmartToy,
+                    painter = painterResource(R.drawable.ic_keyline_bot),
                     contentDescription = stringResource(R.string.chat_pick_model_pal),
+                    tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
             Box {
                 IconButton(onClick = { menuExpanded = true }) {
                     Icon(
-                        imageVector = Icons.Outlined.MoreVert,
+                        painter = painterResource(R.drawable.ic_keyline_more_vertical),
                         contentDescription = stringResource(R.string.chat_more),
+                        tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
@@ -219,7 +215,7 @@ fun ChatScreen(
                 Text(
                     text = stringResource(R.string.chat_ram_free, mb),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
             }
@@ -247,7 +243,7 @@ fun ChatScreen(
         if (state.loadError != null) {
             Text(
                 text = state.loadError!!,
-                color = DangerRed,
+                color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(vertical = 6.dp),
             )
         }
@@ -332,7 +328,7 @@ fun ChatScreen(
                     status.engine ?: stringResource(R.string.common_not_available),
                 ),
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
@@ -340,7 +336,7 @@ fun ChatScreen(
             Text(
                 text = stringResource(R.string.chat_lan_on, lanState.port),
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -510,7 +506,7 @@ private fun PalChip(pal: Pal, onClear: () -> Unit, modifier: Modifier = Modifier
         Text(
             text = stringResource(R.string.chat_pal_active, pal.name),
             style = MaterialTheme.typography.bodySmall,
-            color = AccentViolet,
+            color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
         )
         TextButton(onClick = onClear) { Text(stringResource(R.string.chat_pal_clear)) }
@@ -590,7 +586,7 @@ private fun ModelBar(
                 Text(
                     text = stringResource(R.string.chat_loaded, status.loadedModel),
                     style = MaterialTheme.typography.bodySmall,
-                    color = OkGreen,
+                    color = statusOkColor(),
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = onUnload) { Text(stringResource(R.string.chat_unload)) }
@@ -639,8 +635,8 @@ private fun MessageBubble(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (message.isError) DangerRed
-                else TextSecondary,
+                color = if (message.isError) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (isEditing) {
                 OutlinedTextField(
@@ -966,8 +962,9 @@ private fun Composer(
     ) {
         IconButton(onClick = onAttach) {
             Icon(
-                imageVector = Icons.Outlined.AttachFile,
+                painter = painterResource(R.drawable.ic_keyline_paperclip),
                 contentDescription = stringResource(R.string.chat_attach),
+                tint = MaterialTheme.colorScheme.onSurface,
             )
         }
         OutlinedTextField(

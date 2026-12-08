@@ -3,6 +3,7 @@ package com.vibelocal.app.ui.leaderboard
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -12,10 +13,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.vibelocal.app.core.LeaderboardEntry
-import com.vibelocal.app.ui.theme.AccentCyan
-import com.vibelocal.app.ui.theme.AccentViolet
-import com.vibelocal.app.ui.theme.ObsidianOutline
-import com.vibelocal.app.ui.theme.TextSecondary
+import com.vibelocal.app.ui.theme.chartColors
 import kotlin.math.max
 
 /**
@@ -34,10 +32,13 @@ fun ParetoChart(entries: List<LeaderboardEntry>, modifier: Modifier = Modifier) 
         if (flagged.isNotEmpty()) flagged.map { it.id }.toSet()
         else computeSkyline(points).map { it.id }.toSet()
 
-    val accent = AccentViolet
-    val cyan = AccentCyan
-    val grid = ObsidianOutline
-    val labelColor = TextSecondary
+    // Achromatic chart palette (§3.2): frontier ring + points in chart1,
+    // frontier line in chart3; grid lines use the theme outline.
+    val charts = chartColors()
+    val accent = charts[0]
+    val cyan = charts[2]
+    val grid = MaterialTheme.colorScheme.outline
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     Canvas(
         modifier = modifier
