@@ -29,7 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vibelocal.app.R
 
-/** A settings-landing row: Keyline icon, title, optional subtitle, chevron. */
+/** A settings-landing row: stroke icon, title, optional subtitle, chevron. */
 @Composable
 fun SettingsRow(
     iconRes: Int,

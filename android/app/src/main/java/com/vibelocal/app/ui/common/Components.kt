@@ -63,7 +63,7 @@ fun SectionCard(
  * Status banner. The container is the card surface (so the status-coloured
  * text keeps its measured ≥ 4.5:1 contrast — a tinted container would drop
  * it below the threshold) with a 1 dp border in the status colour.
- * Icons are Keyline painters with an explicit tint, never Material icons.
+ * Icons are stroke-icon painters with an explicit tint, never the built-in icon set.
  */
 @Composable
 fun Banner(

@@ -11,13 +11,14 @@ import androidx.compose.ui.unit.sp
 import com.vibelocal.app.R
 
 /**
- * Typography (parity spec §3.3): body = Inter, display = StudioFeixenSans.
+ * Typography (parity spec §3.3): body = Inter, display = a commercial
+ * display font that is not bundled (see below).
  *
- * DEVIATION — StudioFeixenSans is a commercial font (Studio Feixen Fonts,
- * fonts.studiofeixen.ch); it is not freely available, so it is NOT bundled
- * and must not be pirated. Display headings use Inter SemiBold/Bold from
- * the same variable file instead. If the user ever licenses
- * StudioFeixenSans, swap [InterDisplay] for it and keep the scale.
+ * DEVIATION — the reference's display font is commercial and not
+ * freely available, so it is NOT bundled and must not be pirated.
+ * Display headings use Inter SemiBold/Bold from the same variable
+ * file instead. If the user ever licenses that display font, swap
+ * [InterDisplay] for it and keep the scale.
  *
  * Inter is the variable font from google/fonts (`ofl/inter`,
  * `Inter[opsz,wght].ttf`, SIL OFL 1.1 — see THIRD_PARTY_NOTICES.md),

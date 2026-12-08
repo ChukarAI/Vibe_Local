@@ -397,7 +397,7 @@ private fun PlannerCard(state: GridUiState, vm: GridViewModel) {
                 )
             }
             plan.warnings.forEach { w ->
-                // Keyline icon, not the "⚠" text glyph: one icon set
+                // Stroke icon, not the "⚠" text glyph: one icon set
                 // everywhere (spec §4.0), and the glyph renders
                 // inconsistently across fonts.
                 Row(

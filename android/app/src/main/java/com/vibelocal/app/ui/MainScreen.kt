@@ -113,7 +113,7 @@ import java.util.Calendar
  * Downloads, Launch, Assistants, Scan, Leaderboard, VibeMark, Vibe Grid,
  * Connectors, Skills, Local API, Logs, System Monitor, Settings, App Info.
  *
- * Icons are Keyline drawables ONLY, each with an EXPLICIT tint (selected /
+ * Icons are stroke drawables ONLY, each with an EXPLICIT tint (selected /
  * unselected from the sidebar tokens). The drawables' own
  * `?android:attr/colorControlNormal` resolves from the framework theme,
  * not the Compose theme, so an untinted site would be wrong.
