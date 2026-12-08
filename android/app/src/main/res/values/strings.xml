@@ -307,7 +307,7 @@
     <string name="chat_manage">Manage</string>
     <string name="chat_loaded">Loaded: %1$s</string>
     <string name="chat_unload">Unload</string>
-    <string name="chat_thinking">Thinking…</string>
+    <string name="chat_thinking">Thinking...</string>
     <string name="chat_status_line">Model: %1$s · Backend: %2$s · Engine: %3$s</string>
     <string name="chat_no_model_loaded">none loaded</string>
     <string name="chat_lan_on">LAN worker online on port %1$d</string>
@@ -327,10 +327,10 @@
     <string name="chat_msg_delete">Delete message</string>
     <string name="chat_attachment">Image %1$d ✕</string>
     <string name="chat_attach">Attach images</string>
-    <string name="chat_input_hint">Message the local model…</string>
+    <string name="chat_input_hint">Ask me anything...</string>
     <string name="chat_stop">Stop</string>
     <string name="chat_interrupted">Interrupted.</string>
-    <string name="chat_empty_title">Start a chat</string>
+    <string name="chat_empty_title">How can I help you today?</string>
     <string name="chat_empty_body">Load a model, pick an assistant, or just type below.</string>
     <string name="chat_empty_suggest_1">What can you do?</string>
     <string name="chat_empty_suggest_2">Explain a difficult idea simply</string>
