@@ -82,8 +82,10 @@ exactly as the spec directs):
   "or" alternatives named in the spec are converted as well, because the
   spec lists both as verified: send + send-horizontal, square + circle-stop,
   list-sort + arrow-up-down.
-The full converted set is ICONS below (108 names). The spec's inventory
-counts every name once; this script is the record of which names that is.
+The full converted set is ICONS below (108 names, + chevron-right added
+in Wave C Job 2 for settings navigation rows — same Keyline stroke
+source, same style lock). The spec's inventory counts every name once;
+this script is the record of which names that is.
 """
 
 from __future__ import annotations
@@ -101,7 +103,7 @@ ICONS = sorted(
     """
     activity arrow-down-to-line arrow-left arrow-right arrow-up-down award
     badge-check battery-medium bin bot bot-message brain chart-scatter check
-    chevron-down circle-check circle-dashed circle-plus circle-stop
+    chevron-down chevron-right circle-check circle-dashed circle-plus circle-stop
     clipboard-copy cloud-download code compass copy cpu download eye
     file-search file-text files filter folder folder-open folder-plus
     folder-tree gauge globe grid-2x2 hard-drive history image image-plus info
