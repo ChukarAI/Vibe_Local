@@ -182,7 +182,11 @@ private fun HardwareCard(hw: HardwareInfo) {
         Text(
             text = stringResource(R.string.scan_gpu_section),
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.secondary,
+            // NOTE (Wave H): this was `colorScheme.secondary` — a fill
+            // token (#F5F5F5 light / #383838 dark), invisible as text on
+            // the card (1.08:1 light / ~1.6:1 dark). Sub-headings use
+            // onSurface like the other in-card titles.
+            color = MaterialTheme.colorScheme.onSurface,
         )
         if (hw.gpus.isEmpty()) {
             Text(
