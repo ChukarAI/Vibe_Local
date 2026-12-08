@@ -9,10 +9,13 @@ import com.vibelocal.app.core.ThermalGovernor
 import com.vibelocal.app.data.AppPrefs
 import com.vibelocal.app.data.BenchmarkHistoryStore
 import com.vibelocal.app.data.ChatHistoryStore
+import com.vibelocal.app.data.ConnectorStore
 import com.vibelocal.app.data.DataDirManager
 import com.vibelocal.app.data.DownloadController
 import com.vibelocal.app.data.HfApi
 import com.vibelocal.app.data.PalStore
+import com.vibelocal.app.data.ProjectStore
+import com.vibelocal.app.data.SkillStore
 import com.vibelocal.app.data.VibeHttpClient
 import com.vibelocal.app.data.VibeRepository
 import kotlinx.coroutines.CoroutineScope
@@ -54,6 +57,15 @@ class AppContainer(val appContext: Context) {
 
     /** Named assistants (pals). */
     val pals = PalStore(dataDirs)
+
+    /** Projects grouping chat threads and file associations. */
+    val projects = ProjectStore(dataDirs)
+
+    /** MCP connector server configurations (no runtime on-device yet). */
+    val connectors = ConnectorStore(dataDirs)
+
+    /** Agent skills (stored intent; no agent mode on-device yet). */
+    val skills = SkillStore(dataDirs)
 
     /** Saved VibeMark runs (benchmark history). */
     val benchmarkHistory = BenchmarkHistoryStore(dataDirs)

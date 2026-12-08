@@ -85,12 +85,33 @@ class AppPrefs(context: Context) {
         set(value) = sp.edit().putBoolean(KEY_ONBOARDING_DONE, value).apply()
 
     /** Light/dark theme. AUTO (the default) follows the OS — the
-     * reference's default. No settings UI for this exists yet; the
-     * preference is read by MainActivity + VibeLocalTheme. */
+     * reference's default. Switched in Settings → Interface; the
+     * preference is read by MainActivity + VibeLocalTheme, and the
+     * activity is recreated when it changes. */
     var themeMode: ThemeMode
         get() = runCatching { ThemeMode.valueOf(sp.getString(KEY_THEME_MODE, null) ?: "AUTO") }
             .getOrDefault(ThemeMode.AUTO)
         set(value) = sp.edit().putString(KEY_THEME_MODE, value.name).apply()
+
+    /** Image attachments in chat (Settings → Attachments). The composer
+     * hides its attach button while this is off. */
+    var attachmentsEnabled: Boolean
+        get() = sp.getBoolean(KEY_ATTACHMENTS_ENABLED, true)
+        set(value) = sp.edit().putBoolean(KEY_ATTACHMENTS_ENABLED, value).apply()
+
+    /** HTTPS proxy URL (Settings → HTTPS proxy). Stored only: the
+     * download and Hub clients connect directly today, so the stored
+     * value is not used yet — the screen says so instead of pretending
+     * traffic goes through it. */
+    var proxyUrl: String
+        get() = sp.getString(KEY_PROXY_URL, "") ?: ""
+        set(value) = sp.edit().putString(KEY_PROXY_URL, value.trim()).apply()
+
+    /** Clears every stored preference back to its default. Model files,
+     * chats, assistants and downloads are untouched. */
+    fun resetToDefaults() {
+        sp.edit().clear().apply()
+    }
 
     // ------------------------------------------- advanced load defaults
     // All nullable: null means "do not pass the flag" (llama-server
@@ -161,6 +182,8 @@ class AppPrefs(context: Context) {
         private const val KEY_GENERATION_PRESET = "generation_preset_json"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_ATTACHMENTS_ENABLED = "attachments_enabled"
+        private const val KEY_PROXY_URL = "proxy_url"
         private const val KEY_DEFAULT_N_BATCH = "default_n_batch"
         private const val KEY_DEFAULT_N_UBATCH = "default_n_ubatch"
         private const val KEY_DEFAULT_N_THREADS = "default_n_threads"
