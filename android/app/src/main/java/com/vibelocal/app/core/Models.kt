@@ -97,6 +97,19 @@ data class ModelCandidate(
     val ngl: Int,
     val reasons: List<String>,
     val estSpeedupVsDense7b: Double,
+    /**
+     * "measured" when [sizeBytes] is a catalog file size, "estimated"
+     * when it is derived from bits-per-weight (Wave G registry
+     * refresh). Older payloads omit it and read as estimated.
+     */
+    val sizeSource: String = "estimated",
+    /** Vision projector file from the catalog, null when text-only. */
+    val mmprojFilename: String? = null,
+    val mmprojSizeBytes: Long = 0L,
+    /** Catalog badges (`vision`, `fast`, `thinking`, …); empty for PC-era entries. */
+    val badges: List<String> = emptyList(),
+    /** The catalog forces this model onto CPU (mobile QAT builds). */
+    val forceCpu: Boolean = false,
 ) {
     val isMoe: Boolean get() = family.equals("moe", ignoreCase = true)
 
@@ -120,6 +133,11 @@ data class ModelCandidate(
             ngl = o.int("ngl"),
             reasons = o.stringList("reasons"),
             estSpeedupVsDense7b = o.double("est_speedup_vs_dense_7b"),
+            sizeSource = o.str("size_source", "estimated"),
+            mmprojFilename = o.strOrNull("mmproj_filename"),
+            mmprojSizeBytes = o.long("mmproj_size_bytes"),
+            badges = o.stringList("badges"),
+            forceCpu = o.bool("force_cpu"),
         )
     }
 }

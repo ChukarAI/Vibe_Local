@@ -67,6 +67,10 @@
     <string name="scan_candidates_title">Matched candidates</string>
     <string name="scan_no_candidates">No candidates returned. Run a scan first.</string>
     <string name="candidate_size">Size</string>
+    <string name="candidate_size_measured">%1$s · measured</string>
+    <string name="candidate_size_estimated">%1$s · estimated</string>
+    <string name="candidate_mmproj">Vision projector</string>
+    <string name="candidate_force_cpu">Runs on CPU only.</string>
     <string name="candidate_active_params">Active params</string>
     <string name="candidate_total_params">Total params</string>
     <string name="candidate_est_ram">Est. RAM</string>

@@ -54,7 +54,9 @@ data class MobileCatalogEntry(
      * A [ModelCandidate] for the existing [DownloadController]: the
      * download URL is the Hugging Face resolve URL for the file.
      * Parameter counts are not in the catalog, so they are 0.0 —
-     * onboarding shows size + RAM need, never a param count.
+     * onboarding shows size + RAM need, never a param count. The size
+     * IS the catalog's measured file size, so [ModelCandidate.sizeSource]
+     * is "measured" and the mmproj/badges/forceCpu ride along (Wave G).
      */
     fun toCandidate(): ModelCandidate {
         // Quant tag parsed from the filename (Q4_K_M, Q4_0, Q1_0,
@@ -76,6 +78,11 @@ data class MobileCatalogEntry(
             ngl = 0,
             reasons = listOf(description),
             estSpeedupVsDense7b = 0.0,
+            sizeSource = "measured",
+            mmprojFilename = mmprojFilename,
+            mmprojSizeBytes = mmprojSizeBytes ?: 0L,
+            badges = badges,
+            forceCpu = forceCpu,
         )
     }
 

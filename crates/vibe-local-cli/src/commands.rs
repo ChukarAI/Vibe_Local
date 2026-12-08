@@ -399,14 +399,23 @@ pub fn print_hardware(report: &vibe_local_core::HardwareReport) {
 pub fn print_recommendation(rec: &recommender::Recommendation) {
     println!("Tier: {}\n{}\n", rec.tier, rec.rationale);
     for (i, c) in rec.candidates.iter().enumerate() {
+        // Measured catalog entries carry no parameter counts (0.0 =
+        // unknown): print the size source instead of "0.0B total".
+        let params = if c.total_params_b > 0.0 {
+            format!(
+                "{:.1}B total / {:.1}B active",
+                c.total_params_b, c.active_params_b
+            )
+        } else {
+            format!("params unknown ({})", c.size_source)
+        };
         println!(
-            "{:>2}. {} [{}] {} — {:.1}B total / {:.1}B active, {:.2} GB, fit: {}, ngl: {}",
+            "{:>2}. {} [{}] {} — {}, {:.2} GB, fit: {}, ngl: {}",
             i + 1,
             c.model_id,
             c.family,
             c.quant,
-            c.total_params_b,
-            c.active_params_b,
+            params,
             c.size_bytes as f64 / 1e9,
             c.fit,
             c.ngl

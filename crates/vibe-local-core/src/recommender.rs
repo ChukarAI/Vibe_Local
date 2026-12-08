@@ -378,11 +378,85 @@ pub struct ModelSpec {
     pub active_params_b: f64,
     pub context_length: u64,
     pub quants: Vec<String>,
+    /// Catalog-verified files: quant tag, exact GGUF filename, measured
+    /// file size in bytes. Empty for the PC-era entries below: their
+    /// sizes are bits-per-weight estimates and their filenames/URLs are
+    /// built by naming convention, never verified against a file list.
+    pub measured_files: Vec<MeasuredFile>,
+    /// Vision projector file (exact filename + measured size) when the
+    /// catalog lists one. `None` for text-only entries and for every
+    /// PC-era entry (no mmproj data in the registry).
+    pub mmproj_filename: Option<String>,
+    pub mmproj_size_bytes: Option<u64>,
+    /// Catalog badges (`vision`, `fast`, `thinking`, …); empty for the
+    /// PC-era entries, which carry no badge data.
+    pub badges: Vec<String>,
+    /// The catalog forces this model onto CPU (mobile QAT builds).
+    pub force_cpu: bool,
+    /// What the model is good for, verbatim from the catalog when the
+    /// entry is catalog-verified; empty for the PC-era entries.
+    pub description: String,
+}
+
+/// One catalog-verified file: the quant tag, the exact GGUF filename,
+/// and the file size in bytes as published in the reference's mobile
+/// catalog (`AtomicBot-ai/atomic-chat-conf`, `models/mobile.json`,
+/// HEAD `b3830c6`, `updated_at` 2026-11-18). Measured, never estimated
+/// from bits-per-weight.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MeasuredFile {
+    pub quant: String,
+    pub filename: String,
+    pub size_bytes: u64,
 }
 
 /// Curated registry of well-known instruct models with public parameter
-/// counts. Sizes are derived from quant bits-per-weight (estimates).
+/// counts, PLUS the reference's published mobile catalog (curated
+/// first). Two provenances, kept apart on purpose:
+///
+/// * **Measured** (16 entries): the Android `llama` entries of
+///   `models/mobile.json` — exact filenames, measured file sizes,
+///   mmproj files, badges, `force_cpu`. Parameter counts are NOT in
+///   that catalog, so `total_params_b` / `active_params_b` are 0.0
+///   ("unknown", never shown as a count) and `architecture` /
+///   `context_length` are unknown too. The MTP draft entry
+///   (`Qwen3.5-0.8B-MTP-GGUF`) is deliberately NOT here: draft weights
+///   are not a standalone chat model.
+/// * **Estimated** (11 entries): the PC-era specs — sizes derived from
+///   quant bits-per-weight, filenames/URLs built as
+///   `{model_id}-{quant}.gguf` under the repo's resolve path by naming
+///   convention, no mmproj, no badges. `size_source` on the candidate
+///   says which one a recommendation is, so an estimate is never
+///   mistaken for a measurement.
 pub fn model_registry() -> Vec<ModelSpec> {
+    let mobile = |id: &str,
+                  repo: &str,
+                  filename: &str,
+                  quant: &str,
+                  size: u64,
+                  description: &str,
+                  mmproj: Option<(&str, u64)>,
+                  badges: &[&str],
+                  force_cpu: bool| ModelSpec {
+        model_id: id.into(),
+        hf_repo: repo.into(),
+        family: "dense".into(),
+        architecture: String::new(),
+        total_params_b: 0.0,
+        active_params_b: 0.0,
+        context_length: 0,
+        quants: vec![quant.into()],
+        measured_files: vec![MeasuredFile {
+            quant: quant.into(),
+            filename: filename.into(),
+            size_bytes: size,
+        }],
+        mmproj_filename: mmproj.map(|(f, _)| f.into()),
+        mmproj_size_bytes: mmproj.map(|(_, s)| s),
+        badges: badges.iter().map(|b| b.to_string()).collect(),
+        force_cpu,
+        description: description.into(),
+    };
     let moe = |id: &str, repo: &str, arch: &str, total: f64, active: f64, ctx: u64| ModelSpec {
         model_id: id.into(),
         hf_repo: repo.into(),
@@ -398,6 +472,12 @@ pub fn model_registry() -> Vec<ModelSpec> {
             "Q5_K_M".into(),
             "Q8_0".into(),
         ],
+        measured_files: vec![],
+        mmproj_filename: None,
+        mmproj_size_bytes: None,
+        badges: vec![],
+        force_cpu: false,
+        description: String::new(),
     };
     let dense = |id: &str, repo: &str, arch: &str, total: f64, ctx: u64| ModelSpec {
         model_id: id.into(),
@@ -414,8 +494,192 @@ pub fn model_registry() -> Vec<ModelSpec> {
             "Q6_K".into(),
             "Q8_0".into(),
         ],
+        measured_files: vec![],
+        mmproj_filename: None,
+        mmproj_size_bytes: None,
+        badges: vec![],
+        force_cpu: false,
+        description: String::new(),
     };
     vec![
+        // Measured mobile catalog first (curated first): Android
+        // `llama` entries of `models/mobile.json`, in file order.
+        mobile(
+            "LFM2.5-VL-3B",
+            "LiquidAI/LFM2.5-VL-3B-GGUF",
+            "LFM2.5-VL-3B-Q4_0.gguf",
+            "Q4_0",
+            1593894112,
+            "A lightweight vision-language model that reads screens, documents and the physical world",
+            Some(("mmproj-LFM2.5-VL-3B-Q8_0.gguf", 583109120)),
+            &["vision", "fast"],
+            false,
+        ),
+        mobile(
+            "LFM2.5-2.6B",
+            "LiquidAI/LFM2.5-2.6B-GGUF",
+            "LFM2.5-2.6B-Q4_K_M.gguf",
+            "Q4_K_M",
+            1674454848,
+            "On-device agentic model: plans, calls tools, handles multi-step tasks on your phone.",
+            None,
+            &["thinking", "agentic"],
+            false,
+        ),
+        mobile(
+            "LFM 2.5 VL (1.6B)",
+            "LiquidAI/LFM2.5-VL-1.6B-GGUF",
+            "LFM2.5-VL-1.6B-Q4_0.gguf",
+            "Q4_0",
+            695752480,
+            "An updated vision-language model with enhanced multilingual vision understanding.",
+            Some(("mmproj-LFM2.5-VL-1.6b-Q8_0.gguf", 583109888)),
+            &["vision"],
+            false,
+        ),
+        mobile(
+            "LFM 2.5 Thinking (1.2B)",
+            "LiquidAI/LFM2.5-1.2B-Thinking-GGUF",
+            "LFM2.5-1.2B-Thinking-Q4_K_M.gguf",
+            "Q4_K_M",
+            730895360,
+            "A reasoning model optimized for math, programming, and complex problem-solving.",
+            None,
+            &["thinking"],
+            false,
+        ),
+        mobile(
+            "LFM 2 (700M)",
+            "LiquidAI/LFM2-700M-GGUF",
+            "LFM2-700M-Q4_K_M.gguf",
+            "Q4_K_M",
+            468624320,
+            "Hybrid model for fast everyday chat and lightweight tasks. Onboarding default.",
+            None,
+            &["fast", "everyday"],
+            false,
+        ),
+        mobile(
+            "Gemma 4 E2B IT",
+            "unsloth/gemma-4-E2B-it-GGUF",
+            "gemma-4-E2B-it-Q4_K_M.gguf",
+            "Q4_K_M",
+            3106736256,
+            "A smaller, faster Gemma 4. Same multimodal abilities — text, photos, audio.",
+            Some(("mmproj-F16.gguf", 985654080)),
+            &["vision", "fast", "thinking"],
+            false,
+        ),
+        mobile(
+            "Gemma 4 E4B IT (QAT)",
+            "unsloth/gemma-4-E4B-it-qat-mobile-GGUF",
+            "gemma-4-E4B-it-qat-UD-Q2_K_XL.gguf",
+            "UD-Q2_K_XL",
+            3219530176,
+            "The most powerful on-device Gemma 4. Quantization-aware, mobile-tuned build with multimodal vision.",
+            Some(("mmproj-F16.gguf", 990372672)),
+            &["vision", "thinking"],
+            true,
+        ),
+        mobile(
+            "Gemma 4 E2B IT (QAT)",
+            "unsloth/gemma-4-E2B-it-qat-mobile-GGUF",
+            "gemma-4-E2B-it-qat-UD-Q2_K_XL.gguf",
+            "UD-Q2_K_XL",
+            2186184768,
+            "A smaller, faster Gemma 4. Quantization-aware, mobile-tuned build with multimodal vision.",
+            Some(("mmproj-F16.gguf", 985654080)),
+            &["vision", "fast", "thinking"],
+            true,
+        ),
+        mobile(
+            "Gemma 3 (1B)",
+            "ggml-org/gemma-3-1b-it-GGUF",
+            "gemma-3-1b-it-Q4_K_M.gguf",
+            "Q4_K_M",
+            806058240,
+            "A fast model with improved memory consumption. Optimized for basic dialogue tasks. Onboarding default.",
+            None,
+            &["fast", "everyday"],
+            false,
+        ),
+        mobile(
+            "Qwen 3.5 (4B)",
+            "unsloth/Qwen3.5-4B-GGUF",
+            "Qwen3.5-4B-Q4_K_M.gguf",
+            "Q4_K_M",
+            2740937888,
+            "Powerful hybrid reasoning with vision. Best Qwen for demanding tasks.",
+            Some(("mmproj-F16.gguf", 672423616)),
+            &["thinking", "vision"],
+            false,
+        ),
+        mobile(
+            "Qwen 3.5 (2B)",
+            "unsloth/Qwen3.5-2B-GGUF",
+            "Qwen3.5-2B-Q4_K_M.gguf",
+            "Q4_K_M",
+            1280835840,
+            "Lightweight model with strong vision and hybrid reasoning. Great for general-purpose conversation.",
+            Some(("mmproj-F16.gguf", 668227264)),
+            &["thinking", "vision"],
+            false,
+        ),
+        mobile(
+            "Qwen 3.5 (0.8B)",
+            "unsloth/Qwen3.5-0.8B-GGUF",
+            "Qwen3.5-0.8B-Q4_K_M.gguf",
+            "Q4_K_M",
+            532517120,
+            "Small model with good vision and hybrid reasoning. Great for simple conversation and fast answers.",
+            Some(("mmproj-F16.gguf", 204987232)),
+            &["thinking", "vision"],
+            false,
+        ),
+        mobile(
+            "SmolLM 3 (3B)",
+            "ggml-org/SmolLM3-3B-GGUF",
+            "SmolLM3-Q4_K_M.gguf",
+            "Q4_K_M",
+            1915305312,
+            "Great for complex reasoning, long conversations, and use in English, French, Spanish, German, Italian, and Portuguese.",
+            None,
+            &["thinking", "multilingual"],
+            false,
+        ),
+        mobile(
+            "Ternary Bonsai (8B)",
+            "prism-ml/Ternary-Bonsai-8B-gguf",
+            "Ternary-Bonsai-8B-Q2_0_g64.gguf",
+            "Q2_0_g64",
+            2310125920,
+            "Ternary-weight 8B model. Compact 8B-class reasoning at a fraction of the memory.",
+            None,
+            &["efficient"],
+            false,
+        ),
+        mobile(
+            "Bonsai (8B)",
+            "prism-ml/Bonsai-8B-gguf",
+            "Bonsai-8B-Q1_0.gguf",
+            "Q1_0",
+            1158654496,
+            "1-bit quantized 8B model. Extremely lightweight for an 8B-class network.",
+            None,
+            &["fast", "everyday"],
+            false,
+        ),
+        mobile(
+            "Bonsai (27B)",
+            "prism-ml/Bonsai-27B-gguf",
+            "Bonsai-27B-Q1_0.gguf",
+            "Q1_0",
+            3803452480,
+            "1-bit quantized 27B model with vision. Full 27B-class reasoning in under 4 GB.",
+            Some(("Bonsai-27B-mmproj-Q8_0.gguf", 629246880)),
+            &["vision", "thinking", "efficient"],
+            false,
+        ),
         // Sparse MoE candidates (active params per token in brackets).
         moe(
             "OLMoE-1B-7B-0924-Instruct",
@@ -519,6 +783,19 @@ pub struct Candidate {
     pub ngl: u32,
     pub reasons: Vec<String>,
     pub est_speedup_vs_dense_7b: f64,
+    /// "measured" when `size_bytes` is a catalog file size, "estimated"
+    /// when it is derived from bits-per-weight. The phone UI shows this
+    /// next to the size so an estimate is never mistaken for a
+    /// measurement.
+    pub size_source: String,
+    /// Vision projector file for this model, when the catalog lists one.
+    pub mmproj_filename: Option<String>,
+    pub mmproj_size_bytes: Option<u64>,
+    /// Catalog badges (`vision`, `fast`, `thinking`, …); empty for the
+    /// PC-era entries, which carry no badge data.
+    pub badges: Vec<String>,
+    /// The catalog forces this model onto CPU (mobile QAT builds).
+    pub force_cpu: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -609,41 +886,76 @@ pub fn recommend(hw: &HardwareReport) -> Recommendation {
             if spec.family == "moe" && quant == "Q8_0" {
                 continue;
             }
-            let Some(size) = estimate_size_bytes(spec.total_params_b, quant) else {
-                continue;
+            // Measured wins: the catalog's exact filename + file size.
+            // Estimated falls back to bits-per-weight and the naming
+            // convention `{model_id}-{quant}.gguf` — never verified
+            // against a file list, and `size_source` says so.
+            let measured = spec.measured_files.iter().find(|f| f.quant == *quant);
+            let (size, size_source) = match measured {
+                Some(f) => (f.size_bytes, "measured"),
+                None => match estimate_size_bytes(spec.total_params_b, quant) {
+                    Some(s) => (s, "estimated"),
+                    None => continue,
+                },
             };
             if judge_memory_fit(size, &profile) != Some(MemoryFit::Comfortable) {
                 continue;
             }
             let size_mb = size / (1024 * 1024);
             let overhead = runtime_overhead_mb(spec, 4096);
-            let speedup = (7.6 / spec.active_params_b).clamp(1.0, 3.0);
-            let family_note = if spec.family == "moe" {
-                format!(
-                    "Sparse MoE: {:.1}B total weights fit in RAM, only {:.1}B active per token",
-                    spec.total_params_b, spec.active_params_b
-                )
+            // No parameter counts in the mobile catalog: no speedup
+            // claim either (0.0 = unknown, and the phone UI hides it).
+            let speedup = if spec.active_params_b > 0.0 {
+                (7.6 / spec.active_params_b).clamp(1.0, 3.0)
             } else {
-                format!(
-                    "{:.1}B dense model at {quant} fits comfortably in {}MB total RAM",
-                    spec.total_params_b, hw.ram_total_mb
-                )
+                0.0
+            };
+            let filename = match measured {
+                Some(f) => f.filename.clone(),
+                None => format!("{}-{quant}.gguf", spec.model_id),
+            };
+            let reasons = if measured.is_some() {
+                vec![
+                    spec.description.clone(),
+                    format!("{quant} file: {size_mb}MB (measured catalog size)"),
+                    format!(
+                        "{quant} footprint: {size_mb}MB weights + {overhead}MB KV/compute (estimated)"
+                    ),
+                ]
+            } else {
+                let family_note = if spec.family == "moe" {
+                    format!(
+                        "Sparse MoE: {:.1}B total weights fit in RAM, only {:.1}B active per token",
+                        spec.total_params_b, spec.active_params_b
+                    )
+                } else {
+                    format!(
+                        "{:.1}B dense model at {quant} fits comfortably in {}MB total RAM",
+                        spec.total_params_b, hw.ram_total_mb
+                    )
+                };
+                vec![
+                    family_note,
+                    format!("{quant} footprint: {size_mb}MB weights + {overhead}MB KV/compute"),
+                    format!("~{speedup:.1}x faster decode vs dense 7B on bandwidth-bound hardware"),
+                ]
             };
             candidates.push(Candidate {
-                filename: format!("{}-{quant}.gguf", spec.model_id),
+                filename: filename.clone(),
                 download_url: format!(
-                    "https://huggingface.co/{}/resolve/main/{}-{quant}.gguf",
-                    spec.hf_repo, spec.model_id
+                    "https://huggingface.co/{}/resolve/main/{filename}",
+                    spec.hf_repo
                 ),
                 est_ram_mb: size_mb + overhead,
                 fit: "ram".into(),
                 ngl: 0,
-                reasons: vec![
-                    family_note,
-                    format!("{quant} footprint: {size_mb}MB weights + {overhead}MB KV/compute"),
-                    format!("~{speedup:.1}x faster decode vs dense 7B on bandwidth-bound hardware"),
-                ],
+                reasons,
                 est_speedup_vs_dense_7b: speedup,
+                size_source: size_source.into(),
+                mmproj_filename: spec.mmproj_filename.clone(),
+                mmproj_size_bytes: spec.mmproj_size_bytes,
+                badges: spec.badges.clone(),
+                force_cpu: spec.force_cpu,
                 model_id: spec.model_id.clone(),
                 hf_repo: spec.hf_repo.clone(),
                 quant: quant.clone(),
@@ -836,6 +1148,127 @@ mod tests {
     }
 
     #[test]
+    fn registry_is_measured_mobile_first_then_estimated_pc_era() {
+        // 16 measured mobile-catalog entries (curated first), then the
+        // 11 PC-era specs. The MTP draft is not a standalone chat model
+        // and has no registry entry.
+        let registry = model_registry();
+        assert_eq!(registry.len(), 27);
+        let (measured, estimated): (Vec<_>, Vec<_>) =
+            registry.iter().partition(|s| !s.measured_files.is_empty());
+        assert_eq!(measured.len(), 16);
+        assert_eq!(estimated.len(), 11);
+        assert!(
+            registry.iter().all(|s| !s.model_id.contains("MTP")),
+            "the MTP draft must not be offered as a chat model"
+        );
+        // Every measured entry: one quant, one measured file, exact
+        // filename, measured size, a description from the catalog, and
+        // unknown (0.0) parameter counts — the catalog carries none.
+        for spec in &measured {
+            assert_eq!(spec.quants.len(), 1);
+            assert_eq!(spec.measured_files.len(), 1);
+            let file = &spec.measured_files[0];
+            assert_eq!(file.quant, spec.quants[0]);
+            assert!(file.filename.ends_with(".gguf"));
+            assert!(file.size_bytes > 0);
+            assert!(!spec.description.is_empty());
+            assert_eq!(spec.total_params_b, 0.0);
+            assert_eq!(spec.active_params_b, 0.0);
+        }
+        // Spot-checks against models/mobile.json (HEAD b3830c6): exact
+        // filenames, sizes, mmproj, badges, forceCpu.
+        let bonsai27 = registry
+            .iter()
+            .find(|s| s.model_id == "Bonsai (27B)")
+            .expect("Bonsai 27B is in the mobile catalog");
+        assert_eq!(bonsai27.measured_files[0].size_bytes, 3803452480);
+        assert_eq!(
+            bonsai27.mmproj_filename.as_deref(),
+            Some("Bonsai-27B-mmproj-Q8_0.gguf")
+        );
+        assert_eq!(bonsai27.mmproj_size_bytes, Some(629246880));
+        assert!(bonsai27.badges.contains(&"vision".to_string()));
+        assert!(!bonsai27.force_cpu);
+        let qat = registry
+            .iter()
+            .find(|s| s.model_id == "Gemma 4 E4B IT (QAT)")
+            .expect("Gemma 4 E4B QAT is in the mobile catalog");
+        assert_eq!(qat.measured_files[0].size_bytes, 3219530176);
+        assert_eq!(qat.measured_files[0].quant, "UD-Q2_K_XL");
+        assert!(qat.force_cpu, "QAT mobile builds are CPU-forced");
+        let lfm700 = registry
+            .iter()
+            .find(|s| s.model_id == "LFM 2 (700M)")
+            .expect("LFM 2 700M is in the mobile catalog");
+        assert_eq!(lfm700.measured_files[0].size_bytes, 468624320);
+        assert_eq!(lfm700.mmproj_filename, None);
+        // Every PC-era entry is estimated-only: no measured file, no
+        // mmproj, no badges, no description — and its candidates say so.
+        for spec in &estimated {
+            assert!(spec.measured_files.is_empty());
+            assert_eq!(spec.mmproj_filename, None);
+            assert!(spec.badges.is_empty());
+            assert!(spec.description.is_empty());
+            assert!(spec.total_params_b > 0.0);
+        }
+    }
+
+    #[test]
+    fn eight_gib_top_12_includes_measured_entries() {
+        // 8 GiB phone: the measured models fit the top 12, so the
+        // refresh is visible here (on 12/16 GiB the bigger PC-era files
+        // crowd them out — see the 12 GiB test below).
+        let report = hw(8192, 5000, vec![], "cpu");
+        let rec = recommend(&report);
+        assert_eq!(rec.tier, "ram_8");
+        assert!(
+            rec.candidates
+                .windows(2)
+                .all(|w| w[0].size_bytes >= w[1].size_bytes),
+            "biggest-fitting-first holds with measured entries mixed in"
+        );
+        let bonsai = rec
+            .candidates
+            .iter()
+            .find(|c| c.model_id == "Bonsai (27B)")
+            .expect("Bonsai 27B (3.80 GB measured) makes the 8 GiB top 12");
+        assert_eq!(bonsai.size_source, "measured");
+        assert_eq!(bonsai.size_bytes, 3803452480);
+        assert_eq!(
+            bonsai.mmproj_filename.as_deref(),
+            Some("Bonsai-27B-mmproj-Q8_0.gguf")
+        );
+        assert_eq!(bonsai.mmproj_size_bytes, Some(629246880));
+        assert!(bonsai.badges.contains(&"vision".to_string()));
+        assert!(!bonsai.force_cpu);
+        assert_eq!(bonsai.total_params_b, 0.0, "params unknown, not 0.0B");
+        assert_eq!(bonsai.est_speedup_vs_dense_7b, 0.0, "no speedup claim");
+        assert!(
+            bonsai.reasons[0].contains("1-bit quantized 27B"),
+            "first reason is the catalog description"
+        );
+        let qat = rec
+            .candidates
+            .iter()
+            .find(|c| c.model_id == "Gemma 4 E4B IT (QAT)")
+            .expect("Gemma 4 E4B QAT makes the 8 GiB top 12");
+        assert_eq!(qat.size_source, "measured");
+        assert!(qat.force_cpu);
+        // PC-era entries that survive are still marked estimated.
+        assert!(
+            rec.candidates
+                .iter()
+                .filter(|c| c.size_source == "estimated")
+                .all(|c| c.mmproj_filename.is_none() && c.badges.is_empty())
+        );
+        assert!(
+            rec.candidates.iter().any(|c| c.size_source == "estimated"),
+            "estimated PC-era entries still share the list"
+        );
+    }
+
+    #[test]
     fn nothing_phone_2a_gets_ram_12() {
         // Nothing Phone 2a: 12GB LPDDR5, no discrete GPU, CPU NEON.
         let report = hw(12288, 7000, vec![], "cpu");
@@ -889,6 +1322,29 @@ mod tests {
             "Granite fits but is crowded out of the top-12 by bigger models"
         );
         assert!(rec.candidates.iter().any(|c| c.model_id.contains("OLMoE")));
+        // Measured mobile models are comfortable here but crowded OUT
+        // of the top 12 by bigger PC-era files under the approved
+        // biggest-first rule: Bonsai 27B (3.80 GB measured) sits below
+        // the cut, so the 12 GiB list is unchanged by the refresh. The
+        // registry holds them; the ordering rule, not the registry,
+        // keeps them off this phone's list.
+        let bonsai_size = model_registry()
+            .iter()
+            .find(|s| s.model_id == "Bonsai (27B)")
+            .map(|s| s.measured_files[0].size_bytes)
+            .expect("Bonsai 27B is in the registry");
+        assert_eq!(
+            judge_memory_fit(bonsai_size, &profile),
+            Some(MemoryFit::Comfortable)
+        );
+        assert!(
+            !rec.candidates.iter().any(|c| c.model_id == "Bonsai (27B)"),
+            "Bonsai 27B fits but is crowded out of the 12 GiB top 12"
+        );
+        assert!(
+            rec.candidates.iter().all(|c| c.size_source == "estimated"),
+            "the 12 GiB top 12 is still all-estimated"
+        );
     }
 
     #[test]
@@ -966,6 +1422,11 @@ mod tests {
             ngl: 0,
             reasons: vec![],
             est_speedup_vs_dense_7b: 1.0,
+            size_source: "estimated".into(),
+            mmproj_filename: None,
+            mmproj_size_bytes: None,
+            badges: vec![],
+            force_cpu: false,
         }
     }
 

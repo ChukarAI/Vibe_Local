@@ -226,6 +226,7 @@ private fun VerdictCard(rec: Recommendations) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CandidateCard(
     candidate: ModelCandidate,
@@ -249,18 +250,55 @@ private fun CandidateCard(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        KeyValueRow(stringResource(R.string.candidate_size), formatBytes(candidate.sizeBytes))
+        if (candidate.badges.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                candidate.badges.forEach { badge -> ChipLabel(badge) }
+            }
+        }
         KeyValueRow(
-            stringResource(R.string.candidate_active_params),
-            stringResource(R.string.units_params_b, candidate.activeParamsB),
+            stringResource(R.string.candidate_size),
+            stringResource(
+                if (candidate.sizeSource == "measured") {
+                    R.string.candidate_size_measured
+                } else {
+                    R.string.candidate_size_estimated
+                },
+                formatBytes(candidate.sizeBytes),
+            ),
         )
-        KeyValueRow(
-            stringResource(R.string.candidate_total_params),
-            stringResource(R.string.units_params_b, candidate.totalParamsB),
-        )
+        // Measured catalog entries carry no parameter counts (0.0 =
+        // unknown): showing "0.00 B params" would be a fabricated
+        // number, so the rows are hidden instead (Wave G).
+        if (candidate.totalParamsB > 0.0) {
+            KeyValueRow(
+                stringResource(R.string.candidate_active_params),
+                stringResource(R.string.units_params_b, candidate.activeParamsB),
+            )
+            KeyValueRow(
+                stringResource(R.string.candidate_total_params),
+                stringResource(R.string.units_params_b, candidate.totalParamsB),
+            )
+        }
         KeyValueRow(stringResource(R.string.candidate_est_ram), stringResource(R.string.units_mb, candidate.estRamMb))
         KeyValueRow(stringResource(R.string.candidate_fit), candidate.fit)
         KeyValueRow(stringResource(R.string.candidate_ngl), candidate.ngl.toString())
+        candidate.mmprojFilename?.let { mmproj ->
+            KeyValueRow(
+                stringResource(R.string.candidate_mmproj),
+                if (candidate.mmprojSizeBytes > 0L) {
+                    "$mmproj · ${formatBytes(candidate.mmprojSizeBytes)}"
+                } else {
+                    mmproj
+                },
+            )
+        }
+        if (candidate.forceCpu) {
+            Text(
+                text = stringResource(R.string.candidate_force_cpu),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (candidate.estSpeedupVsDense7b > 0.0) {
             Text(
                 text = stringResource(R.string.units_x_speedup, candidate.estSpeedupVsDense7b),

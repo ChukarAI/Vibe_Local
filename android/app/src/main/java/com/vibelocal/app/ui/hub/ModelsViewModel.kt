@@ -230,6 +230,9 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
             family = "dense",
             totalParamsB = 0.0,
             activeParamsB = 0.0,
+            // The HF API file list reports the real file size, so a
+            // known size is measured, not a bits-per-weight estimate
+            // (Wave G). An unknown size (null) is not measured either.
             sizeBytes = file.sizeBytes ?: 0L,
             downloadUrl = "https://huggingface.co/$repoId/resolve/main/${file.filename}",
             estRamMb = 0L,
@@ -237,6 +240,7 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
             ngl = 0,
             reasons = emptyList(),
             estSpeedupVsDense7b = 0.0,
+            sizeSource = if (file.sizeBytes != null) "measured" else "estimated",
         )
         val error = container.downloads.start(candidate)
         if (error != null) {
