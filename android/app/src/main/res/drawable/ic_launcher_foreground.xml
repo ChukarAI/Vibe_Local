@@ -8,14 +8,17 @@
          fits the 66dp adaptive-icon safe zone and optically centred by
          its visual mass (the mark's centroid sits ~1% up-right of its
          bounding-box centre, so the artwork is shifted down-left).
+         Scale 0.688 (10% smaller than the original 0.764): on launchers
+         that mask the icon to a circle near the safe zone, the mark at
+         0.764 touched the edges; at 0.688 it clears them with margin.
          The yellow field is the adaptive-icon background colour. -->
     <group
         android:pivotX="500"
         android:pivotY="500"
-        android:scaleX="0.764"
-        android:scaleY="0.764"
-        android:translateX="-5.4"
-        android:translateY="8.1">
+        android:scaleX="0.688"
+        android:scaleY="0.688"
+        android:translateX="-4.9"
+        android:translateY="7.3">
         <path
             android:pathData="M503.43,320.01c-7.14-11.61-18.78-18.69-31.4-18.69h-38.01c-18.82,0-34.83,15.56-37.8,36.69-4.75,33.73-15.95,65.01-32.11,92.17-7.61,12.78-24.14,12.78-31.74,0-16.15-27.16-27.36-58.44-32.11-92.17-2.97-21.13-18.98-36.69-37.81-36.69h-124.11c-24.67,0-43.02,26.19-37.29,53.51,13.01,62.19,48.28,114.53,95.59,145.79,54.76,36.18,260.59,101.41,297.5,176.74,6.79,13.88,19.56,22.55,33.52,22.55,17.1-.59,53.08-7.18,73.87-10.26,41.01-6.07,86.43-8.06,128.18-6,54.91,2.72,98.26,13.41,127.34,15.97,52.24,4.6,42.24-34.79,42.07-99.26-.17-62.04,1.22-67.58-76.65-63.67-43.89,2.22-84.26,11.55-123.97,30.28-46.9,22.11-96.47,57.89-109.49,63.82,21.5-22.49,42.94-45.28,60.28-71.01,18.29-27.13,29.99-52.33,38.82-84.54,8.1-29.57,11.28-61.86,11.69-92.15.47-34.34,7.59-75.8-23.68-82-9.46-1.87-70.74-.8-93.16-.78-47.36.03-70.36.32-79.55,19.69ZM499.85,651.36c-.33-64.4-31.22-120.61-76.99-150.74,45.77-30.13,76.67-86.34,76.99-150.74.33,64.4,31.22,120.61,76.99,150.74-45.77,30.13-76.67,86.34-76.99,150.74Z"
             android:fillColor="#101010"
