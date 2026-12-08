@@ -426,6 +426,23 @@
     <string name="projects_delete_title">Delete project</string>
     <string name="projects_delete_body">Delete %1$s? Its chats are kept — only the project is removed.</string>
 
+    <!-- Launch (copy-config-only, §2.10) -->
+    <string name="launch_title">Launch</string>
+    <string name="launch_body">Launch coding agents and assistants against the local API. On a phone nothing installs — copy the config and set it up on your computer.</string>
+    <string name="launch_server_title">Local API</string>
+    <string name="launch_base_url">Base URL: %1$s</string>
+    <string name="launch_current_model">Current model: %1$s</string>
+    <string name="launch_no_model">No model loaded — load one in Hub first.</string>
+    <string name="launch_needs_model">Needs a model loaded.</string>
+    <string name="launch_min_context">Needs at least %1$d context.</string>
+    <string name="launch_install_note">Install on your computer — no installer runs on this phone.</string>
+    <string name="launch_copy_config">Copy config</string>
+    <string name="launch_copied">Config copied</string>
+    <string name="launch_empty">No agents listed.</string>
+    <string name="launch_kind_coding">Coding</string>
+    <string name="launch_kind_assistant">Assistant</string>
+    <string name="launch_kind_editor">Editor</string>
+
     <!-- Models -->
     <string name="models_title">Models</string>
     <string name="models_ready_title">Ready to use</string>
