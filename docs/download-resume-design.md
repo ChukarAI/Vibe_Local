@@ -16,7 +16,7 @@ All three layers were read from the reference clone at HEAD `2c4f6d2`
 - `extensions/download-extension/src/index.ts` — `downloadFiles(items,
   taskId, onProgress, resume, onStage)`: emits `onStage({kind:
   'connecting', attempt: 0, maxAttempts: 5})` first, then calls the
-  core's `atomicDownloadFiles` and hands the returned items —
+  core's `downloadFiles` and hands the returned items —
   `resume_key` included, verbatim — to the Rust `download_files`
   command with `headers` from `buildAuthHeaders` and the same `resume`
   flag. Stage events (`connecting` / `retrying` / `stalled`, no byte
@@ -24,7 +24,7 @@ All three layers were read from the reference clone at HEAD `2c4f6d2`
   event must NOT be routed through `onProgress` — it would publish
   transferred=0/total=0 and rewind the bar). Abort →
   `Error('Download cancelled')`.
-- `core/src/browser/modelDownloads.ts` — `atomicDownloadFiles(id,
+- `core/src/browser/modelDownloads.ts` — `downloadFiles(id,
   items, resume, options)`: with `resume` and a stored plan, return
   the stored files (re-attaching only `proxy` from the new items) —
   never re-resolve. Without an HF URL in the items, pass through
@@ -36,13 +36,13 @@ All three layers were read from the reference clone at HEAD `2c4f6d2`
   kept.')`. Otherwise resolve via the HF API (pin the commit, fill
   size/sha256, reject on size/hash disagreement) and save the plan.
   The saved plan is `{version: 1, files: [...]}` under localStorage
-  key `atomic_model_download_plan_v1:<id>` (`modelDownloads.ts:216`),
+  key `vibe_local_model_download_plan_v1:<id>` (`modelDownloads.ts:216`),
   keeping ONLY `url, save_path, size, sha256, source, purpose,
   resume_key, model_id` per file (`modelDownloads.ts:264`) — no
-  headers, tokens or proxy credentials. `readAtomicDownloadPlan`
+  headers, tokens or proxy credentials. `readDownloadPlan`
   validates strictly (version 1, non-empty files, integer sizes, HF
   items must be fully planned) and returns `undefined` for anything
-  else. `AtomicTransferItem.source` is `{repo, revision, path}`
+  else. `TransferItem.source` is `{repo, revision, path}`
   parsed from `huggingface.co/<repo>/resolve/<rev>/<path>`.
 - `web-app/src/lib/interrupted-downloads.ts` — the relaunch record:
   `InterruptedDownload {id, name, current, total, progress 0..1,
@@ -54,7 +54,7 @@ All three layers were read from the reference clone at HEAD `2c4f6d2`
   0; the HF token is never stored. Restored downloads come back paused
   with Resume; the list is rewritten at most once per percent of
   progress.
-- `src-tauri/src/core/downloads/helpers.rs` — the Rust downloader the
+- `core/downloads/helpers.rs` (reference Rust backend) — the Rust downloader the
   plan feeds: a streaming downloader with a read idle timeout (a dead
   connection is dropped and reopened from the durable offset with a
   Range request), `Content-Range` validation on resume responses
@@ -115,14 +115,14 @@ data class ResumeInfo(
   one JSON file per download id under
   `<dataDir>/download_plans/<sanitized-id>.json` — the file analogue
   of the reference's localStorage key
-  `atomic_model_download_plan_v1:<id>`. The id is the sanitized
+  `vibe_local_model_download_plan_v1:<id>`. The id is the sanitized
   filename (`DataDirManager.sanitizeModelFilename`, same as the
   download state key), so a plan can never escape its directory.
 - `InterruptedDownload` records live in one JSON file,
   `<dataDir>/interrupted_downloads.json`, rewritten at most once per
   percent of progress (mirrors the reference's write throttle).
 - Both stores validate strictly on read, mirroring
-  `readAtomicDownloadPlan`: version must be 1, `files` non-empty,
+  `readDownloadPlan`: version must be 1, `files` non-empty,
   sizes positive integers, sha256 a 64-hex string, HF items fully
   planned (url + size + sha256 + pinned revision). Anything else is
   discarded and treated as "no plan" — never repaired in place.
@@ -241,8 +241,8 @@ be checked in the sandbox (no real phone, no CI APK) — record only:
 1. Build the debug APK (CI `android-build` artifact) and install it
    on a real phone.
 2. In Settings, add a Hugging Face token for an account that has
-   accepted the licence of a gated GGUF repo (e.g. a Meta Llama
-   gated repo with a GGUF file).
+   accepted the licence of a gated GGUF repo (e.g. any gated repo
+   with a GGUF file).
 3. In Hub, search the repo, open its detail, start the GGUF
    download.
 4. Expected if the header survives: the download completes

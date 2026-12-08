@@ -1,6 +1,6 @@
 [package]
 name = "vibe-local-download"
-description = "Download-extension auth rules (HF host check + bearer-token headers), ported from Atomic Chat extensions/download-extension/src/index.ts (Wave D, rust-anything Job 2, end state scaffold)"
+description = "Download-extension auth rules (HF host check + bearer-token headers), ported from the reference app's extensions/download-extension/src/index.ts (Wave D, rust-anything Job 2, end state scaffold)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

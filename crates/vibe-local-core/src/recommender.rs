@@ -399,9 +399,8 @@ pub struct ModelSpec {
 }
 
 /// One catalog-verified file: the quant tag, the exact GGUF filename,
-/// and the file size in bytes as published in the reference's mobile
-/// catalog (`AtomicBot-ai/atomic-chat-conf`, `models/mobile.json`,
-/// HEAD `b3830c6`, `updated_at` 2026-11-18). Measured, never estimated
+/// and the file size in bytes as published in the reference mobile
+/// catalog (`models/mobile.json`, HEAD `b3830c6`, `updated_at` 2026-11-18). Measured, never estimated
 /// from bits-per-weight.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MeasuredFile {

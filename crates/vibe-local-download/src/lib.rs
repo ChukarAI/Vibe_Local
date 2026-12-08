@@ -1,4 +1,4 @@
-//! Download-extension auth rules, ported from Atomic Chat.
+//! Download-extension auth rules, ported from the reference app.
 //!
 //! Ported from `extensions/download-extension/src/index.ts` (reference clone
 //! at HEAD `2c4f6d2`) as Wave D Job 2, by rust-anything. End state is
@@ -16,7 +16,7 @@
 //! `~/workspace/.scratch/ra-orig-download/rust/index-rs/`:
 //!
 //! * `record --from-tests --inputs inputs.jsonl` (with `--node-arg=--import=tsx`,
-//!   needed because the real `@janhq/core` files the unit imports pull in a
+//!   needed because the real reference core files the unit imports pull in a
 //!   JSON import plain node refuses): 483 cases (237 `buildAuthHeaders` +
 //!   246 `isHuggingFaceUrl`, 17 of them recorded `TypeError`s), 0 dropped.
 //!   The test suite's 23 tests pass in the scratch harness against the real
@@ -41,8 +41,7 @@
 //! # What the bridge did NOT cover
 //!
 //! The bridge exports only the two pure functions. `DownloadManager`'s
-//! methods (`downloadFile(s)`, `cancelDownload`, `onLoad`) are async Tauri
-//! IPC with progress/stage callbacks, so no class surface was bridged and
+//! methods (`downloadFile(s)`, `cancelDownload`, `onLoad`) are async IPC with progress/stage callbacks, so no class surface was bridged and
 //! their test calls became no recorded cases. The resume behaviour is
 //! therefore recorded as oracle text, not as cases — see "Resume oracle"
 //! below. The one exception: the `downloadFiles` test's call to the
@@ -55,7 +54,7 @@
 //!
 //! * `download-extension/src/index.ts` — `downloadFiles(items, taskId,
 //!   onProgress, resume, onStage)`: emits `onStage({kind: 'connecting',
-//!   attempt: 0, maxAttempts: 5})` first; calls `atomicDownloadFiles(taskId,
+//!   attempt: 0, maxAttempts: 5})` first; calls `downloadFiles(taskId,
 //!   items, resume, {token, signal})` and passes the returned items —
 //!   `resume_key` included, verbatim — to the Rust `download_files`
 //!   command with `headers` from `buildAuthHeaders` and the same `resume`
@@ -67,7 +66,7 @@
 //!   extension did NOT start is cancelled through the core control route
 //!   (`POST /downloads/<taskId>/cancel`); anything else through the Rust
 //!   `cancel_download_task` command.
-//! * `core/src/browser/modelDownloads.ts` — `atomicDownloadFiles(id,
+//! * `core/src/browser/modelDownloads.ts` — `downloadFiles(id,
 //!   items, resume, options)`: with `resume` and a stored plan, return the
 //!   stored files (re-attaching only `proxy` from the new items) — never
 //!   re-resolve. Without an HF URL in the items, pass through unchanged.
@@ -79,12 +78,12 @@
 //!   resolve via the HF API (pin the commit, fill size/sha256, reject on
 //!   size/hash disagreement) and save the plan. The saved plan is
 //!   `{version: 1, files: [...]}` under localStorage key
-//!   `atomic_model_download_plan_v1:<id>`, keeping ONLY `url, save_path,
+//!   `vibe_local_model_download_plan_v1:<id>`, keeping ONLY `url, save_path,
 //!   size, sha256, source, purpose, resume_key, model_id` per file — no
-//!   headers, tokens or proxy credentials. `readAtomicDownloadPlan`
+//!   headers, tokens or proxy credentials. `readDownloadPlan`
 //!   validates strictly (version 1, non-empty files, integer sizes, HF
 //!   items must be fully planned) and returns `undefined` for anything
-//!   else. `AtomicTransferItem.source` is `{repo, revision, path}` parsed
+//!   else. `TransferItem.source` is `{repo, revision, path}` parsed
 //!   from `huggingface.co/<repo>/resolve/<rev>/<path>`.
 //! * `web-app/src/lib/interrupted-downloads.ts` — the relaunch record:
 //!   `InterruptedDownload {id, name, current, total, progress 0..1,

@@ -1,12 +1,12 @@
-//! The Rust port of `index.ts` (`@janhq/download-extension`).
+//! The Rust port of the reference download extension's `index.ts`.
 //!
 //! Only the two pure functions bridge: `DownloadManager`'s methods are async
-//! Tauri IPC with progress/stage callbacks, so they stay in the original (the
+//! IPC with progress/stage callbacks, so they stay in the original (the
 //! bridge exports no class surface for them). The resume behaviour the
 //! scaffold exists to record lives in those methods' calls, not here:
 //! `downloadFiles` hands each item — `resume_key` included — verbatim to the
 //! Rust `download_files` command with `resume: true`, after
-//! `atomicDownloadFiles` (core) returns the saved plan when one exists
+//! `downloadFiles` (core) returns the saved plan when one exists
 //! instead of re-resolving; see `lib.rs` and the recorded
 //! `buildAuthHeaders` case whose item carries a `resume_key`.
 //!
