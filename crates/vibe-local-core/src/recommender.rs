@@ -1,55 +1,284 @@
-//! Hardware-aware MoE vs. Dense decision engine.
+//! Phone RAM-bucket recommender.
 //!
-//! Tiers:
-//! - `gpu_dense`: discrete Vulkan/CUDA GPU with >=6GB fast VRAM -> dense 7B-8B
-//!   at Q4_K_M/Q5_K_M fully offloaded (`-ngl 99`).
-//! - `moe_sparse`: high-RAM but compute/bandwidth-constrained (CPU-only PC,
-//!   phones with 8GB+ RAM) -> sparse MoE whose total weights fit in RAM while
-//!   active params per token stay small for faster, cooler decode.
-//! - `edge_compact`: under 2.5GB free RAM -> compact dense 1.5B-2B at
-//!   Q4_K_M/IQ4_XS to avoid Android LMKD kills.
+//! A single unified-RAM ladder for phones — there is no VRAM pool on a
+//! phone, no `cpu_only` tier, and nothing spills anywhere: overshoot the
+//! load ceiling and Android's low-memory killer ends the process.
+//!
+//! | Tier | Total RAM | Models offered (file size) |
+//! |---|---|---|
+//! | `ram_4` | < 4.5 GiB | ≤ ~2 GiB |
+//! | `ram_6` | < 6.5 GiB | ≤ ~3 GiB |
+//! | `ram_8` | < 8.5 GiB | ≤ ~4 GiB — mainstream |
+//! | `ram_12` | < 12.5 GiB | ≤ ~6 GiB |
+//! | `ram_16` | < 16.5 GiB | ≤ ~8 GiB |
+//! | `ram_16_plus` | ≥ 16.5 GiB | same offering as `ram_16` |
+//!
+//! The caps are [`COMFORTABLE_MEMORY_SHARE`] (0.5) of each bucket's nominal
+//! RAM: a model is "comfortable" when it occupies at most half the pool, so
+//! the KV cache and the runtime's working buffers fit alongside it.
+//!
+//! Below ~3.5 GiB of total RAM there is no tier at all
+//! ([`classify_tier`] returns `None`): onboarding shows "no
+//! recommendation" instead of offering a model that cannot run.
+//!
+//! Two different moments, two different checks — do not conflate them:
+//!
+//! - **Recommendation time** (this module, total RAM): which bucket the
+//!   phone sits in, and which models are comfortable in it.
+//! - **Load time** (`LmkdMemoryGuard` on Android, avail RAM + 512 MiB):
+//!   a tier-"comfortable" model can still be refused at load when free RAM
+//!   has dropped, and the UI surfaces that verdict at the load site.
+//!
+//! [`ANDROID_LOAD_CEILING`] (0.85) is **PROVISIONAL**: it was measured on
+//! macOS Metal (load success falls off a cliff past 0.85 of unified
+//! memory), not on Android. Freeze the value only after phone
+//! load-success measurement; do not present it as measured on Android.
 
 use serde::{Deserialize, Serialize};
 
 use crate::hardware::HardwareReport;
 use crate::quant::SdtMetadata;
 
+/// Fraction of the memory pool a model may occupy and still leave room
+/// for the KV cache and the runtime's working buffers at a normal context
+/// length. This is the *recommendation* rule; [`ANDROID_LOAD_CEILING`] is
+/// only the "will it load at all" line.
+pub const COMFORTABLE_MEMORY_SHARE: f64 = 0.5;
+
+/// Fraction of total RAM a model may occupy and still load.
+///
+/// **PROVISIONAL — measured on macOS Metal, not on Android.** On macOS
+/// the load-success rate is flat at ~85% below this ratio, drops to 69%
+/// in the 0.85–1.00 bucket and to 16% at 1.5–2.0×. Android overshoot ends
+/// in an LMKD kill rather than a refused allocation, so the phone number
+/// may differ; freeze this value only after phone load-success
+/// measurement.
+pub const ANDROID_LOAD_CEILING: f64 = 0.85;
+
+/// Total RAM below this (MiB) gets no tier: ~3.5 GiB.
+pub const ANDROID_MIN_RAM_MIB: u64 = 3584;
+
+/// MiB in a GiB — every bound below is written in these units.
+const GIB_MIB: u64 = 1024;
+
+/// Which rung of the phone RAM ladder this device sits on.
+///
+/// Named by total RAM, not by the OS: a phone has one unified pool, so
+/// the numeric suffix is the bucket's nominal size in GiB. The
+/// vocabulary is a release-time contract: the tier ids sort the way the
+/// ladder reads, and `ram_16_plus` offers the same models as `ram_16`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Tier {
-    GpuDense,
-    MoeSparse,
-    EdgeCompact,
+    Ram4,
+    Ram6,
+    Ram8,
+    Ram12,
+    Ram16,
+    Ram16Plus,
 }
 
 impl Tier {
     pub fn id(&self) -> &'static str {
         match self {
-            Tier::GpuDense => "gpu_dense",
-            Tier::MoeSparse => "moe_sparse",
-            Tier::EdgeCompact => "edge_compact",
+            Tier::Ram4 => "ram_4",
+            Tier::Ram6 => "ram_6",
+            Tier::Ram8 => "ram_8",
+            Tier::Ram12 => "ram_12",
+            Tier::Ram16 => "ram_16",
+            Tier::Ram16Plus => "ram_16_plus",
+        }
+    }
+
+    /// Every tier, in ladder order. Used by [`step_down_tier`] so a new
+    /// rung cannot be left off the ladder.
+    pub fn all() -> [Tier; 6] {
+        [
+            Tier::Ram4,
+            Tier::Ram6,
+            Tier::Ram8,
+            Tier::Ram12,
+            Tier::Ram16,
+            Tier::Ram16Plus,
+        ]
+    }
+
+    /// Largest model file this tier offers, in MiB — the table cap:
+    /// [`COMFORTABLE_MEMORY_SHARE`] of the bucket's nominal RAM.
+    /// `ram_16_plus` offers the same as `ram_16`.
+    pub fn max_model_mib(&self) -> u64 {
+        match self {
+            Tier::Ram4 => 2048,
+            Tier::Ram6 => 3072,
+            Tier::Ram8 => 4096,
+            Tier::Ram12 => 6144,
+            Tier::Ram16 | Tier::Ram16Plus => 8192,
+        }
+    }
+
+    /// [`max_model_mib`](Tier::max_model_mib) in bytes.
+    pub fn max_model_bytes(&self) -> u64 {
+        self.max_model_mib() * GIB_MIB * GIB_MIB
+    }
+}
+
+/// RAM bucket bounds: exclusive upper edge in MiB, mirroring the table
+/// above. Each edge sits half a GiB above the nominal size so a phone
+/// that reports slightly under its badge (firmware reservations) still
+/// lands in the bucket its owner would name.
+const RAM_TIER_BOUNDS: &[(u64, Tier)] = &[
+    (4608, Tier::Ram4),   // < 4.5 GiB
+    (6656, Tier::Ram6),   // < 6.5 GiB
+    (8704, Tier::Ram8),   // < 8.5 GiB
+    (12800, Tier::Ram12), // < 12.5 GiB
+    (16896, Tier::Ram16), // < 16.5 GiB
+];
+
+/// The RAM ladder rung for this hardware, or `None` when total RAM is
+/// below the ~3.5 GiB floor ([`ANDROID_MIN_RAM_MIB`]) — the device gets
+/// no tier and no recommendation. Total RAM is the only input: phones
+/// have one unified pool, so VRAM (and its absence) is irrelevant.
+pub fn classify_tier(hw: &HardwareReport) -> Option<Tier> {
+    if hw.ram_total_mb < ANDROID_MIN_RAM_MIB {
+        return None;
+    }
+    Some(
+        RAM_TIER_BOUNDS
+            .iter()
+            .find(|(edge, _)| hw.ram_total_mb < *edge)
+            .map(|(_, tier)| *tier)
+            .unwrap_or(Tier::Ram16Plus),
+    )
+}
+
+/// The next rung down the ladder. Stops at `ram_4` — there is no lighter
+/// rung to fall into, and `ram_4` already offers the smallest model.
+/// Used when the rung's own recommendation fails [`judge_memory_fit`],
+/// so the first screen never leads with a model this phone cannot load.
+pub fn step_down_tier(tier: Tier) -> Option<Tier> {
+    let ladder = Tier::all();
+    let index = ladder.iter().position(|t| *t == tier)?;
+    if index == 0 {
+        None
+    } else {
+        Some(ladder[index - 1])
+    }
+}
+
+/// Which pool the weights are budgeted against.
+///
+/// Phones have exactly one: `unified` — one pool shared by CPU and GPU.
+/// The desktop kinds (`vram`, `system`) were deliberately NOT ported:
+/// a phone has no discrete VRAM to budget on and no spill target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MemoryKind {
+    Unified,
+}
+
+impl MemoryKind {
+    pub fn id(&self) -> &'static str {
+        match self {
+            MemoryKind::Unified => "unified",
         }
     }
 }
 
-pub fn classify_tier(hw: &HardwareReport) -> Tier {
-    let gpu = hw
-        .gpus
-        .iter()
-        .filter(|g| g.backend == "vulkan" || g.backend == "cuda")
-        .filter_map(|g| g.vram_mb.map(|v| (g, v)))
-        .max_by_key(|(_, v)| *v);
-    if let Some((_, vram)) = gpu
-        && vram >= 6144
-    {
-        return Tier::GpuDense;
+/// Everything the recommender needs about this phone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HardwareProfile {
+    /// `None` below the ~3.5 GiB floor — no tier, no recommendation.
+    pub tier: Option<Tier>,
+    /// Always [`MemoryKind::Unified`] on a phone.
+    pub memory_kind: MemoryKind,
+    /// MiB of the pool the weights will actually occupy: total RAM.
+    pub budget_mib: u64,
+    /// System RAM in MiB — the same pool on a phone.
+    pub system_ram_mib: u64,
+    /// Always 0 on a phone: no discrete VRAM exists.
+    pub vram_mib: u64,
+    /// Always `true` on Android: overshooting
+    /// [`ANDROID_LOAD_CEILING`] fails the load outright (LMKD kill)
+    /// rather than merely slowing it down.
+    pub hard_ceiling: bool,
+}
+
+/// Everything the recommender needs about this phone, or `None` when
+/// total RAM is unknown (hardware has not been enumerated yet) — callers
+/// must not turn "we don't know" into a recommendation.
+pub fn describe_hardware(hw: &HardwareReport) -> Option<HardwareProfile> {
+    if hw.ram_total_mb == 0 {
+        return None;
     }
-    if hw.ram_free_mb < 2560 {
-        return Tier::EdgeCompact;
+    Some(HardwareProfile {
+        tier: classify_tier(hw),
+        memory_kind: MemoryKind::Unified,
+        budget_mib: hw.ram_total_mb,
+        system_ram_mib: hw.ram_total_mb,
+        vram_mib: 0,
+        hard_ceiling: true,
+    })
+}
+
+/// How a model of this size sits in this phone's memory.
+///
+/// `comfortable` — under half the budget, so the KV cache and working
+/// buffers fit alongside it at a normal context length.
+/// `tight`       — it fits, but the context window is what pays for it.
+/// `wont_load`   — past [`ANDROID_LOAD_CEILING`]: on Android the load
+///                 ends in an LMKD kill, not a graceful refusal.
+///
+/// There is no `spills` band: on a phone there is nowhere to spill to.
+/// `null` when either figure is unknown — callers must not turn "we
+/// don't know" into a warning.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MemoryFit {
+    Comfortable,
+    Tight,
+    WontLoad,
+}
+
+impl MemoryFit {
+    pub fn id(&self) -> &'static str {
+        match self {
+            MemoryFit::Comfortable => "comfortable",
+            MemoryFit::Tight => "tight",
+            MemoryFit::WontLoad => "wont_load",
+        }
     }
-    if hw.ram_total_mb >= 8192 {
-        return Tier::MoeSparse;
+}
+
+pub fn judge_memory_fit(size_bytes: u64, profile: &HardwareProfile) -> Option<MemoryFit> {
+    if size_bytes == 0 || profile.budget_mib == 0 {
+        return None;
     }
-    Tier::EdgeCompact
+    let ratio = size_bytes as f64 / (profile.budget_mib * GIB_MIB * GIB_MIB) as f64;
+    if ratio <= COMFORTABLE_MEMORY_SHARE {
+        return Some(MemoryFit::Comfortable);
+    }
+    if profile.hard_ceiling {
+        return Some(if ratio <= ANDROID_LOAD_CEILING {
+            MemoryFit::Tight
+        } else {
+            MemoryFit::WontLoad
+        });
+    }
+    Some(MemoryFit::Tight)
+}
+
+/// Largest model file this phone will load at all, in bytes.
+///
+/// On Android the ceiling is a real limit ([`ANDROID_LOAD_CEILING`] of
+/// the unified pool, **PROVISIONAL** — see the constant), because
+/// overshoot ends in an LMKD kill rather than a slowdown.
+pub fn memory_ceiling_bytes(profile: &HardwareProfile) -> u64 {
+    if profile.budget_mib == 0 {
+        return 0;
+    }
+    let budget = profile.budget_mib * GIB_MIB * GIB_MIB;
+    if profile.hard_ceiling {
+        (budget as f64 * ANDROID_LOAD_CEILING) as u64
+    } else {
+        budget
+    }
 }
 
 /// Bits per weight for common GGUF quantizations (llama.cpp k-quant
@@ -310,153 +539,85 @@ pub fn runtime_overhead_mb(spec: &ModelSpec, ctx: u64) -> u64 {
 }
 
 pub fn recommend(hw: &HardwareReport) -> Recommendation {
-    let tier = classify_tier(hw);
-    let registry = model_registry();
-    let mut candidates = Vec::new();
-    let rationale = match tier {
-        Tier::GpuDense => {
-            let vram = hw
-                .gpus
-                .iter()
-                .filter(|g| g.backend == "vulkan" || g.backend == "cuda")
-                .filter_map(|g| g.vram_mb)
-                .max()
-                .unwrap_or(0);
-            for spec in registry
-                .iter()
-                .filter(|s| s.family == "dense" && s.total_params_b >= 7.0)
-            {
-                for quant in ["Q4_K_M", "Q5_K_M"] {
-                    let Some(size) = estimate_size_bytes(spec.total_params_b, quant) else {
-                        continue;
-                    };
-                    let size_mb = size / (1024 * 1024);
-                    let overhead = runtime_overhead_mb(spec, 4096);
-                    if size_mb + overhead + 512 > vram {
-                        continue;
-                    }
-                    candidates.push(Candidate {
-                        filename: format!("{}-{quant}.gguf", spec.model_id),
-                        download_url: format!(
-                            "https://huggingface.co/{}/resolve/main/{}-{quant}.gguf",
-                            spec.hf_repo, spec.model_id
-                        ),
-                        est_ram_mb: size_mb + overhead,
-                        fit: "vram".into(),
-                        ngl: 99,
-                        reasons: vec![
-                            format!("Fits 100% in {vram}MB VRAM at {quant} ({size_mb}MB weights + {overhead}MB KV/compute)"),
-                            "Full GPU offload (-ngl 99) maximizes decode throughput".into(),
-                            format!("{} dense architecture, strong instruct/coding quality", spec.architecture),
-                        ],
-                        est_speedup_vs_dense_7b: 1.0,
-                        model_id: spec.model_id.clone(),
-                        hf_repo: spec.hf_repo.clone(),
-                        quant: quant.into(),
-                        family: spec.family.clone(),
-                        total_params_b: spec.total_params_b,
-                        active_params_b: spec.active_params_b,
-                        size_bytes: size,
-                    });
-                }
-            }
-            format!(
-                "Discrete {} GPU with {vram}MB fast VRAM detected: dense 7B-8B models at Q4_K_M/Q5_K_M fit fully in VRAM with -ngl 99.",
-                hw.preferred_backend
-            )
-        }
-        Tier::MoeSparse => {
-            for spec in registry.iter().filter(|s| s.family == "moe") {
-                for quant in &spec.quants {
-                    if quant == "Q8_0" {
-                        continue; // keep MoE footprint lean on bandwidth-bound devices
-                    }
-                    let Some(size) = estimate_size_bytes(spec.total_params_b, quant) else {
-                        continue;
-                    };
-                    let size_mb = size / (1024 * 1024);
-                    let overhead = runtime_overhead_mb(spec, 4096);
-                    if size_mb + overhead + 1024 > hw.ram_free_mb {
-                        continue;
-                    }
-                    let speedup = (7.6 / spec.active_params_b).clamp(1.0, 3.0);
-                    candidates.push(Candidate {
-                        filename: format!("{}-{quant}.gguf", spec.model_id),
-                        download_url: format!(
-                            "https://huggingface.co/{}/resolve/main/{}-{quant}.gguf",
-                            spec.hf_repo, spec.model_id
-                        ),
-                        est_ram_mb: size_mb + overhead,
-                        fit: "ram".into(),
-                        ngl: 0,
-                        reasons: vec![
-                            format!(
-                                "Sparse MoE: {:.1}B total weights fit in RAM, only {:.1}B active per token",
-                                spec.total_params_b, spec.active_params_b
-                            ),
-                            format!("~{speedup:.1}x faster decode vs dense 7B on bandwidth-bound hardware, lower heat"),
-                            format!("{quant} keeps the full expert set resident ({size_mb}MB)"),
-                        ],
-                        est_speedup_vs_dense_7b: speedup,
-                        model_id: spec.model_id.clone(),
-                        hf_repo: spec.hf_repo.clone(),
-                        quant: quant.clone(),
-                        family: spec.family.clone(),
-                        total_params_b: spec.total_params_b,
-                        active_params_b: spec.active_params_b,
-                        size_bytes: size,
-                    });
-                }
-            }
-            format!(
-                "High RAM ({}MB total, {}MB free) but compute/bandwidth-constrained ({}): sparse MoE models keep total weights resident while activating only 0.8B-2.7B params per token for 2x-3x faster, cooler decode.",
-                hw.ram_total_mb, hw.ram_free_mb, hw.preferred_backend
-            )
-        }
-        Tier::EdgeCompact => {
-            for spec in registry
-                .iter()
-                .filter(|s| s.family == "dense" && s.total_params_b <= 2.0)
-            {
-                for quant in ["Q4_K_M", "IQ4_XS"] {
-                    let Some(size) = estimate_size_bytes(spec.total_params_b, quant) else {
-                        continue;
-                    };
-                    let size_mb = size / (1024 * 1024);
-                    let overhead = runtime_overhead_mb(spec, 2048);
-                    if size_mb + overhead + 256 > hw.ram_free_mb {
-                        continue;
-                    }
-                    candidates.push(Candidate {
-                        filename: format!("{}-{quant}.gguf", spec.model_id),
-                        download_url: format!(
-                            "https://huggingface.co/{}/resolve/main/{}-{quant}.gguf",
-                            spec.hf_repo, spec.model_id
-                        ),
-                        est_ram_mb: size_mb + overhead,
-                        fit: "ram".into(),
-                        ngl: 0,
-                        reasons: vec![
-                            format!("Compact {:.1}B dense model avoids LMKD kills with only {}MB free RAM", spec.total_params_b, hw.ram_free_mb),
-                            format!("{quant} footprint: {size_mb}MB weights + {overhead}MB runtime"),
-                        ],
-                        est_speedup_vs_dense_7b: (7.6 / spec.active_params_b).min(3.0),
-                        model_id: spec.model_id.clone(),
-                        hf_repo: spec.hf_repo.clone(),
-                        quant: quant.into(),
-                        family: spec.family.clone(),
-                        total_params_b: spec.total_params_b,
-                        active_params_b: spec.active_params_b,
-                        size_bytes: size,
-                    });
-                }
-            }
-            format!(
-                "Only {}MB free RAM (<2.5GB): compact dense 1.5B-2B models at Q4_K_M/IQ4_XS prevent Android LMKD kills and desktop OOM.",
-                hw.ram_free_mb
-            )
-        }
+    let Some(profile) = describe_hardware(hw) else {
+        return Recommendation {
+            tier: String::new(),
+            rationale: "Hardware scan reported no total RAM, so no RAM tier \
+                could be assigned and no model can be recommended."
+                .into(),
+            candidates: Vec::new(),
+        };
     };
+    let Some(tier) = profile.tier else {
+        return Recommendation {
+            tier: String::new(),
+            rationale: format!(
+                "Only {}MB total RAM (< ~3.5 GiB): below the lowest RAM tier, \
+                so no model is recommended. A phone this small cannot hold a \
+                useful model alongside the OS.",
+                hw.ram_total_mb
+            ),
+            candidates: Vec::new(),
+        };
+    };
+    // One ladder, one rule: a candidate is offered only when its file is a
+    // comfortable fit against this phone's actual total RAM (at most half
+    // the pool, so the KV cache and working buffers fit alongside it).
+    // MoE at Q8_0 stays out: on a bandwidth-bound phone it buys nothing
+    // over the leaner quants. Everything runs on the unified pool, so
+    // `fit` is always "ram" and `ngl` is always 0 — there is no GPU
+    // offload tier on a phone.
+    let mut candidates = Vec::new();
+    for spec in model_registry().iter() {
+        for quant in &spec.quants {
+            if spec.family == "moe" && quant == "Q8_0" {
+                continue;
+            }
+            let Some(size) = estimate_size_bytes(spec.total_params_b, quant) else {
+                continue;
+            };
+            if judge_memory_fit(size, &profile) != Some(MemoryFit::Comfortable) {
+                continue;
+            }
+            let size_mb = size / (1024 * 1024);
+            let overhead = runtime_overhead_mb(spec, 4096);
+            let speedup = (7.6 / spec.active_params_b).clamp(1.0, 3.0);
+            let family_note = if spec.family == "moe" {
+                format!(
+                    "Sparse MoE: {:.1}B total weights fit in RAM, only {:.1}B active per token",
+                    spec.total_params_b, spec.active_params_b
+                )
+            } else {
+                format!(
+                    "{:.1}B dense model at {quant} fits comfortably in {}MB total RAM",
+                    spec.total_params_b, hw.ram_total_mb
+                )
+            };
+            candidates.push(Candidate {
+                filename: format!("{}-{quant}.gguf", spec.model_id),
+                download_url: format!(
+                    "https://huggingface.co/{}/resolve/main/{}-{quant}.gguf",
+                    spec.hf_repo, spec.model_id
+                ),
+                est_ram_mb: size_mb + overhead,
+                fit: "ram".into(),
+                ngl: 0,
+                reasons: vec![
+                    family_note,
+                    format!("{quant} footprint: {size_mb}MB weights + {overhead}MB KV/compute"),
+                    format!("~{speedup:.1}x faster decode vs dense 7B on bandwidth-bound hardware"),
+                ],
+                est_speedup_vs_dense_7b: speedup,
+                model_id: spec.model_id.clone(),
+                hf_repo: spec.hf_repo.clone(),
+                quant: quant.clone(),
+                family: spec.family.clone(),
+                total_params_b: spec.total_params_b,
+                active_params_b: spec.active_params_b,
+                size_bytes: size,
+            });
+        }
+    }
     // Best candidates first: smaller active set, then smaller footprint.
     candidates.sort_by(|a, b| {
         a.active_params_b
@@ -467,7 +628,16 @@ pub fn recommend(hw: &HardwareReport) -> Recommendation {
     candidates.truncate(12);
     Recommendation {
         tier: tier.id().into(),
-        rationale,
+        rationale: format!(
+            "RAM tier {} ({}MB total, {}MB free, unified memory — no VRAM pool): \
+            models up to ~{} GiB load comfortably (at most half of total RAM). \
+            The load-time guard can still refuse a model when free RAM drops \
+            below its size + 512 MB.",
+            tier.id(),
+            hw.ram_total_mb,
+            hw.ram_free_mb,
+            tier.max_model_mib() / 1024
+        ),
         candidates,
     }
 }
@@ -506,75 +676,213 @@ mod tests {
     }
 
     #[test]
-    fn nothing_phone_2a_gets_moe() {
+    fn ladder_boundaries() {
+        // (total RAM in MiB, expected tier). Every edge is probed just
+        // below / at / just above: edges are exclusive upper bounds, so
+        // the value AT the edge already belongs to the next rung.
+        let cases: &[(u64, Option<Tier>)] = &[
+            (0, None),
+            (1000, None),
+            (3583, None),             // just below the ~3.5 GiB floor
+            (3584, Some(Tier::Ram4)), // at the floor
+            (4000, Some(Tier::Ram4)),
+            (4607, Some(Tier::Ram4)), // just below 4.5 GiB
+            (4608, Some(Tier::Ram6)), // at 4.5 GiB
+            (6000, Some(Tier::Ram6)),
+            (6655, Some(Tier::Ram6)), // just below 6.5 GiB
+            (6656, Some(Tier::Ram8)), // at 6.5 GiB
+            (8192, Some(Tier::Ram8)),
+            (8703, Some(Tier::Ram8)),  // just below 8.5 GiB
+            (8704, Some(Tier::Ram12)), // at 8.5 GiB
+            (12288, Some(Tier::Ram12)),
+            (12799, Some(Tier::Ram12)), // just below 12.5 GiB
+            (12800, Some(Tier::Ram16)), // at 12.5 GiB
+            (16384, Some(Tier::Ram16)),
+            (16895, Some(Tier::Ram16)),     // just below 16.5 GiB
+            (16896, Some(Tier::Ram16Plus)), // at 16.5 GiB
+            (32768, Some(Tier::Ram16Plus)),
+        ];
+        for (total, want) in cases {
+            let report = hw(*total, total / 2, vec![], "cpu");
+            assert_eq!(classify_tier(&report), *want, "total {total} MiB");
+        }
+    }
+
+    #[test]
+    fn tier_model_caps() {
+        assert_eq!(Tier::Ram4.max_model_mib(), 2048);
+        assert_eq!(Tier::Ram6.max_model_mib(), 3072);
+        assert_eq!(Tier::Ram8.max_model_mib(), 4096);
+        assert_eq!(Tier::Ram12.max_model_mib(), 6144);
+        assert_eq!(Tier::Ram16.max_model_mib(), 8192);
+        // ram_16_plus offers the same as ram_16.
+        assert_eq!(Tier::Ram16Plus.max_model_mib(), 8192);
+        assert_eq!(Tier::Ram8.max_model_bytes(), 4 * 1024 * 1024 * 1024);
+        assert_eq!(
+            Tier::all(),
+            [
+                Tier::Ram4,
+                Tier::Ram6,
+                Tier::Ram8,
+                Tier::Ram12,
+                Tier::Ram16,
+                Tier::Ram16Plus,
+            ]
+        );
+        assert_eq!(Tier::Ram12.id(), "ram_12");
+    }
+
+    fn profile_for(budget_mib: u64) -> HardwareProfile {
+        HardwareProfile {
+            tier: None,
+            memory_kind: MemoryKind::Unified,
+            budget_mib,
+            system_ram_mib: budget_mib,
+            vram_mib: 0,
+            hard_ceiling: true,
+        }
+    }
+
+    #[test]
+    fn judge_memory_fit_band_edges() {
+        // 10 GiB budget: 0.5 -> 5120 MiB exactly, 0.85 -> 8704 MiB exactly.
+        let profile = profile_for(10240);
+        let mib = |m: u64| m * 1024 * 1024;
+        assert_eq!(
+            judge_memory_fit(mib(5120), &profile),
+            Some(MemoryFit::Comfortable),
+            "ratio exactly 0.5 is comfortable"
+        );
+        assert_eq!(
+            judge_memory_fit(mib(5121), &profile),
+            Some(MemoryFit::Tight),
+            "just above 0.5 is tight"
+        );
+        assert_eq!(
+            judge_memory_fit(mib(8704), &profile),
+            Some(MemoryFit::Tight),
+            "ratio exactly 0.85 is tight"
+        );
+        assert_eq!(
+            judge_memory_fit(mib(8705), &profile),
+            Some(MemoryFit::WontLoad),
+            "just above 0.85 will not load (hard ceiling)"
+        );
+        assert_eq!(judge_memory_fit(0, &profile), None);
+        assert_eq!(judge_memory_fit(mib(100), &profile_for(0)), None);
+    }
+
+    #[test]
+    fn step_down_tier_walks_to_ram_4() {
+        assert_eq!(step_down_tier(Tier::Ram16Plus), Some(Tier::Ram16));
+        assert_eq!(step_down_tier(Tier::Ram16), Some(Tier::Ram12));
+        assert_eq!(step_down_tier(Tier::Ram12), Some(Tier::Ram8));
+        assert_eq!(step_down_tier(Tier::Ram8), Some(Tier::Ram6));
+        assert_eq!(step_down_tier(Tier::Ram6), Some(Tier::Ram4));
+        assert_eq!(step_down_tier(Tier::Ram4), None);
+    }
+
+    #[test]
+    fn describe_hardware_is_unified_only() {
+        let report = hw(12288, 7000, vec![gpu(8192, "vulkan")], "vulkan");
+        let profile = describe_hardware(&report).expect("12 GiB phone has a profile");
+        assert_eq!(profile.tier, Some(Tier::Ram12));
+        assert_eq!(profile.memory_kind, MemoryKind::Unified);
+        assert_eq!(profile.memory_kind.id(), "unified");
+        assert_eq!(profile.vram_mib, 0, "phones have no VRAM pool");
+        assert!(profile.hard_ceiling, "Android overshoot is an LMKD kill");
+        assert_eq!(profile.budget_mib, 12288);
+        assert_eq!(profile.system_ram_mib, 12288);
+        // Unknown RAM -> no profile at all, not a guessed tier.
+        assert_eq!(describe_hardware(&hw(0, 0, vec![], "cpu")), None);
+        // The provisional load ceiling: 0.85 of the pool.
+        assert_eq!(
+            memory_ceiling_bytes(&profile),
+            12288 * 1024 * 1024 * 85 / 100
+        );
+    }
+
+    #[test]
+    fn nothing_phone_2a_gets_ram_12() {
         // Nothing Phone 2a: 12GB LPDDR5, no discrete GPU, CPU NEON.
         let report = hw(12288, 7000, vec![], "cpu");
-        assert_eq!(classify_tier(&report), Tier::MoeSparse);
+        assert_eq!(classify_tier(&report), Some(Tier::Ram12));
         let rec = recommend(&report);
-        assert!(rec.candidates.iter().all(|c| c.family == "moe"));
+        assert_eq!(rec.tier, "ram_12");
+        // Every candidate is a comfortable fit: at most half of total RAM.
+        assert!(!rec.candidates.is_empty());
+        assert!(
+            rec.candidates
+                .iter()
+                .all(|c| c.size_bytes <= 6144 * 1024 * 1024)
+        );
+        assert!(rec.candidates.iter().all(|c| c.fit == "ram" && c.ngl == 0));
         assert!(rec.candidates.iter().any(|c| c.model_id.contains("OLMoE")));
         assert!(
             rec.candidates
                 .iter()
                 .any(|c| c.model_id.contains("Granite"))
         );
-        assert!(rec.candidates.iter().all(|c| c.est_ram_mb <= 7000));
     }
 
     #[test]
-    fn rx580_gets_dense_gpu() {
-        let report = hw(16384, 12000, vec![gpu(8192, "vulkan")], "vulkan");
-        assert_eq!(classify_tier(&report), Tier::GpuDense);
-        let rec = recommend(&report);
-        assert!(
-            rec.candidates
-                .iter()
-                .all(|c| c.family == "dense" && c.fit == "vram" && c.ngl == 99)
+    fn vram_is_ignored_on_phones() {
+        // Same 16 GiB phone with and without an 8 GiB Vulkan GPU: the
+        // tier is identical — there is no VRAM ladder on a phone.
+        let with_gpu = hw(16384, 12000, vec![gpu(8192, "vulkan")], "vulkan");
+        let without_gpu = hw(16384, 12000, vec![], "cpu");
+        assert_eq!(classify_tier(&with_gpu), Some(Tier::Ram16));
+        assert_eq!(classify_tier(&without_gpu), Some(Tier::Ram16));
+        let rec = recommend(&with_gpu);
+        assert_eq!(rec.tier, "ram_16");
+        assert!(rec.candidates.iter().all(|c| c.fit == "ram" && c.ngl == 0));
+        // Qwen2.5-Coder-7B Q4_K_M (~4.6GB) is a comfortable fit on 16 GiB
+        // even though the top-12 list — sorted smallest-active-first —
+        // surfaces smaller models ahead of it (see the report: the
+        // unified sort crowds larger comfortable models out of the list).
+        let profile = describe_hardware(&with_gpu).unwrap();
+        let q4_7b = estimate_size_bytes(7.6, "Q4_K_M").unwrap();
+        assert_eq!(
+            judge_memory_fit(q4_7b, &profile),
+            Some(MemoryFit::Comfortable)
         );
         assert!(
             rec.candidates
                 .iter()
-                .any(|c| c.model_id == "Qwen2.5-Coder-7B-Instruct" && c.quant == "Q4_K_M")
-        );
-        // Q5_K_M 8B (~5.7GB) + overhead must still fit 8GB.
-        assert!(
-            rec.candidates
-                .iter()
-                .all(|c| c.size_bytes / (1024 * 1024) < 8192)
-        );
-    }
-
-    #[test]
-    fn i5_ddr3_cpu_only_gets_moe() {
-        // i5-4690 + 16GB DDR3, no GPU.
-        let report = hw(16384, 10000, vec![], "cpu");
-        assert_eq!(classify_tier(&report), Tier::MoeSparse);
-        let rec = recommend(&report);
-        assert!(
-            rec.candidates
-                .iter()
-                .any(|c| c.family == "moe" && c.est_speedup_vs_dense_7b >= 2.0)
+                .all(|c| c.size_bytes <= 8192 * 1024 * 1024)
         );
     }
 
     #[test]
-    fn low_ram_gets_compact_edge() {
-        let report = hw(4096, 2000, vec![], "cpu");
-        assert_eq!(classify_tier(&report), Tier::EdgeCompact);
-        let rec = recommend(&report);
-        assert!(rec.candidates.iter().all(|c| c.total_params_b <= 2.0));
-        assert!(
-            rec.candidates
-                .iter()
-                .all(|c| c.quant == "Q4_K_M" || c.quant == "IQ4_XS")
-        );
-        assert!(rec.candidates.iter().all(|c| c.est_ram_mb <= 2000));
-    }
-
-    #[test]
-    fn small_vram_gpu_falls_back() {
+    fn small_vram_gpu_does_not_change_tier() {
         let report = hw(16384, 10000, vec![gpu(4096, "vulkan")], "vulkan");
-        assert_eq!(classify_tier(&report), Tier::MoeSparse);
+        assert_eq!(classify_tier(&report), Some(Tier::Ram16));
+    }
+
+    #[test]
+    fn low_ram_phone_gets_ram_4() {
+        let report = hw(4096, 2000, vec![], "cpu");
+        assert_eq!(classify_tier(&report), Some(Tier::Ram4));
+        let rec = recommend(&report);
+        assert_eq!(rec.tier, "ram_4");
+        // Comfortable on 4 GiB means at most a ~2 GiB file.
+        assert!(!rec.candidates.is_empty());
+        assert!(
+            rec.candidates
+                .iter()
+                .all(|c| c.size_bytes <= 2048 * 1024 * 1024)
+        );
+        assert!(rec.candidates.iter().all(|c| c.fit == "ram" && c.ngl == 0));
+    }
+
+    #[test]
+    fn below_floor_gets_no_recommendation() {
+        let report = hw(3072, 1500, vec![], "cpu");
+        assert_eq!(classify_tier(&report), None);
+        let rec = recommend(&report);
+        assert_eq!(rec.tier, "");
+        assert!(rec.candidates.is_empty());
+        assert!(rec.rationale.contains("3.5 GiB"));
     }
 
     #[test]

@@ -12,8 +12,8 @@ use vibe_local_engine::Engine;
 #[command(
     name = "vibe-local",
     version,
-    about = "Vibe Local — zero-cloud local GGUF inference, hardware-aware MoE vs Dense recommendations and the 10-pillar quantization leaderboard",
-    long_about = "Vibe Local runs GGUF models fully offline, recommends MoE vs Dense architectures for your exact hardware, benchmarks quantizations across 10 independent pillars, and exposes an OpenAI-compatible Vibe-Link endpoint for Vibe Router on 127.0.0.1:20129."
+    about = "Vibe Local — zero-cloud local GGUF inference, hardware-aware phone RAM-bucket recommendations and the 10-pillar quantization leaderboard",
+    long_about = "Vibe Local runs GGUF models fully offline, recommends models that fit your phone's RAM bucket, benchmarks quantizations across 10 independent pillars, and exposes an OpenAI-compatible Vibe-Link endpoint for Vibe Router on 127.0.0.1:20129."
 )]
 struct Cli {
     /// Explicit SQLite database path (overrides portable/default resolution)
@@ -30,7 +30,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Detect RAM, CPU features, GPU/VRAM and the MoE-vs-Dense tier
+    /// Detect RAM, CPU features, GPU/VRAM and the phone RAM-bucket tier
     Scan {
         #[arg(long)]
         json: bool,

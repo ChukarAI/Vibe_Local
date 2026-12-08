@@ -2,7 +2,7 @@
 //!
 //! Android JNI bridge (`Java_com_vibelocal_app_core_VibeLocalBridge_*`) and
 //! plain C-ABI wrappers exposing the full Vibe Local stack to Kotlin:
-//! hardware scan, MoE-vs-Dense recommendations, GGUF inspection, VibeMark,
+//! hardware scan, phone RAM-bucket recommendations, GGUF inspection, VibeMark,
 //! leaderboard queries and Vibe-Link server control. Every function returns
 //! a JSON string `{"ok":true,"data":...}` or `{"ok":false,"error":"..."}`.
 //!

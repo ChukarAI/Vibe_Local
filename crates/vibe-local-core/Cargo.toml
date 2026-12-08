@@ -1,6 +1,6 @@
 [package]
 name = "vibe-local-core"
-description = "Hardware probing, MoE-vs-Dense recommendation, HF discovery, GGUF parsing and the unified benchmark catalog for Vibe Local"
+description = "Hardware probing, phone RAM-bucket recommendation, HF discovery, GGUF parsing and the unified benchmark catalog for Vibe Local"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

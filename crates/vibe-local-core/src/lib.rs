@@ -1,6 +1,6 @@
 //! # vibe-local-core
 //!
-//! Hardware probing, MoE-vs-Dense recommendation, Hugging Face GGUF discovery
+//! Hardware probing, phone RAM-bucket recommendation, Hugging Face GGUF discovery
 //! (SSRF-guarded), zero-dependency GGUF parsing, the 10-pillar benchmark
 //! catalog math and the unified SQLite persistence layer for Vibe Local.
 //!
@@ -21,7 +21,11 @@ pub use db::{Db, SharedDb};
 pub use device::{CpuSimdCaps, DeviceCapabilities, NpuKind};
 pub use hardware::{HardwareProbe, HardwareReport};
 pub use quant::{ActQuant, QuantFormat, SdtGranularity, SdtMetadata, SdtMode};
-pub use recommender::{Recommendation, Tier, recommend};
+pub use recommender::{
+    ANDROID_LOAD_CEILING, ANDROID_MIN_RAM_MIB, COMFORTABLE_MEMORY_SHARE, HardwareProfile,
+    MemoryFit, MemoryKind, Recommendation, Tier, classify_tier, describe_hardware,
+    judge_memory_fit, memory_ceiling_bytes, recommend, step_down_tier,
+};
 
 /// Resolve the database path: explicit override > portable USB > default dir.
 pub fn resolve_db_path(explicit: Option<&std::path::Path>, portable: bool) -> std::path::PathBuf {

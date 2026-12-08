@@ -74,7 +74,9 @@ impl HardwareProbe {
             tier: String::new(),
             portable: locate_portable(),
         };
-        report.tier = crate::recommender::classify_tier(&report).id().to_string();
+        report.tier = crate::recommender::classify_tier(&report)
+            .map(|t| t.id().to_string())
+            .unwrap_or_default();
         report
     }
 }
