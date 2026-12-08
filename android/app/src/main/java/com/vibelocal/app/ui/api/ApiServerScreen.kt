@@ -322,6 +322,28 @@ private fun ActivityRow(entry: ApiActivityEntry) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        entry.usage?.let { usage ->
+            Text(
+                text = stringResource(
+                    R.string.api_activity_usage,
+                    usage.promptTokens,
+                    usage.completionTokens,
+                    usage.tokPerSec,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (usage.promptTokPerSec > 0.0) {
+                Text(
+                    text = stringResource(
+                        R.string.api_activity_prompt_speed,
+                        usage.promptTokPerSec,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

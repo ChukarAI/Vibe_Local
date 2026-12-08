@@ -74,7 +74,9 @@ impl Drop for ServerHandle {
 /// One request through the Vibe-Link server, as the Local API Activity
 /// tab shows it (parity spec §2.9). Only the method, path, status and
 /// timing are recorded — never the request or response body, so prompts
-/// and replies stay out of the log.
+/// and replies stay out of the log. Chat completions additionally carry
+/// token counts + speeds (see [`RequestUsage`]), which are counts, not
+/// content: the prompt and reply text never enter the log.
 #[derive(Clone, Serialize)]
 pub struct ActivityEntry {
     pub id: u64,
@@ -85,6 +87,31 @@ pub struct ActivityEntry {
     pub status: Option<u16>,
     /// Milliseconds from receipt to response; null while in flight.
     pub duration_ms: Option<u64>,
+    /// Token usage for `POST /v1/chat/completions`, attached by the
+    /// route handler once the engine answers; absent for every other
+    /// route and while the request is in flight.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<RequestUsage>,
+}
+
+/// Per-request token accounting for one chat completion.
+///
+/// `prompt_tokens` is llama-server's `usage.prompt_tokens` (or the
+/// builtin estimator's count for fallback replies);
+/// `completion_tokens` is the generated count; `tok_per_sec` is the
+/// generation speed and `prompt_tok_per_sec` the prompt-processing
+/// speed from llama-server's `timings` (0.0 when unmeasured).
+///
+/// Time-to-first-token is NOT recorded: the engine + server path is
+/// non-streaming, so the first token arrives with the whole reply and
+/// there is nothing to measure. It stays absent rather than 0.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct RequestUsage {
+    pub prompt_tokens: u64,
+    pub completion_tokens: u64,
+    pub total_tokens: u64,
+    pub tok_per_sec: f64,
+    pub prompt_tok_per_sec: f64,
 }
 
 /// In-memory ring buffer of recent requests plus the live in-flight set.
@@ -127,9 +154,21 @@ impl ActivityLog {
             path: path.to_string(),
             status: None,
             duration_ms: None,
+            usage: None,
         };
         self.in_flight.lock().unwrap().insert(id, entry);
         id
+    }
+
+    /// Attaches token usage to an in-flight request (the route-level
+    /// usage hook: the chat route calls this once the engine answers,
+    /// before [Self::finish] moves the entry to the finished ring).
+    /// A no-op for an unknown or already-finished id — a route that
+    /// runs after its entry finished must not resurrect it.
+    pub fn attach_usage(&self, id: u64, usage: RequestUsage) {
+        if let Some(entry) = self.in_flight.lock().unwrap().get_mut(&id) {
+            entry.usage = Some(usage);
+        }
     }
 
     /// Moves an in-flight request to the finished ring buffer.
@@ -516,7 +555,7 @@ fn handle_request(mut request: Request, state: &AppState) {
         return;
     }
 
-    let result = route(&mut request, state, &path, &method, &url);
+    let result = route(&mut request, state, &path, &method, &url, activity.id);
     let response = match result {
         Ok(resp) => resp,
         Err(e) if e.downcast_ref::<BodyTooLarge>().is_some() => {
@@ -536,6 +575,10 @@ fn route(
     path: &str,
     method: &Method,
     url: &str,
+    // The in-flight activity id for this request (None when the feed
+    // does not record it — its own reads and shutdown wake-ups). The
+    // chat route attaches token usage to it (see below).
+    activity_id: Option<u64>,
 ) -> HttpResult {
     match (method.clone(), path) {
         (Method::Get, "/api/hardware") => {
@@ -751,7 +794,23 @@ fn route(
             } else {
                 reply.model.clone()
             };
-            let prompt_text = extract_prompt(&value);
+            // Route-level usage hook: the engine already parsed
+            // llama-server's `usage` + `timings` into the reply, so the
+            // activity entry gets real token counts + speeds without
+            // parsing a response body here. (First-token latency stays
+            // absent: this path is non-streaming.)
+            if let Some(id) = activity_id {
+                state.activity.attach_usage(
+                    id,
+                    RequestUsage {
+                        prompt_tokens: reply.prompt_tokens,
+                        completion_tokens: reply.tokens_generated,
+                        total_tokens: reply.prompt_tokens + reply.tokens_generated,
+                        tok_per_sec: reply.tok_per_sec,
+                        prompt_tok_per_sec: reply.prompt_tok_per_sec,
+                    },
+                );
+            }
             let resp = json!({
                 "id": format!("chatcmpl-vibe-{}", util::unix_now()),
                 "object": "chat.completion",
@@ -763,9 +822,9 @@ fn route(
                     "finish_reason": "stop",
                 }],
                 "usage": {
-                    "prompt_tokens": vibe_local_engine::microeval::tokenize(&prompt_text).len(),
+                    "prompt_tokens": reply.prompt_tokens,
                     "completion_tokens": reply.tokens_generated,
-                    "total_tokens": vibe_local_engine::microeval::tokenize(&prompt_text).len() as u64 + reply.tokens_generated,
+                    "total_tokens": reply.prompt_tokens + reply.tokens_generated,
                 },
             });
             Ok(json_response(
@@ -1068,27 +1127,6 @@ fn valid_job_id(id: &str) -> bool {
         && id
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-}
-
-fn extract_prompt(value: &serde_json::Value) -> String {
-    if let Some(messages) = value["messages"].as_array() {
-        let mut parts = Vec::new();
-        for m in messages {
-            let role = m["role"].as_str().unwrap_or("user");
-            // Multimodal arrays contribute their text parts only.
-            let content = match m["content"].as_str() {
-                Some(s) => s.to_string(),
-                None => vibe_local_engine::supervisor::extract_content_text(&m["content"]),
-            };
-            if role == "system" {
-                parts.push(format!("System: {content}"));
-            } else if role == "user" {
-                parts.push(content);
-            }
-        }
-        return parts.join("\n");
-    }
-    value["prompt"].as_str().unwrap_or("").to_string()
 }
 
 // ---------------------------------------------------------------------------
@@ -2049,5 +2087,117 @@ mod tests {
         // Newest first; the oldest kept entry is /probe/50.
         assert_eq!(entries[0]["path"].as_str().unwrap(), "/probe/149");
         assert_eq!(entries[99]["path"].as_str().unwrap(), "/probe/50");
+    }
+
+    #[test]
+    fn activity_attach_usage_lands_on_the_in_flight_entry() {
+        let log = ActivityLog::new();
+        let id = log.begin("POST", "/v1/chat/completions");
+        let other = log.begin("GET", "/api/status");
+        log.attach_usage(
+            id,
+            RequestUsage {
+                prompt_tokens: 6,
+                completion_tokens: 42,
+                total_tokens: 48,
+                tok_per_sec: 12.5,
+                prompt_tok_per_sec: 200.0,
+            },
+        );
+        // Unknown id: no-op, no panic, no entry created.
+        log.attach_usage(
+            999_999,
+            RequestUsage {
+                prompt_tokens: 1,
+                completion_tokens: 1,
+                total_tokens: 2,
+                tok_per_sec: 1.0,
+                prompt_tok_per_sec: 1.0,
+            },
+        );
+        log.finish(other, Some(200), 2);
+        log.finish(id, Some(200), 120);
+        let snap = log.snapshot();
+        let entries = snap["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 2);
+        // Newest first: the chat entry finished last.
+        let chat = &entries[0];
+        assert_eq!(chat["path"].as_str().unwrap(), "/v1/chat/completions");
+        assert_eq!(chat["usage"]["prompt_tokens"].as_u64().unwrap(), 6);
+        assert_eq!(chat["usage"]["completion_tokens"].as_u64().unwrap(), 42);
+        assert_eq!(chat["usage"]["total_tokens"].as_u64().unwrap(), 48);
+        assert!((chat["usage"]["tok_per_sec"].as_f64().unwrap() - 12.5).abs() < 1e-9);
+        assert!((chat["usage"]["prompt_tok_per_sec"].as_f64().unwrap() - 200.0).abs() < 1e-9);
+        // The status entry has no usage key at all (skip_serializing_if).
+        assert!(entries[1]["usage"].is_null());
+    }
+
+    #[test]
+    fn activity_attach_usage_after_finish_is_a_noop() {
+        let log = ActivityLog::new();
+        let id = log.begin("POST", "/v1/chat/completions");
+        log.finish(id, Some(200), 5);
+        log.attach_usage(
+            id,
+            RequestUsage {
+                prompt_tokens: 6,
+                completion_tokens: 42,
+                total_tokens: 48,
+                tok_per_sec: 12.5,
+                prompt_tok_per_sec: 200.0,
+            },
+        );
+        let snap = log.snapshot();
+        let entry = &snap["entries"].as_array().unwrap()[0];
+        assert!(entry["usage"].is_null());
+    }
+
+    #[test]
+    fn activity_log_records_chat_usage() {
+        let (handle, base) = test_state(false, None);
+        if vibe_local_engine::supervisor::find_llama_server(None, None).is_some() {
+            handle.shutdown();
+            return; // real llama-server present; builtin usage path not exercised
+        }
+        let _dir = load_tiny_model(&base, None);
+        let resp = ureq::post(&format!("{base}/v1/chat/completions"))
+            .set("Content-Type", "application/json")
+            .send_json(json!({"messages": [{"role": "user", "content": "What is 21 * 2?"}]}))
+            .unwrap();
+        assert_eq!(resp.status(), 200);
+        let body: serde_json::Value = resp.into_json().unwrap();
+        // The response usage and the logged usage agree (same reply).
+        let resp_prompt = body["usage"]["prompt_tokens"].as_u64().unwrap();
+        let resp_completion = body["usage"]["completion_tokens"].as_u64().unwrap();
+        assert!(resp_prompt > 0);
+        assert!(resp_completion > 0);
+        assert_eq!(
+            body["usage"]["total_tokens"].as_u64().unwrap(),
+            resp_prompt + resp_completion
+        );
+        let after = activity(&base);
+        let entries = after["entries"].as_array().unwrap();
+        let chat = entries
+            .iter()
+            .find(|e| e["path"].as_str() == Some("/v1/chat/completions"))
+            .expect("chat completion is logged");
+        assert_eq!(chat["status"].as_u64().unwrap(), 200);
+        assert_eq!(
+            chat["usage"]["prompt_tokens"].as_u64().unwrap(),
+            resp_prompt
+        );
+        assert_eq!(
+            chat["usage"]["completion_tokens"].as_u64().unwrap(),
+            resp_completion
+        );
+        assert_eq!(
+            chat["usage"]["total_tokens"].as_u64().unwrap(),
+            resp_prompt + resp_completion
+        );
+        assert!(chat["usage"]["tok_per_sec"].as_f64().unwrap() > 0.0);
+        // Builtin has no timed prompt pass: 0.0, and no first-token key.
+        assert_eq!(chat["usage"]["prompt_tok_per_sec"].as_f64().unwrap(), 0.0);
+        assert!(chat["usage"].get("first_token_ms").is_none());
+        handle.shutdown();
     }
 }

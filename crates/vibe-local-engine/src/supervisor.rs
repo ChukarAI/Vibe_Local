@@ -231,12 +231,69 @@ pub struct ChatReply {
     pub tokens_generated: u64,
     pub elapsed_secs: f64,
     pub tok_per_sec: f64,
+    /// Prompt tokens for this turn: llama-server's `usage.prompt_tokens`
+    /// when it reports one, else the same whitespace-token estimate the
+    /// builtin path uses (see [`parse_llama_chat_usage`]).
+    #[serde(default)]
+    pub prompt_tokens: u64,
+    /// Prompt-processing speed in tokens/second from llama-server's
+    /// `timings` (`prompt_n` / `prompt_ms`); 0.0 when the server reports
+    /// no timings (and always for the builtin fallback, which has no
+    /// timed prompt pass — it tokenizes, it does not process a prompt).
+    #[serde(default)]
+    pub prompt_tok_per_sec: f64,
     pub backend: String,
     pub engine: String,
     /// Path of the model that produced this reply (captured at inference
     /// time, so callers never need a racy follow-up status query).
     #[serde(default)]
     pub model: String,
+}
+
+/// Token usage + prompt speed out of a llama-server
+/// `/v1/chat/completions` response body.
+///
+/// llama-server answers non-streaming requests with
+/// `usage: {prompt_tokens, completion_tokens, total_tokens}` and
+/// `timings: {prompt_n, prompt_ms, predicted_n, predicted_ms, ...}`.
+/// Either object may be absent (older servers, error shapes), so both
+/// fall back honestly instead of failing the turn: prompt tokens fall
+/// back to the whitespace-token estimate of the flattened prompt text,
+/// prompt speed falls back to 0.0 (unknown, not zero-measured).
+///
+/// Time-to-first-token is NOT here and cannot be: this path is
+/// non-streaming (`"stream": false`), so the first token arrives with
+/// the whole reply. Measuring it needs a streaming engine + server
+/// path; the activity log records it as absent, never as 0.
+fn parse_llama_chat_usage(json: &serde_json::Value, prompt_text: &str) -> (u64, u64, f64) {
+    let completion = json["usage"]["completion_tokens"].as_u64().unwrap_or(0);
+    let prompt = json["usage"]["prompt_tokens"]
+        .as_u64()
+        .unwrap_or_else(|| tokenize(prompt_text).len() as u64);
+    let prompt_speed = match (
+        json["timings"]["prompt_n"].as_u64(),
+        json["timings"]["prompt_ms"].as_f64(),
+    ) {
+        (Some(n), Some(ms)) if ms > 0.0 => n as f64 / (ms / 1000.0),
+        _ => 0.0,
+    };
+    (prompt, completion, prompt_speed)
+}
+
+/// The builtin fallback's prompt text: `System: ...` + user turns,
+/// the same flatten the Vibe-Link server's `extract_prompt` uses, so
+/// the token estimate matches the server's `usage.prompt_tokens` for
+/// builtin replies.
+fn flatten_prompt_text(messages: &[ChatMessage]) -> String {
+    let mut parts = Vec::new();
+    for m in messages {
+        if m.role == "system" {
+            parts.push(format!("System: {}", m.content));
+        } else if m.role == "user" {
+            parts.push(m.content.clone());
+        }
+    }
+    parts.join("\n")
 }
 
 /// OpenAI-style chat message, passed through to llama-server unflattened.
@@ -1366,7 +1423,8 @@ fn chat_with(
     port: u16,
 ) -> anyhow::Result<ChatReply> {
     let start = Instant::now();
-    let (text, tokens) = if model.engine == "llama-server" {
+    // (reply text, completion tokens, prompt tokens, prompt tok/s).
+    let (text, tokens, prompt_tokens, prompt_speed) = if model.engine == "llama-server" {
         let url = format!("http://127.0.0.1:{port}/v1/chat/completions");
         // The model id for the Gemma 4 QAT overlay is the file stem of
         // the loaded model (e.g. `gemma-4-4b-it-qat-Q4_0`); the full
@@ -1386,25 +1444,20 @@ fn chat_with(
             .as_str()
             .unwrap_or("")
             .to_string();
-        let tokens = json["usage"]["completion_tokens"].as_u64().unwrap_or(0);
-        (text, tokens)
+        let (prompt_tokens, tokens, prompt_speed) =
+            parse_llama_chat_usage(&json, &flatten_prompt_text(messages));
+        (text, tokens, prompt_tokens, prompt_speed)
     } else {
         // Builtin fallback has no chat template: flatten like the Vibe-Link
         // server's extract_prompt (System: prefix + user turns). It is
         // deterministic, so the sampling fields cannot apply and are
         // ignored — never pretend it samples. It does honour max_tokens:
         // the reply is truncated to the token cap.
-        let mut parts = Vec::new();
-        for m in messages {
-            if m.role == "system" {
-                parts.push(format!("System: {}", m.content));
-            } else if m.role == "user" {
-                parts.push(m.content.clone());
-            }
-        }
-        let text = truncate_to_tokens(&micro.generate_text(&parts.join("\n")), max_tokens as usize);
+        let prompt_flat = flatten_prompt_text(messages);
+        let text = truncate_to_tokens(&micro.generate_text(&prompt_flat), max_tokens as usize);
         let tokens = tokenize(&text).len() as u64;
-        (text, tokens)
+        let prompt_tokens = tokenize(&prompt_flat).len() as u64;
+        (text, tokens, prompt_tokens, 0.0)
     };
     let elapsed = start.elapsed().as_secs_f64();
     let text = if strip { strip_think(&text) } else { text };
@@ -1421,6 +1474,8 @@ fn chat_with(
         },
         text,
         tokens_generated: tokens,
+        prompt_tokens,
+        prompt_tok_per_sec: prompt_speed,
         elapsed_secs: elapsed,
         backend: model.req.backend.clone(),
         engine: model.engine.clone(),
@@ -2230,6 +2285,85 @@ mod tests {
             reply.text
         );
         assert_eq!(reply.tokens_generated, tokenize(&reply.text).len() as u64);
+        engine.shutdown();
+    }
+
+    #[test]
+    fn parse_llama_chat_usage_reads_usage_and_timings() {
+        let json = serde_json::json!({
+            "usage": {"prompt_tokens": 17, "completion_tokens": 42, "total_tokens": 59},
+            "timings": {"prompt_n": 17, "prompt_ms": 85.0, "predicted_n": 42, "predicted_ms": 4200.0},
+        });
+        let (prompt, completion, prompt_speed) =
+            parse_llama_chat_usage(&json, "fallback text here");
+        assert_eq!(prompt, 17);
+        assert_eq!(completion, 42);
+        assert!((prompt_speed - 200.0).abs() < 1e-6, "got {prompt_speed}");
+    }
+
+    #[test]
+    fn parse_llama_chat_usage_falls_back_without_usage_or_timings() {
+        // No usage object: prompt tokens fall back to the whitespace
+        // estimate of the prompt text; no timings: prompt speed is 0.0
+        // (unknown), never a fabricated measurement.
+        let json = serde_json::json!({"choices": []});
+        let (prompt, completion, prompt_speed) =
+            parse_llama_chat_usage(&json, "one two three four");
+        assert_eq!(prompt, 4);
+        assert_eq!(completion, 0);
+        assert_eq!(prompt_speed, 0.0);
+        // Timings present but prompt_ms is 0: still 0.0, no division.
+        let json = serde_json::json!({
+            "usage": {"prompt_tokens": 9, "completion_tokens": 3},
+            "timings": {"prompt_n": 9, "prompt_ms": 0.0},
+        });
+        let (prompt, completion, prompt_speed) = parse_llama_chat_usage(&json, "ignored");
+        assert_eq!((prompt, completion, prompt_speed), (9, 3, 0.0));
+    }
+
+    #[test]
+    fn builtin_chat_reply_carries_prompt_tokens() {
+        if find_llama_server(None, None).is_some() {
+            return; // builtin-only assertion
+        }
+        let engine = Engine::start(EngineConfig::default());
+        let dir = tempfile::tempdir().unwrap();
+        let model_path = dir.path().join("tiny-Q4_K_M.gguf");
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&vibe_local_core::gguf::GGUF_MAGIC.to_le_bytes());
+        bytes.extend_from_slice(&3u32.to_le_bytes());
+        bytes.extend_from_slice(&0u64.to_le_bytes());
+        bytes.extend_from_slice(&1u64.to_le_bytes());
+        let key = b"general.architecture";
+        bytes.extend_from_slice(&(key.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(key);
+        bytes.extend_from_slice(&8u32.to_le_bytes());
+        let val = b"llama";
+        bytes.extend_from_slice(&(val.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(val);
+        std::fs::write(&model_path, bytes).unwrap();
+        engine
+            .load(LoadRequest {
+                path: model_path.to_string_lossy().into_owned(),
+                ..req_for(0, 0, "cpu")
+            })
+            .unwrap();
+        let reply = engine
+            .chat_messages_with_sampling(
+                vec![ChatMessage::text("user", "What is 21 * 2?")],
+                true,
+                128,
+                SamplingParams::default(),
+            )
+            .unwrap();
+        assert_eq!(reply.engine, "builtin-microeval");
+        // "What is 21 * 2?" tokenizes to What/is/21/*/2/? — 6 tokens
+        // (the estimator emits each punctuation char as its own token).
+        assert_eq!(reply.prompt_tokens, 6);
+        // The builtin has no timed prompt pass: unknown, reported 0.0.
+        assert_eq!(reply.prompt_tok_per_sec, 0.0);
+        assert!(reply.tokens_generated > 0);
+        assert!(reply.tok_per_sec > 0.0);
         engine.shutdown();
     }
 

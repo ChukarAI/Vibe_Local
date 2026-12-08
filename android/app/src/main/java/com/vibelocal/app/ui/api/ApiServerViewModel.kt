@@ -17,6 +17,27 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
+/** Token usage attached to a chat-completion entry by the server's usage hook. */
+data class ApiUsage(
+    val promptTokens: Long,
+    val completionTokens: Long,
+    val totalTokens: Long,
+    /** Generation speed in tokens/second. */
+    val tokPerSec: Double,
+    /** Prompt-processing speed in tokens/second; 0.0 when unmeasured. */
+    val promptTokPerSec: Double,
+) {
+    companion object {
+        fun fromJson(o: JSONObject): ApiUsage = ApiUsage(
+            promptTokens = o.optLong("prompt_tokens"),
+            completionTokens = o.optLong("completion_tokens"),
+            totalTokens = o.optLong("total_tokens"),
+            tokPerSec = o.optDouble("tok_per_sec"),
+            promptTokPerSec = o.optDouble("prompt_tok_per_sec"),
+        )
+    }
+}
+
 /** One recorded request in the Vibe-Link activity log (`GET /api/activity`). */
 data class ApiActivityEntry(
     val id: Long,
@@ -27,6 +48,8 @@ data class ApiActivityEntry(
     val status: Int?,
     /** Handler time in ms; null while in flight. */
     val durationMs: Long?,
+    /** Token usage for chat completions; null for other routes / in flight. */
+    val usage: ApiUsage?,
 ) {
     companion object {
         fun fromJson(o: JSONObject): ApiActivityEntry = ApiActivityEntry(
@@ -36,6 +59,7 @@ data class ApiActivityEntry(
             path = o.optString("path"),
             status = if (o.isNull("status")) null else o.optInt("status"),
             durationMs = if (o.isNull("duration_ms")) null else o.optLong("duration_ms"),
+            usage = o.optJSONObject("usage")?.let { ApiUsage.fromJson(it) },
         )
     }
 }
