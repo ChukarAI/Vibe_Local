@@ -381,6 +381,25 @@
     <string name="hub_view_hf">View on Hugging Face</string>
     <string name="hub_hf_title">Search more on Hugging Face</string>
 
+    <!-- Downloads (installed inventory, §2.6) -->
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_storage_title">Storage</string>
+    <string name="downloads_storage_total">Total storage</string>
+    <string name="downloads_storage_items">Downloaded items</string>
+    <string name="downloads_storage_free">Free space</string>
+    <string name="downloads_engines_note">Engine builds not included.</string>
+    <string name="downloads_search_hint">Search downloads…</string>
+    <string name="downloads_filter_all">All downloads</string>
+    <string name="downloads_filter_local">Local models</string>
+    <string name="downloads_filter_active">In progress</string>
+    <string name="downloads_empty">Nothing downloaded yet. Models, media models and engines you download appear here.</string>
+    <string name="downloads_no_match">No downloads match your search.</string>
+    <string name="downloads_blocked">Its download is running or paused. Cancel it first.</string>
+    <string name="downloads_copy_id">Copy model ID</string>
+    <string name="downloads_remove_title">Remove %1$s?</string>
+    <string name="downloads_remove_body">It will be deleted from this device. You can download it again later.</string>
+    <string name="downloads_removed">%1$s removed</string>
+
     <!-- Models -->
     <string name="models_title">Models</string>
     <string name="models_ready_title">Ready to use</string>
