@@ -129,7 +129,18 @@ class AgentWorkspace(private val dataDirs: DataDirManager) {
             throw IllegalArgumentException("threadId must be a safe single path component")
         }
         val root = File(File(defaultWorkspaceDir(), CHAT_DIR), threadId)
-        for (dir in listOf(root, File(root, ".tmp"), File(root, ".packages"), File(root, ".bun"), File(root, ".atomic"))) {
+        // Legacy rename (Wave I): the agent state dir was `.atomic`
+        // (the reference app's name); it is now `.vibe-local`. The app
+        // was only ever installed as a debug APK, so a best-effort
+        // one-time rename of the old dir is enough — if it fails (or
+        // the old dir never existed) the new dir is simply created
+        // empty and nothing reads the old path afterwards.
+        val legacyAtomicDir = File(root, ".atomic")
+        val vibeLocalDir = File(root, ".vibe-local")
+        if (legacyAtomicDir.isDirectory && !vibeLocalDir.exists()) {
+            legacyAtomicDir.renameTo(vibeLocalDir)
+        }
+        for (dir in listOf(root, File(root, ".tmp"), File(root, ".packages"), File(root, ".bun"), vibeLocalDir)) {
             try {
                 dir.mkdirs()
             } catch (e: Exception) {
