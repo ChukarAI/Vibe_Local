@@ -115,6 +115,21 @@ class AppPrefs(context: Context) {
         get() = sp.getString(KEY_PROXY_URL, "") ?: ""
         set(value) = sp.edit().putString(KEY_PROXY_URL, value.trim()).apply()
 
+    /**
+     * Preload the last used model on startup (Settings → General).
+     * Off by default, so the app opens fast (the reference's General
+     * page carries the same switch with the same default).
+     */
+    var preloadLastModel: Boolean
+        get() = sp.getBoolean(KEY_PRELOAD_LAST_MODEL, false)
+        set(value) = sp.edit().putBoolean(KEY_PRELOAD_LAST_MODEL, value).apply()
+
+    /** Path of the model that loaded most recently; null = none yet.
+     * Written on every successful load, read only by the preload. */
+    var lastLoadedModelPath: String?
+        get() = sp.getString(KEY_LAST_LOADED_MODEL, null)?.takeIf { it.isNotBlank() }
+        set(value) = sp.edit().putString(KEY_LAST_LOADED_MODEL, value).apply()
+
     /** Clears every stored preference back to its default. Model files,
      * chats, assistants and downloads are untouched. */
     fun resetToDefaults() {
@@ -193,6 +208,8 @@ class AppPrefs(context: Context) {
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_ATTACHMENTS_ENABLED = "attachments_enabled"
         private const val KEY_PROXY_URL = "proxy_url"
+        private const val KEY_PRELOAD_LAST_MODEL = "preload_last_model"
+        private const val KEY_LAST_LOADED_MODEL = "last_loaded_model"
         private const val KEY_DEFAULT_N_BATCH = "default_n_batch"
         private const val KEY_DEFAULT_N_UBATCH = "default_n_ubatch"
         private const val KEY_DEFAULT_N_THREADS = "default_n_threads"

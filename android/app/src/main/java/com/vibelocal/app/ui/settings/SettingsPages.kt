@@ -79,6 +79,26 @@ fun GeneralPage(state: SettingsUiState, viewModel: SettingsViewModel) {
                     stringResource(R.string.settings_version),
                     state.appVersion,
                 )
+                KeyValueRow(
+                    stringResource(R.string.settings_engine),
+                    stringResource(R.string.settings_provider_detail_engine_value),
+                )
+            }
+        }
+        item {
+            SectionCard(title = stringResource(R.string.settings_preload_title)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.settings_preload_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = state.preloadLastModel,
+                        onCheckedChange = viewModel::setPreloadLastModel,
+                    )
+                }
             }
         }
         item {
@@ -554,6 +574,22 @@ fun InterfacePage(state: SettingsUiState, viewModel: SettingsViewModel) {
                 }
             }
         }
+        item {
+            SectionCard(title = stringResource(R.string.settings_interface_reset_title)) {
+                Text(
+                    text = stringResource(R.string.settings_interface_reset_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(onClick = {
+                    viewModel.setThemeMode(ThemeMode.AUTO)
+                    viewModel.setShowMemoryUsage(false)
+                    restartActivity(context)
+                }) {
+                    Text(stringResource(R.string.settings_interface_reset))
+                }
+            }
+        }
     }
 }
 
@@ -616,6 +652,8 @@ fun ShortcutsPage() {
                 KeyValueRow(stringResource(R.string.settings_shortcut_new_chat), "Ctrl + N")
                 KeyValueRow(stringResource(R.string.settings_shortcut_new_project), "Ctrl + Shift + N")
                 KeyValueRow(stringResource(R.string.settings_shortcut_sidebar), "Ctrl + B")
+                KeyValueRow(stringResource(R.string.settings_shortcut_zoom_in), "Ctrl + +")
+                KeyValueRow(stringResource(R.string.settings_shortcut_zoom_out), "Ctrl + -")
                 KeyValueRow(stringResource(R.string.settings_shortcut_send), "Enter")
                 KeyValueRow(stringResource(R.string.settings_shortcut_new_line), "Shift + Enter")
                 KeyValueRow(stringResource(R.string.settings_shortcut_search), "Ctrl + K")

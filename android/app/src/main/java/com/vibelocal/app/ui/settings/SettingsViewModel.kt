@@ -48,6 +48,8 @@ data class SettingsUiState(
     val appVersion: String = "?",
     val attachmentsEnabled: Boolean = true,
     val proxyUrl: String = "",
+    /** Load the last used model on startup (Settings → General). */
+    val preloadLastModel: Boolean = false,
     /** False while the native library failed to load (HTTP fallback). */
     val nativeAvailable: Boolean = false,
 )
@@ -80,6 +82,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             appVersion = readAppVersion(container),
             attachmentsEnabled = container.prefs.attachmentsEnabled,
             proxyUrl = container.prefs.proxyUrl,
+            preloadLastModel = container.prefs.preloadLastModel,
             nativeAvailable = container.repository.nativeAvailable,
         ),
     )
@@ -129,10 +132,16 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 themeMode = container.prefs.themeMode,
                 attachmentsEnabled = container.prefs.attachmentsEnabled,
                 proxyUrl = container.prefs.proxyUrl,
+                preloadLastModel = container.prefs.preloadLastModel,
                 nativeAvailable = container.repository.nativeAvailable,
             )
         }
         refreshModels()
+    }
+
+    fun setPreloadLastModel(value: Boolean) {
+        container.prefs.preloadLastModel = value
+        _state.update { it.copy(preloadLastModel = value) }
     }
 
     /** Theme (Settings → Interface). The caller recreates the activity

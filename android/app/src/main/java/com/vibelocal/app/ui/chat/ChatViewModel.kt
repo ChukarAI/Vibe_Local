@@ -102,6 +102,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     init {
         refreshModels()
+        preloadLastModel()
         viewModelScope.launch {
             container.idleTimer.timeoutSecs.collect { secs ->
                 _state.update { it.copy(idleTimeoutSecs = secs) }
@@ -128,6 +129,20 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 ?: metas.firstOrNull()
             if (latest != null) openSession(latest.id) else newChat()
         }
+    }
+
+    /**
+     * Settings → General: load the last used model on startup when the
+     * user opted in (off by default, so the app opens fast). The memory
+     * and thermal guards in [loadSelected] still apply, and a model
+     * that is no longer on disk is simply skipped.
+     */
+    private fun preloadLastModel() {
+        if (!container.prefs.preloadLastModel) return
+        val path = container.prefs.lastLoadedModelPath ?: return
+        if (_state.value.models.none { it.path == path }) return
+        selectModel(path)
+        loadSelected()
     }
 
     fun refreshModels() {
@@ -422,6 +437,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 onSuccess = {
                     container.idleTimer.arm()
                     container.idleTimer.touch()
+                    container.prefs.lastLoadedModelPath = model.path
                     _state.update { it.copy(loadingModel = false) }
                     refreshStatus()
                     // Reply gate: a message held while no model was
