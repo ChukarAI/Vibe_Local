@@ -11,6 +11,7 @@ members = [
     "crates/vibe-local-download",
     "crates/vibe-local-agent",
     "crates/vibe-local-embedding",
+    "crates/vibe-local-decision",
 ]
 
 [workspace.package]
@@ -45,6 +46,7 @@ vibe-local-cluster = { path = "crates/vibe-local-cluster" }
 vibe-local-types = { path = "crates/vibe-local-types" }
 vibe-local-sampling = { path = "crates/vibe-local-sampling" }
 vibe-local-embedding = { path = "crates/vibe-local-embedding" }
+vibe-local-decision = { path = "crates/vibe-local-decision" }
 
 [profile.release]
 lto = "thin"
