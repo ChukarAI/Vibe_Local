@@ -28,8 +28,14 @@ android {
         // (INSTALL_FAILED_UPDATE_INCOMPATIBLE). Debug-only credentials:
         // storePassword/keyPassword "android", alias "androiddebugkey".
         // NEVER use this keystore for a release build.
-        debug {
-            storeFile = file("debug.keystore")
+        // NOTE: there is no `debug { }` shorthand for signingConfigs in the
+        // Kotlin DSL — the only `debug(...)` the compiler sees here is the
+        // buildTypes one, so `debug { }` fails with "receiver type mismatch"
+        // (CI run 48191934720). AGP pre-creates a "debug" signing config;
+        // configure it with getByName. The keystore lives at
+        // android/debug.keystore, one level up from this module dir.
+        getByName("debug") {
+            storeFile = file("../debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
