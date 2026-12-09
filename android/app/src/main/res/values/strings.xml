@@ -878,7 +878,7 @@
     <!-- Navigation drawer -->
     <string name="drawer_new_chat">New chat</string>
     <string name="drawer_temporary_chat">Temporary chat</string>
-    <string name="drawer_history_title">Chats</string>
+    <string name="drawer_chat_history">Chat history</string>
     <string name="drawer_done">Done</string>
     <string name="drawer_select">Select</string>
     <string name="drawer_select_all">Select all</string>
