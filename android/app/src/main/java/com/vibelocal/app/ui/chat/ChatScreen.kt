@@ -1,7 +1,6 @@
 package com.vibelocal.app.ui.chat
 
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,37 +27,39 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -67,26 +68,25 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
-import com.vibelocal.app.ui.theme.statusOkColor
-import com.vibelocal.app.ui.theme.vibeSwitchColors
 import com.vibelocal.app.core.ChatMessage
 import com.vibelocal.app.core.ChatRoles
 import com.vibelocal.app.data.Pal
+import androidx.annotation.DrawableRes
 import androidx.compose.material3.MaterialTheme
 import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.PalColorDot
 import com.vibelocal.app.ui.common.SectionCard
 
-import kotlinx.coroutines.launch
 
 /**
- * Chat: model loading, a pal header, the message list, and the composer.
- *
- * Long-press a message for copy / regenerate (assistant) / edit / delete.
- * The ⋮ menu holds generation settings, rename, duplicate, export and
- * delete for the current session. Image attach (up to 5) sends the images
- * as content parts to a vision-capable model (mmproj loaded); without one
- * the engine answers from text only.
+ * Chat: the message list, the centered greeting, and the single-pill
+ * composer. The top bar holds the drawer button and the voice-output
+ * button in bordered circles around the centered model-picker pill —
+ * there is no ⋮ menu on this screen: generation and model settings
+ * live in the model picker sheet, and rename / duplicate / export /
+ * delete live in the Chats long-press menu. Image attach (up to 5)
+ * sends the images as content parts to a vision-capable model (mmproj
+ * loaded); without one the engine answers from text only.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -101,21 +101,15 @@ fun ChatScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lanState by viewModel.lanState.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
 
-    var menuExpanded by remember { mutableStateOf(false) }
     var pickerSheet by remember { mutableStateOf(false) }
     var settingsSheet by remember { mutableStateOf(false) }
     var modelSettingsSheet by remember { mutableStateOf(false) }
-    var renameDialog by remember { mutableStateOf(false) }
-    var exportDialog by remember { mutableStateOf(false) }
-    var deleteDialog by remember { mutableStateOf(false) }
     var editingIndex by remember { mutableStateOf<Int?>(null) }
     // Typed text survives rotation (remember would lose it).
     var editingText by rememberSaveable { mutableStateOf("") }
-    var exportText by remember { mutableStateOf<String?>(null) }
     var input by rememberSaveable { mutableStateOf("") }
 
     // Re-read prefs changed on other screens (Settings, Models) each time
@@ -141,91 +135,44 @@ fun ChatScreen(
         }
     }
 
-    BackHandler(enabled = menuExpanded) { menuExpanded = false }
-
     Column(modifier = modifier.fillMaxSize().imePadding().padding(12.dp)) {
-        // Home top bar (redesign): hamburger left, model-picker pill
-        // centre, speaker right. The pill shows the loaded model, the
-        // selected model, or "Select Model", and opens the existing
-        // model+pal picker sheet. The session title no longer sits here
-        // — the session is named in the drawer history and renamed from
-        // the ⋮ menu, which stays at the far right: it is the only
-        // access to generation / model settings on this screen.
+        // Home top bar (redesign): hamburger left and speaker right,
+        // each in a bordered circle, with the model-picker pill centred
+        // between them. The pill shows the loaded model, the selected
+        // model, or "Select Model", and opens the model+pal picker
+        // sheet — which also holds the model status, load/unload, the
+        // think toggle, and generation / model settings. The session
+        // title no longer sits here: the session is named in the
+        // drawer history and renamed from the Chats long-press menu.
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onOpenDrawer) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_keyline_panel_left),
-                    contentDescription = stringResource(R.string.chat_open_menu),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-            }
+            CircleIconButton(
+                iconRes = R.drawable.ic_keyline_panel_left,
+                contentDescription = stringResource(R.string.chat_open_menu),
+                onClick = onOpenDrawer,
+            )
             val loadedName = state.status?.loadedModel
             val selectedName = state.models.firstOrNull { it.path == state.selectedPath }?.name
             ModelPill(
                 label = loadedName ?: selectedName ?: stringResource(R.string.chat_select_model),
                 onClick = { pickerSheet = true },
-                modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             )
             // Voice output (TTS): no engine yet — an honest toast, never
             // a dead button or a fake working state.
-            IconButton(onClick = {
-                Toast.makeText(
-                    context,
-                    R.string.chat_voice_output_unavailable,
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_keyline_volume),
-                    contentDescription = stringResource(R.string.chat_voice_output),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            Box {
-                IconButton(onClick = { menuExpanded = true }) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_keyline_more_vertical),
-                        contentDescription = stringResource(R.string.chat_more),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chat_menu_generation)) },
-                        onClick = { menuExpanded = false; settingsSheet = true },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chat_menu_model_settings)) },
-                        onClick = { menuExpanded = false; modelSettingsSheet = true },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chat_menu_rename)) },
-                        onClick = { menuExpanded = false; renameDialog = true },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chat_menu_duplicate)) },
-                        onClick = {
-                            menuExpanded = false
-                            state.currentSessionId?.let { viewModel.duplicateSession(it) }
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chat_menu_export_markdown)) },
-                        onClick = { menuExpanded = false; exportDialog = true },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chat_menu_delete)) },
-                        onClick = { menuExpanded = false; deleteDialog = true },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chat_menu_settings)) },
-                        onClick = { menuExpanded = false; onNavigateSettings() },
-                    )
-                }
-            }
+            CircleIconButton(
+                iconRes = R.drawable.ic_keyline_volume,
+                contentDescription = stringResource(R.string.chat_voice_output),
+                onClick = {
+                    Toast.makeText(
+                        context,
+                        R.string.chat_voice_output_unavailable,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
+            )
         }
 
         // Temporary chat (spec §2.2): the transcript is never saved. The
@@ -259,25 +206,11 @@ fun ChatScreen(
             }
         }
 
-        if (state.models.isEmpty()) {
-            SectionCard(title = stringResource(R.string.chat_no_models_title)) {
-                Text(stringResource(R.string.chat_no_models_body))
-                Spacer(Modifier.height(8.dp))
-                Button(onClick = onNavigateModels) {
-                    Text(stringResource(R.string.chat_no_models_browse))
-                }
-            }
-        } else {
-            ModelBar(
-                state = state,
-                onSelect = viewModel::selectModel,
-                onLoad = viewModel::loadSelected,
-                onUnload = viewModel::unload,
-                onToggleStripThink = viewModel::toggleStripThink,
-                onNavigateModels = onNavigateModels,
-            )
-        }
-
+        // No model card, no model bar, no status line in this column:
+        // the reference layout keeps the empty state clean and centred,
+        // so model controls and status live in the model picker sheet
+        // (opened from the pill above), and no-models guidance is
+        // reached from there via Manage models.
         if (state.loadError != null) {
             Text(
                 text = state.loadError!!,
@@ -375,34 +308,14 @@ fun ChatScreen(
                 ).show()
             },
         )
-
-        val status = state.status
-        if (status != null) {
-            Text(
-                text = stringResource(
-                    R.string.chat_status_line,
-                    status.loadedModel ?: stringResource(R.string.chat_no_model_loaded),
-                    status.backend ?: stringResource(R.string.common_not_available),
-                    status.engine ?: stringResource(R.string.common_not_available),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-        }
-        if (lanState.enabled) {
-            Text(
-                text = stringResource(R.string.chat_lan_on, lanState.port),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 
     if (pickerSheet) {
         ModelPalPickerSheet(
             state = state,
             pals = state.pals,
+            lanEnabled = lanState.enabled,
+            lanPort = lanState.port,
             onSelectModel = { path ->
                 viewModel.selectModel(path)
                 pickerSheet = false
@@ -411,6 +324,11 @@ fun ChatScreen(
                 viewModel.setPal(pal)
                 pickerSheet = false
             },
+            onLoadModel = viewModel::loadSelected,
+            onUnloadModel = viewModel::unload,
+            onToggleStripThink = viewModel::toggleStripThink,
+            onOpenGenerationSettings = { pickerSheet = false; settingsSheet = true },
+            onOpenModelSettings = { pickerSheet = false; modelSettingsSheet = true },
             onManagePals = {
                 pickerSheet = false
                 onNavigatePals()
@@ -457,100 +375,6 @@ fun ChatScreen(
             onDismiss = { settingsSheet = false },
         )
     }
-
-    if (renameDialog) {
-        var title by rememberSaveable { mutableStateOf(state.sessionTitle) }
-        AlertDialog(
-            onDismissRequest = { renameDialog = false },
-            title = { Text(stringResource(R.string.chat_rename_title)) },
-            text = {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.currentSessionId?.let { viewModel.renameSession(it, title) }
-                    renameDialog = false
-                }) { Text(stringResource(R.string.common_save)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { renameDialog = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            },
-        )
-    }
-
-    if (exportDialog) {
-        AlertDialog(
-            onDismissRequest = { exportDialog = false },
-            title = { Text(stringResource(R.string.chat_export_title)) },
-            text = { Text(stringResource(R.string.chat_export_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    exportDialog = false
-                    scope.launch {
-                        val id = state.currentSessionId ?: return@launch
-                        exportText = viewModel.exportSessionMarkdown(id)
-                    }
-                }) { Text(stringResource(R.string.common_export)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { exportDialog = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            },
-        )
-    }
-
-    if (deleteDialog) {
-        AlertDialog(
-            onDismissRequest = { deleteDialog = false },
-            title = { Text(stringResource(R.string.chat_delete_title)) },
-            text = { Text(stringResource(R.string.chat_delete_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    deleteDialog = false
-                    state.currentSessionId?.let { viewModel.deleteSession(it) }
-                }) { Text(stringResource(R.string.chat_delete_confirm)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteDialog = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            },
-        )
-    }
-
-    exportText?.let { text ->
-        AlertDialog(
-            onDismissRequest = { exportText = null },
-            title = { Text(stringResource(R.string.chat_export_title)) },
-            text = {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = {},
-                    readOnly = true,
-                    modifier = Modifier.fillMaxWidth().height(240.dp),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    onShareText(text)
-                    exportText = null
-                }) { Text(stringResource(R.string.common_share)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { exportText = null }) {
-                    Text(stringResource(R.string.common_close))
-                }
-            },
-        )
-    }
 }
 
 @Composable
@@ -572,13 +396,27 @@ private fun PalChip(pal: Pal, onClear: () -> Unit, modifier: Modifier = Modifier
 }
 
 /**
- * Home empty state (redesign): the centered greeting only. The type is
- * the app's headlineMedium token (24sp SemiBold) — the reference's
- * light-weight greeting is not reproducible here because the project
- * ships no Light face, and synthesising one from SemiBold would
- * distort it. No mascot, no Upgrade Plan pill, no suggested-prompt
- * chips — the pal's prompts stay in the pal itself.
+ * Home empty state (redesign): the centered greeting only. The type
+ * is the app's headlineMedium scale (24sp) in Inter Light: the
+ * bundled `inter_variable.ttf` is a variable font whose wght axis
+ * spans 100–900, so Light (300) is a real face in the file, not a
+ * synthesis — it is registered here because the shared Type.kt
+ * families only register Normal and heavier. No mascot, no Upgrade
+ * Plan pill, no suggested-prompt chips — the pal's prompts stay in
+ * the pal itself.
  */
+@OptIn(ExperimentalTextApi::class)
+private val InterLightDisplay = FontFamily(
+    Font(
+        resId = R.font.inter_variable,
+        weight = FontWeight.Light,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(FontWeight.Light.weight),
+            FontVariation.Setting("opsz", 32f),
+        ),
+    ),
+)
+
 @Composable
 private fun HomeGreeting(modifier: Modifier = Modifier) {
     Column(
@@ -588,10 +426,43 @@ private fun HomeGreeting(modifier: Modifier = Modifier) {
     ) {
         Text(
             text = stringResource(R.string.chat_home_greeting),
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineMedium.copy(
+                fontFamily = InterLightDisplay,
+                fontWeight = FontWeight.Light,
+            ),
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+/**
+ * One of the two top-bar circles (drawer, voice output): a 44 dp
+ * bordered circle matching the model pill's height, so the row stays
+ * balanced — circle, pill, circle.
+ */
+@Composable
+private fun CircleIconButton(
+    @DrawableRes iconRes: Int,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.size(44.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(22.dp),
+            )
+        }
     }
 }
 
@@ -619,65 +490,6 @@ private fun ModelPill(label: String, onClick: () -> Unit, modifier: Modifier = M
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
         )
-    }
-}
-
-@Composable
-private fun ModelBar(
-    state: ChatUiState,
-    onSelect: (String) -> Unit,
-    onLoad: () -> Unit,
-    onUnload: () -> Unit,
-    onToggleStripThink: () -> Unit,
-    onNavigateModels: () -> Unit,
-) {
-    // A compact inline model picker (full management lives on Models).
-    var expanded by remember { mutableStateOf(false) }
-    val selected = state.models.firstOrNull { it.path == state.selectedPath }
-    SectionCard(title = stringResource(R.string.chat_model_title)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.weight(1f)) {
-                TextButton(onClick = { expanded = true }) {
-                    Text(selected?.name ?: stringResource(R.string.chat_pick_model))
-                }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    state.models.forEach { model ->
-                        DropdownMenuItem(
-                            text = { Text(model.name) },
-                            onClick = { expanded = false; onSelect(model.path) },
-                        )
-                    }
-                }
-            }
-            if (state.loadingModel) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp))
-            } else {
-                Button(onClick = onLoad) { Text(stringResource(R.string.chat_load)) }
-                Spacer(Modifier.width(8.dp))
-                TextButton(onClick = onNavigateModels) {
-                    Text(stringResource(R.string.chat_manage))
-                }
-            }
-        }
-        val status = state.status
-        if (status?.loadedModel != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.chat_loaded, status.loadedModel),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = statusOkColor(),
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onUnload) { Text(stringResource(R.string.chat_unload)) }
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.chat_strip_think),
-                modifier = Modifier.weight(1f),
-            )
-            Switch(checked = state.stripThink, onCheckedChange = { onToggleStripThink() }, colors = vibeSwitchColors())
-        }
     }
 }
 
@@ -1057,6 +869,15 @@ private fun AttachmentRow(images: List<AttachedImage>, onRemove: (Int) -> Unit) 
     }
 }
 
+/**
+ * The composer is ONE pill: a rounded surface holding the attach
+ * button in a filled circle, a borderless text field, and the right
+ * slot in a filled circle — mic while the input is empty (voice
+ * input is not available yet, so it toasts honestly), the send icon
+ * once there is text to send, Stop while a reply is streaming. No
+ * separate Send/Stop button. Sending goes through the same `onSend`
+ * path as before, including the keyboard Send action.
+ */
 @Composable
 private fun Composer(
     input: String,
@@ -1067,43 +888,83 @@ private fun Composer(
     onAttach: () -> Unit,
     onVoiceInput: () -> Unit,
 ) {
-    Row(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 2.dp,
     ) {
-        IconButton(onClick = onAttach) {
-            Icon(
-                painter = painterResource(R.drawable.ic_keyline_plus),
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ComposerCircle(
+                iconRes = R.drawable.ic_keyline_plus,
                 contentDescription = stringResource(R.string.chat_attach),
-                tint = MaterialTheme.colorScheme.onSurface,
+                onClick = onAttach,
             )
-        }
-        OutlinedTextField(
-            value = input,
-            onValueChange = onInputChange,
-            modifier = Modifier.weight(1f),
-            placeholder = { Text(stringResource(R.string.chat_input_hint)) },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { onSend() }),
-            maxLines = 5,
-            shape = RoundedCornerShape(24.dp),
-        )
-        // Voice input (mic): no engine yet — an honest toast, never a
-        // dead button or a fake working state.
-        IconButton(onClick = onVoiceInput) {
-            Icon(
-                painter = painterResource(R.drawable.ic_keyline_mic),
-                contentDescription = stringResource(R.string.chat_voice_input),
-                tint = MaterialTheme.colorScheme.onSurface,
+            TextField(
+                value = input,
+                onValueChange = onInputChange,
+                modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                placeholder = { Text(stringResource(R.string.chat_input_hint)) },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { onSend() }),
+                maxLines = 5,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    disabledContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent,
+                ),
             )
-        }
-        Spacer(Modifier.width(8.dp))
-        if (sending) {
-            Button(onClick = onStop) { Text(stringResource(R.string.chat_stop)) }
-        } else {
-            Button(onClick = onSend, enabled = input.isNotBlank()) {
-                Text(stringResource(R.string.chat_send))
+            // Voice input (mic): no engine yet — an honest toast, never
+            // a dead button or a fake working state.
+            when {
+                sending -> ComposerCircle(
+                    iconRes = R.drawable.ic_keyline_circle_stop,
+                    contentDescription = stringResource(R.string.chat_stop),
+                    onClick = onStop,
+                )
+                input.isNotBlank() -> ComposerCircle(
+                    iconRes = R.drawable.ic_keyline_send,
+                    contentDescription = stringResource(R.string.chat_send),
+                    onClick = onSend,
+                )
+                else -> ComposerCircle(
+                    iconRes = R.drawable.ic_keyline_mic,
+                    contentDescription = stringResource(R.string.chat_voice_input),
+                    onClick = onVoiceInput,
+                )
             }
+        }
+    }
+}
+
+/** A filled 40 dp circle inside the composer pill. */
+@Composable
+private fun ComposerCircle(
+    @DrawableRes iconRes: Int,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.size(40.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 }
