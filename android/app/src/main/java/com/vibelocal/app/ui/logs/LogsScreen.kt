@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
+import com.vibelocal.app.ui.common.ScreenTopBar
 import com.vibelocal.app.ui.theme.statusWarningColor
 import com.vibelocal.app.ui.theme.vibeSwitchColors
 
