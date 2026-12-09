@@ -149,7 +149,7 @@ fun ChatScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CircleIconButton(
-                iconRes = R.drawable.ic_keyline_panel_left,
+                iconRes = R.drawable.ic_keyline_menu,
                 contentDescription = stringResource(R.string.chat_open_menu),
                 onClick = onOpenDrawer,
             )
@@ -163,7 +163,7 @@ fun ChatScreen(
             // Voice output (TTS): no engine yet — an honest toast, never
             // a dead button or a fake working state.
             CircleIconButton(
-                iconRes = R.drawable.ic_keyline_volume,
+                iconRes = R.drawable.ic_keyline_volume_x,
                 contentDescription = stringResource(R.string.chat_voice_output),
                 onClick = {
                     Toast.makeText(

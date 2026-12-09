@@ -82,10 +82,12 @@ exactly as the spec directs):
   "or" alternatives named in the spec are converted as well, because the
   spec lists both as verified: send + send-horizontal, square + circle-stop,
   list-sort + arrow-up-down.
-The full converted set is ICONS below (108 names, + chevron-right added
-in Wave C Job 2 for settings navigation rows — same Keyline stroke
-source, same style lock). The spec's inventory counts every name once;
-this script is the record of which names that is.
+The full converted set is ICONS below (114 names: the 108-name spec set,
++ chevron-right added in Wave C Job 2 for settings navigation rows,
++ bluetooth + circuit-board added in Wave J for the System Monitor,
++ menu + volume-x added in the Wave M follow-up for the chat top bar —
+same Keyline stroke source, same style lock). The spec's inventory counts
+every name once; this script is the record of which names that is.
 """
 
 from __future__ import annotations
@@ -108,14 +110,14 @@ ICONS = sorted(
     file-search file-text files filter folder folder-open folder-plus
     folder-tree gauge globe grid-2x2 hard-drive history image image-plus info
     key key-round keyboard list list-filter list-nested list-sort
-    loader-circle maximize message message-sparkles message-square
+    loader-circle maximize menu message message-sparkles message-square
     message-square-plus mic mic-off monitor moon more-vertical package
     panel-left paperclip pause pen pen-line pin play plug plug-zap plus
     puzzle refresh-cw rocket rotate-ccw router scan scan-search search send
     send-horizontal server server-off settings share shield shield-alert
     shield-check sliders-horizontal smartphone sparkles square
     square-arrow-out-up-right sun sun-moon terminal thermometer
-    thermometer-sun triangle-alert trophy upload user-cog users volume wifi wrench x
+    thermometer-sun triangle-alert trophy upload user-cog users volume volume-x wifi wrench x
     zap
     """.split()
 )
