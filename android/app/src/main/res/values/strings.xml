@@ -363,7 +363,7 @@
     <string name="chat_input_hint">Ask me anything...</string>
     <string name="chat_stop">Stop</string>
     <string name="chat_interrupted">Interrupted.</string>
-    <string name="chat_home_greeting">Hi Mohmmad,\nlet\'s build something</string>
+    <string name="chat_home_greeting">Hi, what\'s in your mind today?</string>
     <string name="chat_select_model">Select Model</string>
     <string name="chat_voice_input">Voice input</string>
     <string name="chat_voice_input_unavailable">Voice input is not available yet.</string>
