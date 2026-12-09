@@ -193,7 +193,6 @@ fun SettingsScreen(
             item { Spacer(Modifier.height(16.dp)) }
         }
     } else {
-    } else {
         SettingsSubPage(
             page = current,
             state = state,
