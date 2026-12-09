@@ -906,6 +906,7 @@
 
     <!-- Drawer live status strip -->
     <string name="strip_cpu">CPU</string>
+    <string name="strip_cpu_idle">%1$.0f%% idle</string>
     <string name="strip_ram">RAM</string>
     <string name="strip_battery">Battery</string>
     <string name="strip_temp">Temp</string>

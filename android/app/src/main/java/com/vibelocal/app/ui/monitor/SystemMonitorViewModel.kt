@@ -57,8 +57,16 @@ data class MonitorUiState(
     val npuLabel: String? = null,
     // CPU — live, refreshed every 5 s.
     /** CPU usage %, 2 decimals. A value is produced on first open: the
-     * first sample takes two /proc/stat reads 250 ms apart. */
+     * baseline is seeded at ViewModel creation, and the first sample
+     * diffs against it (one delayed re-read only if that delta is
+     * unusable). */
     val cpuPercent: Double? = null,
+    /** CPU idle %, 2 decimals, from the latest single /proc/stat
+     * sample (idle/total since boot). Needs no delta, so it is set on
+     * the very first sample; the strip shows it, labelled idle,
+     * whenever the usage delta above is unavailable. Never
+     * fabricated: null only when /proc/stat itself is unreadable. */
+    val cpuIdlePercent: Double? = null,
     /** GPU model from GLES GL_RENDERER; null until probed, "" when the
      * probe ran and the device reported nothing. GPU *usage* is never
      * shown: Android has no public API for it. */
@@ -156,6 +164,12 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
             }
         }
         viewModelScope.launch {
+            // Seed the CPU baseline at creation, before the first
+            // sample: the first sample() then diffs against a prev
+            // taken at startup instead of needing a second /proc/stat
+            // read 250 ms inside the sample. When the seed read fails
+            // the sample below falls back to that second read.
+            prevCpu = withContext(Dispatchers.IO) { readCpuSample() }
             val cpuModel = withContext(Dispatchers.IO) { readCpuModel() }
             val npuLabel = withContext(Dispatchers.IO) { detectNpuLabel() }
             _state.update { it.copy(cpuModel = cpuModel, npuLabel = npuLabel) }
@@ -168,11 +182,18 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
 
     private suspend fun sample() {
         val snapshot = withContext(Dispatchers.IO) { readSnapshot() }
-        // First value on first open: the old code stayed n/a until the
-        // second 5 s sample. Take two /proc/stat reads 250 ms apart.
+        // CPU usage needs two /proc/stat reads. The baseline is seeded
+        // at ViewModel creation (init), so the first sample normally
+        // already has one — no second read is needed on first open.
+        // If there is no baseline yet (the seed read failed) or the
+        // two reads landed in the same tick (totalDelta 0 — a startup
+        // gap of a few ms on a quiet device), take one more read
+        // 250 ms later and diff against that instead. A single failed
+        // read never wipes the baseline: prevCpu only moves forward
+        // to a read that actually happened.
         var prev = prevCpu
         var cpu = snapshot.cpu
-        if (prev == null && cpu != null) {
+        if (cpu != null && (prev == null || cpu.total - prev.total <= 0)) {
             delay(250)
             val second = withContext(Dispatchers.IO) { readCpuSample() }
             if (second != null) {
@@ -191,7 +212,14 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
         } else {
             null
         }
-        prevCpu = cpu
+        if (cpu != null) prevCpu = cpu
+        // Idle share of the latest single sample (idle/total since
+        // boot). Needs no delta, so it is available on the very first
+        // sample even when the usage delta above cannot be computed;
+        // the strip shows it (labelled idle) instead of n/a.
+        val cpuIdlePercent = cpu?.let {
+            if (it.total > 0) it.idle.toDouble() / it.total * 100.0 else null
+        }
         val ramPercent = if (snapshot.ramTotalMb > 0) {
             snapshot.ramUsedMb.toDouble() / snapshot.ramTotalMb * 100.0
         } else {
@@ -200,6 +228,7 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
         _state.update {
             it.copy(
                 cpuPercent = cpuPercent ?: it.cpuPercent,
+                cpuIdlePercent = cpuIdlePercent ?: it.cpuIdlePercent,
                 gpuModel = snapshot.gpuModel ?: it.gpuModel,
                 ramUsedMb = snapshot.ramUsedMb,
                 ramTotalMb = snapshot.ramTotalMb,

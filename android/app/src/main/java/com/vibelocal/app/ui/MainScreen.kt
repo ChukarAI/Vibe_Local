@@ -632,43 +632,58 @@ private fun DrawerContent(
  * die temperature has no public API). The NPU bar is always empty:
  * there is no usage percentage to show until NPU execution lands;
  * the cell shows detection state only ("Hexagon" / "Not detected").
+ * The CPU cell shows usage when its delta is available, else the
+ * idle share from the same sample, labelled idle — never n/a on a
+ * real device — and the bar follows whichever number is shown.
+ *
+ * Spacing: five equal cells, each exactly a fifth of the width with
+ * centred content, so the gaps between cells are identical.
+ * SpaceEvenly used to size cells to their content (the NPU cell's
+ * "Not detected" is far wider than "59%"), which made the gaps
+ * uneven — the widest cell stole space from the rest.
  */
 @Composable
 private fun LiveStatusStrip(state: MonitorUiState, modifier: Modifier = Modifier) {
     val notAvailable = stringResource(R.string.common_not_available)
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         StatusCell(
             iconRes = R.drawable.ic_keyline_cpu,
             label = stringResource(R.string.strip_cpu),
-            value = state.cpuPercent?.let { "%.0f%%".format(it) } ?: notAvailable,
-            fraction = (state.cpuPercent ?: 0.0) / 100.0,
+            value = state.cpuPercent?.let { "%.0f%%".format(it) }
+                ?: state.cpuIdlePercent?.let { stringResource(R.string.strip_cpu_idle, it) }
+                ?: notAvailable,
+            fraction = ((state.cpuPercent ?: state.cpuIdlePercent) ?: 0.0) / 100.0,
+            modifier = Modifier.weight(1f),
         )
         StatusCell(
             iconRes = R.drawable.ic_keyline_circuit_board,
             label = stringResource(R.string.strip_ram),
             value = "%.0f%%".format(state.ramPercent),
             fraction = state.ramPercent / 100.0,
+            modifier = Modifier.weight(1f),
         )
         StatusCell(
             iconRes = R.drawable.ic_keyline_battery_medium,
             label = stringResource(R.string.strip_battery),
             value = state.batteryPercent?.let { "$it%" } ?: notAvailable,
             fraction = (state.batteryPercent ?: 0) / 100.0,
+            modifier = Modifier.weight(1f),
         )
         StatusCell(
             iconRes = R.drawable.ic_keyline_thermometer,
             label = stringResource(R.string.strip_temp),
             value = state.batteryTempCelsius?.let { "%.0f°C".format(it) } ?: notAvailable,
             fraction = ((state.batteryTempCelsius ?: 15.0) - 15.0) / 30.0,
+            modifier = Modifier.weight(1f),
         )
         StatusCell(
             iconRes = R.drawable.ic_keyline_brain,
             label = stringResource(R.string.strip_npu),
             value = state.npuLabel ?: stringResource(R.string.strip_npu_not_detected),
             fraction = 0.0,
+            modifier = Modifier.weight(1f),
         )
     }
 }
