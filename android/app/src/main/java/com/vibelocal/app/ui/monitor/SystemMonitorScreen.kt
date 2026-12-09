@@ -101,7 +101,7 @@ fun SystemMonitorScreen(
                 when (state.gpuModel) {
                     null -> na
                     "" -> stringResource(R.string.monitor_gpu_unavailable)
-                    else -> state.gpuModel
+                    else -> state.gpuModel ?: na
                 },
             )
             KeyValueRow(
@@ -179,7 +179,7 @@ fun SystemMonitorScreen(
                 when {
                     !state.wifiEnabled -> na
                     state.wifiSsidPermissionNeeded -> permissionNeeded
-                    state.wifiSsid != null -> state.wifiSsid
+                    state.wifiSsid != null -> state.wifiSsid ?: na
                     else -> na
                 },
             )
@@ -221,7 +221,7 @@ fun SystemMonitorScreen(
                 stringResource(R.string.monitor_bt_name),
                 when {
                     !state.btPermitted -> permissionNeeded
-                    state.btName != null -> state.btName
+                    state.btName != null -> state.btName ?: na
                     else -> na
                 },
             )

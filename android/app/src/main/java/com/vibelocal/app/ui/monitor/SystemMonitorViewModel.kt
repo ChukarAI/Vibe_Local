@@ -9,6 +9,8 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.usb.UsbManager
 import android.net.wifi.WifiManager
+import android.opengl.EGL14
+import android.opengl.GLES20
 import android.os.BatteryManager
 import android.os.Build
 import android.os.StatFs
@@ -23,6 +25,9 @@ import com.vibelocal.app.AppContainer
 import com.vibelocal.app.VibeLocalApp
 import com.vibelocal.app.core.detectNpuLabel
 import com.vibelocal.app.core.ThermalGovernor
+import javax.microedition.khronos.egl.EGL10
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.egl.EGLContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -346,7 +351,7 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
             // permission; never show that placeholder as a network name.
             ssidPermissionNeeded = !locationGranted && ssid == null && ipString == null,
             ip = ipString,
-            rssiDbm = if (info.rssi != WifiManager.INVALID_RSSI) info.rssi else null,
+            rssiDbm = if (info.rssi != INVALID_RSSI) info.rssi else null,
             linkSpeedMbps = if (info.linkSpeed > 0) info.linkSpeed else null,
             band = band,
         )
@@ -388,9 +393,9 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
         // value means the device reports no function (charging only).
         val state = context.registerReceiver(
             null,
-            IntentFilter(UsbManager.ACTION_USB_STATE),
+            IntentFilter(ACTION_USB_STATE),
         )
-        val connected = state?.getBooleanExtra(UsbManager.USB_CONNECTED, false) ?: false
+        val connected = state?.getBooleanExtra(USB_CONNECTED, false) ?: false
         val function = state?.getStringExtra("function")?.takeIf { it.isNotBlank() }
         val voltageVolts = if (voltageMv > 0) voltageMv / 1000.0 else null
         // Current is negative while discharging and Int.MIN_VALUE when
@@ -448,24 +453,31 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
      * (e.g. "Mali-G615 MC2"). Runs once, on the sampling thread;
      * returns "" when EGL cannot be initialised, so the screen can
      * tell "not reported" apart from "not probed yet".
+     *
+     * The EGL10 interface lives in javax.microedition.khronos.egl,
+     * not android.opengl (there is no android.opengl.EGL10), and it
+     * is obtained from EGLContext.getEGL(), not
+     * android.opengl.EGLContext.getEGL() (hidden). EGL_OPENGL_ES2_BIT
+     * and EGL_CONTEXT_CLIENT_VERSION are EGL 1.3 bits the EGL10
+     * binding does not declare, so they come from EGL14.
      */
     private fun readGpuRenderer(): String {
         return runCatching {
-            val egl = android.opengl.EGLContext.getEGL() as android.opengl.EGL10
-            val display = egl.eglGetDisplay(android.opengl.EGL10.EGL_DEFAULT_DISPLAY)
+            val egl = EGLContext.getEGL() as EGL10
+            val display = egl.eglGetDisplay(EGL10.EGL_DEFAULT_DISPLAY)
             val version = IntArray(2)
             if (!egl.eglInitialize(display, version)) return ""
             try {
                 val configAttribs = intArrayOf(
-                    android.opengl.EGL10.EGL_SURFACE_TYPE, android.opengl.EGL10.EGL_PBUFFER_BIT,
-                    android.opengl.EGL10.EGL_RENDERABLE_TYPE, android.opengl.EGL10.EGL_OPENGL_ES2_BIT,
-                    android.opengl.EGL10.EGL_RED_SIZE, 8,
-                    android.opengl.EGL10.EGL_GREEN_SIZE, 8,
-                    android.opengl.EGL10.EGL_BLUE_SIZE, 8,
-                    android.opengl.EGL10.EGL_ALPHA_SIZE, 8,
-                    android.opengl.EGL10.EGL_NONE,
+                    EGL10.EGL_SURFACE_TYPE, EGL10.EGL_PBUFFER_BIT,
+                    EGL10.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                    EGL10.EGL_RED_SIZE, 8,
+                    EGL10.EGL_GREEN_SIZE, 8,
+                    EGL10.EGL_BLUE_SIZE, 8,
+                    EGL10.EGL_ALPHA_SIZE, 8,
+                    EGL10.EGL_NONE,
                 )
-                val configs = arrayOfNulls<android.opengl.EGLConfig>(1)
+                val configs = arrayOfNulls<EGLConfig>(1)
                 val numConfigs = IntArray(1)
                 if (!egl.eglChooseConfig(display, configAttribs, configs, 1, numConfigs) ||
                     numConfigs[0] == 0 || configs[0] == null
@@ -473,33 +485,33 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
                     return ""
                 }
                 val surfaceAttribs = intArrayOf(
-                    android.opengl.EGL10.EGL_WIDTH, 1,
-                    android.opengl.EGL10.EGL_HEIGHT, 1,
-                    android.opengl.EGL10.EGL_NONE,
+                    EGL10.EGL_WIDTH, 1,
+                    EGL10.EGL_HEIGHT, 1,
+                    EGL10.EGL_NONE,
                 )
                 val surface = egl.eglCreatePbufferSurface(display, configs[0], surfaceAttribs)
                 val contextAttribs = intArrayOf(
-                    android.opengl.EGL10.EGL_CONTEXT_CLIENT_VERSION, 2,
-                    android.opengl.EGL10.EGL_NONE,
+                    EGL14.EGL_CONTEXT_CLIENT_VERSION, 2,
+                    EGL10.EGL_NONE,
                 )
                 val context = egl.eglCreateContext(
-                    display, configs[0], android.opengl.EGL10.EGL_NO_CONTEXT, contextAttribs,
+                    display, configs[0], EGL10.EGL_NO_CONTEXT, contextAttribs,
                 )
-                if (surface == android.opengl.EGL10.EGL_NO_SURFACE ||
-                    context == android.opengl.EGL10.EGL_NO_CONTEXT
+                if (surface == EGL10.EGL_NO_SURFACE ||
+                    context == EGL10.EGL_NO_CONTEXT
                 ) {
                     return ""
                 }
                 try {
                     egl.eglMakeCurrent(display, surface, surface, context)
-                    android.opengl.GLES20.glGetString(android.opengl.GLES20.GL_RENDERER)
+                    GLES20.glGetString(GLES20.GL_RENDERER)
                         ?.takeIf { it.isNotBlank() } ?: ""
                 } finally {
                     egl.eglMakeCurrent(
                         display,
-                        android.opengl.EGL10.EGL_NO_SURFACE,
-                        android.opengl.EGL10.EGL_NO_SURFACE,
-                        android.opengl.EGL10.EGL_NO_CONTEXT,
+                        EGL10.EGL_NO_SURFACE,
+                        EGL10.EGL_NO_SURFACE,
+                        EGL10.EGL_NO_CONTEXT,
                     )
                     egl.eglDestroySurface(display, surface)
                     egl.eglDestroyContext(display, context)
@@ -514,6 +526,15 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
 
     companion object {
         private const val REFRESH_MS = 5000L
+
+        /** WifiInfo.INVALID_RSSI (-127) is @hide/@SystemApi, so the
+         * literal is used: -127 means "no RSSI measurement yet". */
+        private const val INVALID_RSSI = -127
+
+        /** UsbManager.ACTION_USB_STATE and UsbManager.USB_CONNECTED are
+         * @hide, so the documented broadcast strings are used. */
+        private const val ACTION_USB_STATE = "android.hardware.usb.action.USB_STATE"
+        private const val USB_CONNECTED = "connected"
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
