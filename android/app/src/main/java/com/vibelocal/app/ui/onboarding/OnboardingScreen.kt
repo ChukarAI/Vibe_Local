@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -91,9 +92,17 @@ fun OnboardingScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
     }
     BackHandler(enabled = step == OnboardingStep.MODEL) { step = OnboardingStep.WELCOME }
 
+    // Onboarding renders outside MainScreen's Scaffold, so it gets none
+    // of the Scaffold's system-bars inset: with edge-to-edge enabled the
+    // content started under the status bar and the "Choose a model"
+    // title collided with the clock. statusBarsPadding() clears the bar;
+    // the extra 12 dp is the real margin below it, matching the 12 dp
+    // the Scaffold-hosted screens carry.
     Column(
         modifier = modifier
             .fillMaxSize()
+            .statusBarsPadding()
+            .padding(top = 12.dp)
             .padding(horizontal = 16.dp),
     ) {
         when (step) {
@@ -158,7 +167,10 @@ private fun WelcomeStep(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 48.dp),
+            // Was 48 dp when the root carried no status-bar inset; the
+            // root now contributes the inset + 12 dp, so 16 dp keeps the
+            // logo sitting where it was.
+            .padding(top = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Image(
