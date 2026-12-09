@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +27,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +55,14 @@ import com.vibelocal.app.ui.common.SectionCard
  * Deleting a project never deletes its chats — it only holds their ids.
  * Files are content URIs the user picked (OpenDocument, persistable
  * read permission); tapping one opens it with the system viewer.
+ *
+ * `openProjectId` / `openProjectToken` are the drawer entry point:
+ * tapping a project in the drawer Projects section navigates here
+ * with that project's id, and the detail opens on arrival. Arriving
+ * from Settings (or anywhere else) passes no id and shows the plain
+ * list. The token re-triggers the selection when the same project is
+ * tapped twice in a row; MainScreen spends the id when leaving this
+ * destination so a later Settings visit never re-selects it.
  */
 @Composable
 fun ProjectsScreen(
@@ -60,10 +70,16 @@ fun ProjectsScreen(
     onOpenDrawer: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ProjectsViewModel = viewModel(factory = ProjectsViewModel.Factory),
+    openProjectId: String? = null,
+    openProjectToken: Int = 0,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreate by remember { mutableStateOf(false) }
+
+    LaunchedEffect(openProjectToken) {
+        if (openProjectId != null) selectedId = openProjectId
+    }
 
     BackHandler(enabled = selectedId != null) { selectedId = null }
 
@@ -135,8 +151,13 @@ fun ProjectsScreen(
 }
 
 @Composable
-private fun ProjectRow(project: Project, onOpen: () -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+internal fun ProjectRow(project: Project, onOpen: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .padding(vertical = 4.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 painter = painterResource(R.drawable.ic_keyline_folder),
@@ -399,7 +420,7 @@ private fun ProjectDetail(
 }
 
 @Composable
-private fun ProjectEditorDialog(
+internal fun ProjectEditorDialog(
     initialName: String,
     initialDescription: String,
     titleRes: Int,
