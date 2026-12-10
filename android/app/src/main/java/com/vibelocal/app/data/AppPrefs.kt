@@ -30,6 +30,17 @@ class AppPrefs(context: Context) {
         get() = sp.getString(KEY_SAF_TREE, null)
         set(value) = sp.edit().putString(KEY_SAF_TREE, value).apply()
 
+    /**
+     * User-picked models folder (SAF tree URI from the folder picker).
+     * The picked folder IS the models folder — models live directly in
+     * it, not in a "models" subfolder. Null = no custom folder; the
+     * resolution in DataDirManager.modelsFolderInfo() decides instead.
+     * Kept even when the drive is unplugged so replugging restores it.
+     */
+    var modelsFolderUri: String?
+        get() = sp.getString(KEY_MODELS_FOLDER_URI, null)
+        set(value) = sp.edit().putString(KEY_MODELS_FOLDER_URI, value).apply()
+
     var stripThink: Boolean
         get() = sp.getBoolean(KEY_STRIP_THINK, true)
         set(value) = sp.edit().putBoolean(KEY_STRIP_THINK, value).apply()
@@ -193,6 +204,7 @@ class AppPrefs(context: Context) {
         private const val KEY_LAN_TOKEN = "lan_token"
         private const val KEY_IDLE_TIMEOUT = "idle_timeout_secs"
         private const val KEY_SAF_TREE = "saf_tree_uri"
+        private const val KEY_MODELS_FOLDER_URI = "models_folder_uri"
         private const val KEY_STRIP_THINK = "strip_think"
         private const val KEY_GRID_COORDINATOR = "grid_coordinator"
         private const val KEY_GRID_KEY = "grid_key"

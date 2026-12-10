@@ -665,7 +665,26 @@
     <string name="models_add_title">Add a model</string>
     <string name="models_add_local">Add local model…</string>
     <string name="models_add_remote">Add remote model…</string>
-    <string name="models_add_hint">Local files are copied into the models folder. Downloads only accept public Hugging Face links; gated models need a token in Settings and still cannot be downloaded by the system downloader.</string>
+    <string name="models_add_hint">Add local model copies a file into the models folder. Load a model from a file runs it where it is when possible — a USB drive or SD card — and copies it first only when it has to, saying so. Downloads only accept public Hugging Face links; gated models need a token in Settings and still cannot be downloaded by the system downloader.</string>
+
+    <!-- Models folder (shared storage default, user-changeable) -->
+    <string name="models_folder_title">Models folder</string>
+    <string name="models_folder_in_use">In use</string>
+    <string name="models_folder_permission_needed">File access needed</string>
+    <string name="models_folder_unavailable">Models folder unavailable</string>
+    <string name="models_folder_unavailable_body">Reconnect the drive or choose another folder. Your saved folder is kept, so plugging the drive back in restores it.</string>
+    <string name="models_folder_unavailable_short">Models folder unavailable — reconnect the drive or choose another folder.</string>
+    <string name="models_folder_permission_body">To use this folder, allow access to all files in system settings. Until then models are kept in the app’s private folder.</string>
+    <string name="models_folder_allow">Allow access to files</string>
+    <string name="models_folder_change">Change…</string>
+    <string name="models_folder_use_default">Use default folder</string>
+    <string name="models_folder_hint">Drop a .gguf file into this folder — it appears under Ready to use after Refresh.</string>
+    <string name="models_folder_private_note">Using the app’s private folder until file access is allowed.</string>
+    <string name="models_load_from_file">Load a model from a file…</string>
+    <string name="models_load_direct">Loading from %1$s — no copy, running it where it is.</string>
+    <string name="models_load_copying">Copying model to device…</string>
+    <string name="models_load_already_here">Already in your models folder — loading it.</string>
+    <string name="models_load_copy_failed">Could not copy that file. Pick a .gguf file.</string>
     <string name="models_import_failed">Could not import that file. Pick a .gguf file.</string>
     <string name="models_import_exists_title">Model already exists</string>
     <string name="models_import_exists_body">%1$s is already in your models folder.</string>
