@@ -7,6 +7,7 @@ import android.graphics.Matrix as AndroidMatrix
 import android.graphics.Paint as AndroidPaint
 import android.graphics.Rect as AndroidRect
 import android.graphics.RenderEffect
+import android.graphics.RenderNode
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
@@ -34,18 +35,17 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.layer.rememberGraphicsLayer
-import androidx.compose.ui.graphics.layer.toImageBitmap
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toIntSize
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withFrameNanos
 import kotlin.math.roundToInt
 
 /**
@@ -222,13 +222,25 @@ private fun blurDownscaled(src: ImageBitmap): AndroidBitmap? {
     val width = (androidSrc.width * DOWNSCALE).roundToInt().coerceAtLeast(1)
     val height = (androidSrc.height * DOWNSCALE).roundToInt().coerceAtLeast(1)
     val out = AndroidBitmap.createBitmap(width, height, AndroidBitmap.Config.ARGB_8888)
-    val paint = AndroidPaint().apply {
-        isFilterBitmap = true
+    // RenderEffect applies to a View or a RenderNode, never to a Paint
+    // (Paint has no setRenderEffect) — so the blur lives on a node that
+    // records the downscaled capture, and the node is drawn into the
+    // output bitmap. The filter paint keeps the downscale smooth.
+    val node = RenderNode("glassBlur").apply {
+        setPosition(0, 0, width, height)
         setRenderEffect(
             RenderEffect.createBlurEffect(BLUR_RADIUS_PX, BLUR_RADIUS_PX, Shader.TileMode.CLAMP),
         )
     }
-    AndroidCanvas(out).drawBitmap(androidSrc, null, AndroidRect(0, 0, width, height), paint)
+    val recording = node.beginRecording()
+    recording.drawBitmap(
+        androidSrc,
+        null,
+        AndroidRect(0, 0, width, height),
+        AndroidPaint().apply { isFilterBitmap = true },
+    )
+    node.endRecording()
+    AndroidCanvas(out).drawRenderNode(node)
     return out
 }
 
