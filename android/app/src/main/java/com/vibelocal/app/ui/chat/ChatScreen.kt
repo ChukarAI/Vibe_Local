@@ -11,6 +11,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,9 +49,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -65,6 +70,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
@@ -76,6 +82,8 @@ import androidx.compose.material3.MaterialTheme
 import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.PalColorDot
 import com.vibelocal.app.ui.common.SectionCard
+import com.vibelocal.app.ui.theme.LocalVibeDark
+import kotlin.math.roundToInt
 
 
 /**
@@ -219,95 +227,137 @@ fun ChatScreen(
             )
         }
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (state.messages.isEmpty()) {
-                // Home empty state: the centered greeting fills the list
-                // height. No mascot, no Upgrade Plan pill, no
-                // suggested-prompt chips — the pal's prompts stay in the
-                // pal itself.
-                item {
-                    HomeGreeting(modifier = Modifier.fillParentMaxHeight())
+        // Glass needs a backdrop: the composer floats over the message
+        // list (bottom stack: reply gate, attachments, composer), and
+        // the list scrolls beneath it with bottom padding equal to the
+        // stack's height, so the last message is never hidden behind
+        // the pill. In the Wave M Column layout the composer sat below
+        // the list, so nothing but flat background lay behind it and
+        // real backdrop blur was impossible. The composer itself —
+        // size, layout, behaviour — is unchanged; only its position
+        // relative to the list moved. The capture modifier sits on the
+        // LazyColumn itself, never on this Box, or the pill would
+        // capture itself.
+        val isDark = LocalVibeDark.current
+        val density = LocalDensity.current
+        val glass = rememberGlassBackdrop(
+            listState = listState,
+            contentKey = state.messages to state.sending,
+            isDark = isDark,
+        )
+        var bottomStackHeight by remember { mutableStateOf(0) }
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize()
+                    .glassBackdropCapture(glass)
+                    .onGloballyPositioned { coords ->
+                        val pos = coords.positionInWindow()
+                        glass.updateListGeometry(
+                            IntOffset(pos.x.roundToInt(), pos.y.roundToInt()),
+                            coords.size,
+                        )
+                    },
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(
+                    bottom = with(density) { bottomStackHeight.toDp() + 12.dp },
+                ),
+            ) {
+                if (state.messages.isEmpty()) {
+                    // Home empty state: the centered greeting fills the list
+                    // height. No mascot, no Upgrade Plan pill, no
+                    // suggested-prompt chips — the pal's prompts stay in the
+                    // pal itself.
+                    item {
+                        HomeGreeting(modifier = Modifier.fillParentMaxHeight())
+                    }
                 }
-            }
-            itemsIndexed(state.messages) { index, message ->
-                val isEditing = editingIndex == index
-                MessageBubble(
-                    message = message,
-                    isEditing = isEditing,
-                    editingText = editingText,
-                    onEditingTextChange = { editingText = it },
-                    onEditSave = {
-                        viewModel.editMessage(index, editingText)
-                        editingIndex = null
-                    },
-                    onEditCancel = { editingIndex = null },
-                    onCopy = { clipboard.setText(AnnotatedString(message.content)) },
-                    onRegenerate = { viewModel.regenerateFrom(index) },
-                    onEdit = {
-                        editingIndex = index
-                        editingText = message.content
-                    },
-                    onDelete = { viewModel.deleteMessage(index) },
-                    onShareText = onShareText,
-                )
-            }
-            if (state.sending) {
-                item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.chat_thinking))
+                itemsIndexed(state.messages) { index, message ->
+                    val isEditing = editingIndex == index
+                    MessageBubble(
+                        message = message,
+                        isEditing = isEditing,
+                        editingText = editingText,
+                        onEditingTextChange = { editingText = it },
+                        onEditSave = {
+                            viewModel.editMessage(index, editingText)
+                            editingIndex = null
+                        },
+                        onEditCancel = { editingIndex = null },
+                        onCopy = { clipboard.setText(AnnotatedString(message.content)) },
+                        onRegenerate = { viewModel.regenerateFrom(index) },
+                        onEdit = {
+                            editingIndex = index
+                            editingText = message.content
+                        },
+                        onDelete = { viewModel.deleteMessage(index) },
+                        onShareText = onShareText,
+                    )
+                }
+                if (state.sending) {
+                    item {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.chat_thinking))
+                        }
                     }
                 }
             }
-        }
 
-        // Reply gate (spec §2.2): the last message was held because no
-        // model was loaded. Picking a model here selects it; Load in the
-        // model card above then sends the held message.
-        if (state.replyGate) {
-            SectionCard(title = stringResource(R.string.chat_gate_title)) {
-                Text(stringResource(R.string.chat_gate_body))
-                Spacer(Modifier.height(8.dp))
-                Button(onClick = { pickerSheet = true }) {
-                    Text(stringResource(R.string.chat_gate_pick))
+            // Bottom stack, floating over the list: reply gate, attachments,
+            // then the composer. Its measured height becomes the list's
+            // bottom padding (above), so content never hides behind it.
+            Column(
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .onSizeChanged { bottomStackHeight = it.height },
+            ) {
+                // Reply gate (spec §2.2): the last message was held because no
+            // model was loaded. Picking a model here selects it; Load in the
+            // model card above then sends the held message.
+            if (state.replyGate) {
+                SectionCard(title = stringResource(R.string.chat_gate_title)) {
+                    Text(stringResource(R.string.chat_gate_body))
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = { pickerSheet = true }) {
+                        Text(stringResource(R.string.chat_gate_pick))
+                    }
                 }
             }
-        }
 
-        if (state.attachedImages.isNotEmpty()) {
-            AttachmentRow(
-                images = state.attachedImages,
-                onRemove = viewModel::removeAttachment,
-            )
-        }
-
-        Composer(
-            input = input,
-            onInputChange = { input = it },
-            sending = state.sending,
-            onSend = {
-                viewModel.send(input)
-                input = ""
-            },
-            onStop = viewModel::stop,
-            onAttach = {
-                photoPicker.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+            if (state.attachedImages.isNotEmpty()) {
+                AttachmentRow(
+                    images = state.attachedImages,
+                    onRemove = viewModel::removeAttachment,
                 )
-            },
-            onVoiceInput = {
-                Toast.makeText(
-                    context,
-                    R.string.chat_voice_input_unavailable,
-                    Toast.LENGTH_SHORT,
-                ).show()
-            },
-        )
+            }
+
+            Composer(
+                input = input,
+                onInputChange = { input = it },
+                sending = state.sending,
+                onSend = {
+                    viewModel.send(input)
+                    input = ""
+                },
+                onStop = viewModel::stop,
+                onAttach = {
+                    photoPicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                    )
+                },
+                onVoiceInput = {
+                    Toast.makeText(
+                        context,
+                        R.string.chat_voice_input_unavailable,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
+                glassState = glass,
+                isDark = isDark,
+                )
+            }
+        }
     }
 
     if (pickerSheet) {
@@ -877,6 +927,14 @@ private fun AttachmentRow(images: List<AttachedImage>, onRemove: (Int) -> Unit) 
  * once there is text to send, Stop while a reply is streaming. No
  * separate Send/Stop button. Sending goes through the same `onSend`
  * path as before, including the keyboard Send action.
+ *
+ * The pill is glass, not a flat surface: [glassComposerBackground]
+ * draws the blurred message list from behind it, bent lightly at
+ * the rim by an AGSL shader on API 33+ (plain blurred slice on
+ * API 31–32, frosted fallback below that or on any failure). Layout,
+ * sizes, and behaviour are exactly as Wave M left them — the pill is
+ * still 28 dp corners, 8 dp inner padding, 40 dp circles — only the
+ * background drawing changed.
  */
 @Composable
 private fun Composer(
@@ -887,13 +945,27 @@ private fun Composer(
     onStop: () -> Unit,
     onAttach: () -> Unit,
     onVoiceInput: () -> Unit,
+    glassState: GlassBackdropState,
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = 2.dp,
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(2.dp, RoundedCornerShape(CORNER_RADIUS_DP.dp))
+            .glassComposerBackground(
+                state = glassState,
+                isDark = isDark,
+                tint = MaterialTheme.colorScheme.surface,
+                surface = MaterialTheme.colorScheme.surface,
+                outline = MaterialTheme.colorScheme.outlineVariant,
+            )
+            .onGloballyPositioned { coords ->
+                val pos = coords.positionInWindow()
+                glassState.updatePillGeometry(
+                    IntOffset(pos.x.roundToInt(), pos.y.roundToInt()),
+                )
+            },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),

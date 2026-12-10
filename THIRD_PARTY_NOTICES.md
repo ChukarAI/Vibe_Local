@@ -252,3 +252,44 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF OR IN CONNECTION WITH THE FONT SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
+
+## Liquid Glass UI
+
+The glass look of the chat composer pill
+(`android/app/src/main/java/com/vibelocal/app/ui/chat/GlassComposer.kt`)
+adapts look constants from Liquid Glass UI's GlassCard
+(https://liquidglass.onemorethink.dev, `bilalgursen/liquid-glass`):
+a 3 px face blur, a tint over the blurred backdrop (85% white on a
+light page, 62% dark grey on a dark one), a rim that pulls the
+backdrop toward the centre, and colours made more vivid. The kit's
+WebGL2 engine does not run in Jetpack Compose, so no kit code was
+copied or ported — only those look values, lightened for this pill
+(smaller tint coverage, a gentler vividness lift, an 8 dp refraction
+pull). The implementation (backdrop capture, blur, AGSL refraction
+shader) is original work written for this project.
+
+Liquid Glass UI is distributed under the MIT License, reproduced in full below:
+
+```
+MIT License
+
+Copyright (c) 2025 Bilal Gursen
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
