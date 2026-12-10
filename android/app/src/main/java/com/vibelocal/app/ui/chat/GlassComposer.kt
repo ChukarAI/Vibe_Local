@@ -81,7 +81,7 @@ private const val DOWNSCALE = 0.5f
 private const val BLUR_RADIUS_PX = 4f
 
 /** Tint coverage over the blurred backdrop (kit GlassCard: 0.85 light / 0.62 dark). */
-private const val TINT_ALPHA_LIGHT = 0.72f
+private const val TINT_ALPHA_LIGHT = 0.65f
 private const val TINT_ALPHA_DARK = 0.58f
 
 /** Colour vividness lift (kit: 1.5x). Kept gentle. */
@@ -360,15 +360,22 @@ fun Modifier.glassComposerBackground(
                         agslPaint,
                     )
                 }
-                // Kit rule: light glass draws no line; dark glass carries
-                // a white hairline along its rim.
-                if (isDark) {
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = RIM_ALPHA_DARK),
-                        style = Stroke(1.dp.toPx()),
-                        cornerRadius = CornerRadius(radiusPx),
-                    )
-                }
+                // Rim: the kit draws no line on light glass and a white
+                // hairline on dark. This pill keeps a hairline in both
+                // themes — the theme's outline on light, white 0.28 on
+                // dark — because it is a text input, and an input needs
+                // a visible boundary against its backdrop. At 1 px it
+                // stays light; without it the light edge vanished into
+                // the page in visual QA.
+                drawRoundRect(
+                    color = if (isDark) {
+                        Color.White.copy(alpha = RIM_ALPHA_DARK)
+                    } else {
+                        outline
+                    },
+                    style = Stroke(1.dp.toPx()),
+                    cornerRadius = CornerRadius(radiusPx),
+                )
             }
             blurred != null && scale > 0f &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
