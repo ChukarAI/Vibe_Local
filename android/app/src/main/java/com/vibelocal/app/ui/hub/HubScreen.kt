@@ -640,13 +640,11 @@ private fun ModelsFolderCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                info.fallbackPath?.let { fallback ->
-                    Text(
-                        text = stringResource(R.string.models_folder_private_note, fallback),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.models_folder_private_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             DataDirManager.ModelsFolderState.UNAVAILABLE -> {
                 Text(
