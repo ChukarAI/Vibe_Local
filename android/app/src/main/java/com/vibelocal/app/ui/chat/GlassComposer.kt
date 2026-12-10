@@ -252,7 +252,7 @@ private fun blurDownscaled(src: ImageBitmap): AndroidBitmap? {
  */
 fun Modifier.glassBackdropCapture(state: GlassBackdropState): Modifier = drawWithContent {
     if (state.captureRequested) {
-        state.layer.record { drawContent() }
+        state.layer.record { this@drawWithContent.drawContent() }
         drawLayer(state.layer)
         state.recorded = true
     } else {
