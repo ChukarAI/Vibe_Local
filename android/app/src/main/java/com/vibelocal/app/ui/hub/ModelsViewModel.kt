@@ -561,7 +561,10 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
             _state.update {
                 it.copy(
                     fileLoadMessage = container.appContext.getString(R.string.models_load_copying),
-                    fileLoadProgress = 0f,
+                    // Null until the first chunk reports a real fraction:
+                    // the screen shows a spinner, not a stuck 0% bar,
+                    // when the provider reports no size.
+                    fileLoadProgress = null,
                 )
             }
             val failureReason = doImport(uri, filename) { progress ->
