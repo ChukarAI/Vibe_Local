@@ -679,7 +679,7 @@
     <string name="models_folder_change">Change…</string>
     <string name="models_folder_use_default">Use default folder</string>
     <string name="models_folder_hint">Drop a .gguf file into this folder — it appears under Ready to use after Refresh.</string>
-    <string name="models_folder_private_note">Using the app’s private folder until file access is allowed.</string>
+    <string name="models_folder_private_note">Using the app’s private folder (%1$s) until file access is allowed.</string>
     <string name="models_load_from_file">Load a model from a file…</string>
     <string name="models_load_direct">Loading from %1$s — no copy, running it where it is.</string>
     <string name="models_load_copying">Copying model to device…</string>

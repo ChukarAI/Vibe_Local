@@ -1,7 +1,9 @@
 package com.vibelocal.app.ui.hub
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +38,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,10 +53,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
 import com.vibelocal.app.core.ModelFile
+import com.vibelocal.app.data.DataDirManager
 import com.vibelocal.app.data.DownloadController
 import com.vibelocal.app.data.HfFile
 import com.vibelocal.app.data.HfModel
@@ -101,6 +108,7 @@ import com.vibelocal.app.ui.theme.vibeSwitchColors
  * on mobile — no mobile-specific sheet/full-screen branch exists in
  * `LocalModelTable.tsx`).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HubScreen(
     onNavigateChat: () -> Unit,
@@ -108,6 +116,7 @@ fun HubScreen(
     modifier: Modifier = Modifier,
     viewModel: ModelsViewModel = viewModel(factory = ModelsViewModel.Factory),
 ) {
+    val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showRemoteSheet by remember { mutableStateOf(false) }
     var inspectModel by remember { mutableStateOf<ModelFile?>(null) }
@@ -122,6 +131,39 @@ fun HubScreen(
         ActivityResultContracts.GetContent(),
     ) { uri ->
         if (uri != null) viewModel.importLocal(uri) { }
+    }
+
+    // Folder picker: the picked folder IS the models folder (SD card,
+    // USB flash drive, or any folder the user chooses).
+    val pickFolder = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) viewModel.useModelsFolder(uri)
+    }
+
+    // "Load a model from a file…": direct load from a plain path when
+    // one exists, copy-then-load otherwise (see ModelsViewModel).
+    val loadFromFile = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.loadFromFile(uri) { ok ->
+                if (ok) onNavigateChat()
+            }
+        }
+    }
+
+    // Re-resolve the folder (and the list) when returning to the app —
+    // the user may just have granted all-files access in system
+    // Settings, or plugged a drive back in, and the card must say so
+    // without waiting for a manual Refresh.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.refreshModels()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     // Curated catalog, locally filtered: the query matches name or
@@ -150,6 +192,15 @@ fun HubScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+
+        item {
+            ModelsFolderCard(
+                folderInfo = state.folderInfo,
+                onChange = { pickFolder.launch(null) },
+                onAllowAccess = { openAllFilesSettings(context) },
+                onUseDefault = viewModel::clearModelsFolder,
             )
         }
 
@@ -249,7 +300,15 @@ fun HubScreen(
                         Text(stringResource(R.string.common_refresh))
                     }
                 }
-                if (state.models.isEmpty()) {
+                if (state.folderInfo?.state == DataDirManager.ModelsFolderState.UNAVAILABLE) {
+                    // Never show another folder's models — or an empty
+                    // list with no reason — when the saved folder is
+                    // gone. The folder card above carries the fix.
+                    Text(
+                        text = stringResource(R.string.models_folder_unavailable_body),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                } else if (state.models.isEmpty()) {
                     Text(stringResource(R.string.models_ready_empty))
                 } else {
                     state.models.forEach { model ->
@@ -388,12 +447,41 @@ fun HubScreen(
 
         item {
             SectionCard(title = stringResource(R.string.models_add_title)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(onClick = { pickLocal.launch("*/*") }) {
                         Text(stringResource(R.string.models_add_local))
                     }
                     FilledTonalButton(onClick = { showRemoteSheet = true }) {
                         Text(stringResource(R.string.models_add_remote))
+                    }
+                    FilledTonalButton(onClick = { loadFromFile.launch(arrayOf("*/*")) }) {
+                        Text(stringResource(R.string.models_load_from_file))
+                    }
+                }
+                // Direct USB/SD load or copy-then-load, in progress:
+                // the message always says which it is, and a copy
+                // shows real progress instead of a silent wait.
+                state.fileLoadMessage?.let { message ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) {
+                        if (state.fileLoadProgress == null) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                        }
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    state.fileLoadProgress?.let { progress ->
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        )
                     }
                 }
                 Text(
@@ -497,6 +585,112 @@ fun HubScreen(
                 }
             },
         )
+    }
+}
+
+/**
+ * The models folder card, at the top of the Models screen: where the
+ * models live, whether that folder is usable, and how to change it.
+ *
+ * States, always stated honestly:
+ *  - IN_USE: the path, nothing more to explain.
+ *  - PERMISSION_NEEDED: the default shared folder wants all-files
+ *    access; until it is granted the app-private folder is in use
+ *    (shown, not hidden).
+ *  - UNAVAILABLE: the saved folder is gone (drive unplugged) — the
+ *    saved folder is kept, so replugging restores it.
+ */
+@Composable
+private fun ModelsFolderCard(
+    folderInfo: DataDirManager.ModelsFolderInfo?,
+    onChange: () -> Unit,
+    onAllowAccess: () -> Unit,
+    onUseDefault: () -> Unit,
+) {
+    val info = folderInfo ?: return
+    SectionCard(
+        title = stringResource(R.string.models_folder_title),
+        iconRes = R.drawable.ic_keyline_folder,
+    ) {
+        Text(
+            text = info.displayPath,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val statusRes = when (info.state) {
+            DataDirManager.ModelsFolderState.IN_USE -> R.string.models_folder_in_use
+            DataDirManager.ModelsFolderState.PERMISSION_NEEDED -> R.string.models_folder_permission_needed
+            DataDirManager.ModelsFolderState.UNAVAILABLE -> R.string.models_folder_unavailable
+        }
+        val statusColor = when (info.state) {
+            DataDirManager.ModelsFolderState.IN_USE -> MaterialTheme.colorScheme.primary
+            DataDirManager.ModelsFolderState.PERMISSION_NEEDED -> statusWarningColor()
+            DataDirManager.ModelsFolderState.UNAVAILABLE -> MaterialTheme.colorScheme.error
+        }
+        Text(
+            text = stringResource(statusRes),
+            style = MaterialTheme.typography.bodySmall,
+            color = statusColor,
+        )
+        when (info.state) {
+            DataDirManager.ModelsFolderState.PERMISSION_NEEDED -> {
+                Text(
+                    text = stringResource(R.string.models_folder_permission_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                info.fallbackPath?.let { fallback ->
+                    Text(
+                        text = stringResource(R.string.models_folder_private_note, fallback),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            DataDirManager.ModelsFolderState.UNAVAILABLE -> {
+                Text(
+                    text = stringResource(R.string.models_folder_unavailable_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            DataDirManager.ModelsFolderState.IN_USE -> Unit
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = onChange) {
+                Text(stringResource(R.string.models_folder_change))
+            }
+            if (info.state == DataDirManager.ModelsFolderState.PERMISSION_NEEDED) {
+                Button(onClick = onAllowAccess) {
+                    Text(stringResource(R.string.models_folder_allow))
+                }
+            }
+            if (info.kind == DataDirManager.ModelsFolderKind.CUSTOM) {
+                TextButton(onClick = onUseDefault) {
+                    Text(stringResource(R.string.models_folder_use_default))
+                }
+            }
+        }
+        Text(
+            text = stringResource(R.string.models_folder_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Opens system Settings at this app's all-files-access page. */
+private fun openAllFilesSettings(context: Context) {
+    val specific = Intent(
+        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+        Uri.parse("package:${context.packageName}"),
+    )
+    val opened = runCatching { context.startActivity(specific) }.isSuccess
+    if (!opened) {
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+        }
     }
 }
 
