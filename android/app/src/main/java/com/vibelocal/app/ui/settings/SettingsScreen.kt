@@ -1,6 +1,8 @@
 package com.vibelocal.app.ui.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
+import com.vibelocal.app.data.DataDirManager
 
 /**
  * Settings (parity spec §2.5): a landing page plus one sub-page per
@@ -84,6 +88,25 @@ fun SettingsScreen(
         if (providerDetail) providerDetail = false else page = null
     }
 
+    // Folder picker for the "Models folder" row: the picked folder IS
+    // the models folder (same picker as the Models screen's card).
+    val pickFolder = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) viewModel.useModelsFolder(uri)
+    }
+    // Current location under the row title, with its state when it is
+    // not simply in use.
+    val folderSubtitle = state.modelsFolder?.let { info ->
+        when (info.state) {
+            DataDirManager.ModelsFolderState.IN_USE -> info.displayPath
+            DataDirManager.ModelsFolderState.PERMISSION_NEEDED ->
+                "${info.displayPath} · ${stringResource(R.string.models_folder_permission_needed)}"
+            DataDirManager.ModelsFolderState.UNAVAILABLE ->
+                "${info.displayPath} · ${stringResource(R.string.models_folder_unavailable)}"
+        }
+    }
+
     val current = page
     if (current == null) {
         // Landing (redesign): back arrow + centered "Settings" title,
@@ -111,6 +134,12 @@ fun SettingsScreen(
                     LandingRow(R.drawable.ic_keyline_download, R.string.tab_downloads, onNavigateDownloads),
                     LandingRow(R.drawable.ic_keyline_scan, R.string.tab_scan, onNavigateScan),
                     LandingRow(R.drawable.ic_keyline_rocket, R.string.tab_launch, onNavigateLaunch),
+                    LandingRow(
+                        R.drawable.ic_keyline_folder,
+                        R.string.models_folder_title,
+                        { pickFolder.launch(null) },
+                        subtitle = folderSubtitle,
+                    ),
                 ),
             ),
             LandingSection(
@@ -178,6 +207,7 @@ fun SettingsScreen(
                             SettingsRow(
                                 row.iconRes,
                                 stringResource(row.titleRes),
+                                row.subtitle,
                                 onClick = row.onClick,
                             )
                             if (index < section.rows.lastIndex) {
@@ -185,6 +215,28 @@ fun SettingsScreen(
                                     modifier = Modifier.padding(start = 36.dp),
                                     color = MaterialTheme.colorScheme.outline,
                                 )
+                            }
+                        }
+                    }
+                }
+                // A folder pick that could not be used, under the
+                // Models & downloads group it belongs to.
+                if (section.titleRes == R.string.settings_section_models &&
+                    state.folderError != null
+                ) {
+                    item {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = 4.dp),
+                        ) {
+                            Text(
+                                text = state.folderError!!,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = viewModel::clearFolderError) {
+                                Text(stringResource(R.string.common_dismiss))
                             }
                         }
                     }
@@ -208,7 +260,12 @@ fun SettingsScreen(
 }
 
 /** One landing row: icon + label + chevron, navigating on tap. */
-private data class LandingRow(val iconRes: Int, val titleRes: Int, val onClick: () -> Unit)
+private data class LandingRow(
+    val iconRes: Int,
+    val titleRes: Int,
+    val onClick: () -> Unit,
+    val subtitle: String? = null,
+)
 
 /** One landing section: a header above a grouped card of rows. */
 private data class LandingSection(val titleRes: Int, val rows: List<LandingRow>)

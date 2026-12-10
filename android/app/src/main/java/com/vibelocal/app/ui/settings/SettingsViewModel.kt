@@ -1,6 +1,7 @@
 package com.vibelocal.app.ui.settings
 
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -8,10 +9,12 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.vibelocal.app.AppContainer
+import com.vibelocal.app.R
 import com.vibelocal.app.VibeLocalApp
 import com.vibelocal.app.core.LanWorkerController
 import com.vibelocal.app.core.ModelFile
 import com.vibelocal.app.data.AppPrefs
+import com.vibelocal.app.data.DataDirManager
 import com.vibelocal.app.data.GenerationSettings
 import com.vibelocal.app.data.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +47,10 @@ data class SettingsUiState(
     val lanState: LanWorkerController.LanWorkerState = LanWorkerController.LanWorkerState(),
     val dataDirPath: String = "",
     val modelsDirPath: String = "",
+    /** Current models folder (path, origin, usable or not). */
+    val modelsFolder: DataDirManager.ModelsFolderInfo? = null,
+    /** A folder pick that could not be used (shown under the Models row). */
+    val folderError: String? = null,
     val themeMode: ThemeMode = ThemeMode.AUTO,
     val appVersion: String = "?",
     val attachmentsEnabled: Boolean = true,
@@ -77,7 +84,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             defaultCacheTypeK = container.prefs.defaultCacheTypeK,
             defaultCacheTypeV = container.prefs.defaultCacheTypeV,
             dataDirPath = container.dataDirs.dataDirPath,
-            modelsDirPath = container.dataDirs.modelsDirFile()?.absolutePath ?: "",
+            modelsDirPath = modelsDirDisplay(container),
+            modelsFolder = container.dataDirs.modelsFolderInfo(),
             themeMode = container.prefs.themeMode,
             appVersion = readAppVersion(container),
             attachmentsEnabled = container.prefs.attachmentsEnabled,
@@ -99,6 +107,32 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun refreshModels() {
         _state.update { it.copy(models = container.repository.listModels()) }
+    }
+
+    /**
+     * Persists a folder picked with the SAF folder picker. Returns
+     * false (and shows an error under the Models row) when the folder
+     * could not be used — nothing is persisted then.
+     */
+    fun useModelsFolder(uri: Uri): Boolean {
+        val ok = container.dataDirs.useModelsFolder(uri)
+        refresh()
+        if (!ok) {
+            _state.update {
+                it.copy(folderError = container.appContext.getString(R.string.models_folder_pick_failed))
+            }
+        }
+        return ok
+    }
+
+    /** Drops the custom models folder; the default precedence applies. */
+    fun clearModelsFolder() {
+        container.dataDirs.clearModelsFolder()
+        refresh()
+    }
+
+    fun clearFolderError() {
+        _state.update { it.copy(folderError = null) }
     }
 
     /**
@@ -128,7 +162,9 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 defaultCacheTypeK = container.prefs.defaultCacheTypeK,
                 defaultCacheTypeV = container.prefs.defaultCacheTypeV,
                 dataDirPath = container.dataDirs.dataDirPath,
-                modelsDirPath = container.dataDirs.modelsDirFile()?.absolutePath ?: "",
+                modelsDirPath = modelsDirDisplay(container),
+                modelsFolder = container.dataDirs.modelsFolderInfo(),
+                folderError = null,
                 themeMode = container.prefs.themeMode,
                 attachmentsEnabled = container.prefs.attachmentsEnabled,
                 proxyUrl = container.prefs.proxyUrl,
@@ -297,6 +333,20 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     companion object {
+        /**
+         * Path shown for the models folder in Storage: the folder
+         * actually in use — the app-private fallback while file access
+         * is missing, the saved folder when it is unavailable.
+         */
+        private fun modelsDirDisplay(container: AppContainer): String {
+            val folder = container.dataDirs.modelsFolderInfo()
+            return when (folder.state) {
+                DataDirManager.ModelsFolderState.PERMISSION_NEEDED ->
+                    folder.fallbackPath ?: folder.displayPath
+                else -> folder.displayPath
+            }
+        }
+
         /** Same version read as App Info (name + build number). */
         private fun readAppVersion(container: AppContainer): String {
             return runCatching {
