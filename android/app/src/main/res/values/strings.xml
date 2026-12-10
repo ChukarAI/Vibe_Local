@@ -685,6 +685,7 @@
     <string name="models_load_copying">Copying model to device…</string>
     <string name="models_load_already_here">Already in your models folder — loading it.</string>
     <string name="models_load_copy_failed">Could not copy that file. Pick a .gguf file.</string>
+    <string name="models_folder_pick_failed">Could not use that folder. Pick a folder the app can read and write.</string>
     <string name="models_import_failed">Could not import that file. Pick a .gguf file.</string>
     <string name="models_import_exists_title">Model already exists</string>
     <string name="models_import_exists_body">%1$s is already in your models folder.</string>

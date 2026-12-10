@@ -33,6 +33,8 @@ import java.io.File
 
 data class ModelsUiState(
     val models: List<ModelFile> = emptyList(),
+    /** Current models folder: path, where it came from, usable or not. */
+    val folderInfo: DataDirManager.ModelsFolderInfo? = null,
     val downloads: List<DownloadController.DownloadState> = emptyList(),
     val searchQuery: String = "",
     val searchSort: HfSort = HfSort.DOWNLOADS,
@@ -58,6 +60,10 @@ data class ModelsUiState(
     val catalogFitOnly: Boolean = false,
     /** Free RAM in MB, read from ActivityManager (the fit check input). */
     val freeRamMb: Long = 0L,
+    /** "Load a model from a file…" status: message + 0..1 copy progress,
+     * null when idle. Shown while a USB/SD file loads or copies. */
+    val fileLoadMessage: String? = null,
+    val fileLoadProgress: Float? = null,
 )
 
 /** A picked file whose name collides with an existing model. */
@@ -68,7 +74,10 @@ enum class ImportChoice { REPLACE, KEEP_BOTH, CANCEL }
 class ModelsViewModel(private val container: AppContainer) : ViewModel() {
 
     private val _state = MutableStateFlow(
-        ModelsUiState(remoteHost = container.prefs.remoteHost),
+        ModelsUiState(
+            remoteHost = container.prefs.remoteHost,
+            folderInfo = container.dataDirs.modelsFolderInfo(),
+        ),
     )
     val state: StateFlow<ModelsUiState> = _state.asStateFlow()
 
@@ -135,14 +144,36 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
     fun refreshModels() {
         // Re-read the remote host/token too: they can change in the
         // Settings screen or in this screen's remote-server dialog while
-        // this ViewModel lives.
+        // this ViewModel lives. The folder is re-resolved as well: the
+        // permission can change in system Settings and a drive can be
+        // unplugged at any time — and a .gguf dropped into the folder
+        // by hand appears here, because listModels() re-reads the
+        // folder on every call.
         _state.update {
             it.copy(
                 models = container.repository.listModels(),
+                folderInfo = container.dataDirs.modelsFolderInfo(),
                 remoteHost = container.prefs.remoteHost,
                 remoteToken = container.prefs.remoteToken,
             )
         }
+    }
+
+    /** Persists a folder picked with the SAF folder picker. */
+    fun useModelsFolder(uri: Uri) {
+        val ok = container.dataDirs.useModelsFolder(uri)
+        refreshModels()
+        if (!ok) {
+            _state.update {
+                it.copy(message = container.appContext.getString(R.string.models_folder_pick_failed))
+            }
+        }
+    }
+
+    /** Drops the custom models folder; the default precedence applies. */
+    fun clearModelsFolder() {
+        container.dataDirs.clearModelsFolder()
+        refreshModels()
     }
 
     // ---------------------------------------------------------------- search
@@ -350,16 +381,40 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
     /**
      * Copies the picked content to a temp file and imports it. Returns
      * null on success, or the failure reason. The temp file is deleted
-     * in all cases.
+     * in all cases. When [onProgress] is given, the copy reports 0..1
+     * (null while the size is unknown) — used by load-from-file so a
+     * multi-gigabyte copy is never silent.
      */
-    private suspend fun doImport(uri: Uri, filename: String): String? {
+    private suspend fun doImport(
+        uri: Uri,
+        filename: String,
+        onProgress: ((Float?) -> Unit)? = null,
+    ): String? {
         var temp: File? = null
         var failureReason: String? = null
         val ok = runCatching {
             temp = withContext(Dispatchers.IO) {
                 val f = File(container.appContext.cacheDir, "import-$filename")
+                val total = sizeOf(uri)
                 container.appContext.contentResolver.openInputStream(uri)?.use { input ->
-                    f.outputStream().use { output -> input.copyTo(output) }
+                    f.outputStream().use { output ->
+                        if (onProgress == null) {
+                            input.copyTo(output)
+                        } else {
+                            val buffer = ByteArray(256 * 1024)
+                            var done = 0L
+                            while (true) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                output.write(buffer, 0, n)
+                                done += n
+                                if (total != null && total > 0) {
+                                    onProgress((done.toFloat() / total).coerceIn(0f, 1f))
+                                }
+                            }
+                            onProgress(1f)
+                        }
+                    }
                 } ?: return@withContext null
                 f
             } ?: return@runCatching false
@@ -372,6 +427,22 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
         withContext(Dispatchers.IO) { runCatching { temp?.delete() } }
         return if (ok) null else failureReason
             ?: container.appContext.getString(R.string.models_import_failed)
+    }
+
+    /** Size of a picked file, when the provider reports one. */
+    private fun sizeOf(uri: Uri): Long? {
+        return runCatching {
+            container.appContext.contentResolver.query(
+                uri, arrayOf(OpenableColumns.SIZE), null, null, null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    cursor.getLong(cursor.getColumnIndexOrThrow(OpenableColumns.SIZE))
+                        .takeIf { it > 0 }
+                } else {
+                    null
+                }
+            }
+        }.getOrNull()
     }
 
     private fun displayNameOf(uri: Uri): String? {
@@ -428,13 +499,117 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
             onDone(false)
             return
         }
-        if (!container.memoryGuard.canLoadModel(model.sizeBytes)) {
+        loadModelAt(path, model.sizeBytes, onDone)
+    }
+
+    /**
+     * Loads a .gguf picked with the system file picker — "Load a model
+     * from a file…". Three cases, always stated honestly in the UI:
+     *  - already in the models folder: load that copy, no re-copy;
+     *  - a plain filesystem path exists (file://, or an external-storage
+     *    document whose id parses to a volume path — USB drive, SD card,
+     *    shared storage): load DIRECTLY from that path, no copy;
+     *  - no plain path (content URI from another provider): copy it
+     *    into the models folder first, WITH visible progress
+     *    ("Copying model to device…"), then load the copy. Never
+     *    silently copy gigabytes, never claim direct loading when a
+     *    copy happened.
+     */
+    fun loadFromFile(uri: Uri, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val rawName = displayNameOf(uri)
+                ?: uri.lastPathSegment?.substringAfterLast("/")?.takeIf { it.isNotBlank() }
+            val filename = rawName
+                ?.takeIf { it.endsWith(".gguf", ignoreCase = true) }
+                ?.let { DataDirManager.sanitizeModelFilename(it) }
+            if (filename == null) {
+                _state.update {
+                    it.copy(message = container.appContext.getString(R.string.models_import_failed))
+                }
+                onDone(false)
+                return@launch
+            }
+            container.repository.listModels()
+                .firstOrNull { it.name.equals(filename, ignoreCase = true) }
+                ?.let { existing ->
+                    _state.update {
+                        it.copy(fileLoadMessage = container.appContext.getString(R.string.models_load_already_here))
+                    }
+                    loadModelAt(existing.path, existing.sizeBytes) { ok ->
+                        _state.update { it.copy(fileLoadMessage = null, fileLoadProgress = null) }
+                        onDone(ok)
+                    }
+                    return@launch
+                }
+            val directPath = DataDirManager.resolvePickedFilePath(uri)
+            if (directPath != null) {
+                val size = File(directPath).length()
+                _state.update {
+                    it.copy(
+                        fileLoadMessage = container.appContext.getString(
+                            R.string.models_load_direct,
+                            DataDirManager.friendlyPath(directPath),
+                        ),
+                    )
+                }
+                loadModelAt(directPath, size) { ok ->
+                    _state.update { it.copy(fileLoadMessage = null, fileLoadProgress = null) }
+                    onDone(ok)
+                }
+                return@launch
+            }
+            _state.update {
+                it.copy(
+                    fileLoadMessage = container.appContext.getString(R.string.models_load_copying),
+                    fileLoadProgress = 0f,
+                )
+            }
+            val failureReason = doImport(uri, filename) { progress ->
+                _state.update { it.copy(fileLoadProgress = progress) }
+            }
+            if (failureReason != null) {
+                _state.update {
+                    it.copy(fileLoadMessage = null, fileLoadProgress = null, message = failureReason)
+                }
+                onDone(false)
+                return@launch
+            }
+            refreshModels()
+            val imported = _state.value.models
+                .firstOrNull { it.name.equals(filename, ignoreCase = true) }
+            if (imported == null) {
+                _state.update {
+                    it.copy(
+                        fileLoadMessage = null,
+                        fileLoadProgress = null,
+                        message = container.appContext.getString(R.string.models_load_copy_failed),
+                    )
+                }
+                onDone(false)
+                return@launch
+            }
+            loadModelAt(imported.path, imported.sizeBytes) { ok ->
+                _state.update { it.copy(fileLoadMessage = null, fileLoadProgress = null) }
+                onDone(ok)
+            }
+        }
+    }
+
+    /**
+     * Loads the model at [path] with the defaults from Settings. The
+     * memory and thermal guards apply to every load, including files
+     * loaded directly from a USB drive or SD card. [sizeBytes] is the
+     * file's size (the memory guard's input) — the caller reads it
+     * from the file, since an external file is not in the models list.
+     */
+    private fun loadModelAt(path: String, sizeBytes: Long, onDone: (Boolean) -> Unit) {
+        if (!container.memoryGuard.canLoadModel(sizeBytes)) {
             _state.update {
                 it.copy(
                     message = container.appContext.getString(
                         R.string.chat_load_blocked_memory,
                         container.memoryGuard.state.value.availMb,
-                        model.sizeBytes / (1024L * 1024L),
+                        sizeBytes / (1024L * 1024L),
                     ),
                 )
             }

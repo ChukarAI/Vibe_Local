@@ -86,6 +86,12 @@ class DownloadController(
         if (!candidate.isDownloadUrlTrusted) {
             return context.getString(R.string.download_invalid_url)
         }
+        // No models folder, no download: importing at the end would
+        // fail after gigabytes — refuse up front instead (drive
+        // unplugged). The saved folder is kept, so replugging restores it.
+        if (dataDirs.modelsFolderInfo().state == DataDirManager.ModelsFolderState.UNAVAILABLE) {
+            return context.getString(R.string.models_folder_unavailable_short)
+        }
         // The filename comes from the HF API (a repo sibling name) and may
         // carry a directory component; flatten it to a bare name so neither
         // the staging path nor the DownloadManager destination can escape.
