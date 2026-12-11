@@ -16,9 +16,12 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -26,6 +29,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalDragOrCancellation
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,8 +74,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -87,9 +97,14 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -104,6 +119,7 @@ import java.util.Date
 import java.util.Locale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -112,7 +128,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
 import com.vibelocal.app.core.ChatMessage
 import com.vibelocal.app.core.ChatRoles
+import com.vibelocal.app.core.ReplyReference
 import com.vibelocal.app.core.shortModelName
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import com.vibelocal.app.data.AvatarSize
 import com.vibelocal.app.data.ChatFontSize
 import com.vibelocal.app.data.Pal
@@ -137,6 +156,22 @@ private const val TEMP_WARN_CELSIUS = 40.0
 
 /** Clear the warning below 39 °C (hysteresis: no flicker at 40 °C). */
 private const val TEMP_WARN_CLEAR_CELSIUS = 39.0
+
+/** Saves a reply target across rotation: role, quoted text, model. */
+private val replyReferenceSaver = Saver<ReplyReference?, List<String>>(
+    save = { ref -> ref?.let { listOf(it.role, it.text, it.modelName ?: "") } },
+    restore = { list ->
+        if (list.size >= 2 && list[0].isNotBlank() && list[1].isNotBlank()) {
+            ReplyReference(
+                role = list[0],
+                text = list[1],
+                modelName = list.getOrNull(2)?.takeIf { it.isNotBlank() },
+            )
+        } else {
+            null
+        }
+    },
+)
 
 /**
  * Chat: the message list, the centered greeting, and the single-pill
@@ -209,15 +244,18 @@ fun ChatScreen(
     val showTempWarning = state.tempWarningEnabled && tempWarnVisible
     var tempDialog by remember { mutableStateOf(false) }
 
-    // Reply: the quoted message, shown as a chip above the composer
-    // and prepended to the next send as a `> quote` block (the same
-    // quoted-block pattern text-file attachments use). The engine
-    // payload has no reply-reference field, so the quote rides in
-    // the message text the model sees.
-    var replyQuote by rememberSaveable { mutableStateOf<String?>(null) }
+    // Reply: the message being replied to, shown as a chip inside the
+    // composer and prepended to the next send as a `> quote` block (the
+    // same quoted-block pattern text-file attachments use). The engine
+    // payload has no reply-reference field, so the quote rides in the
+    // message text the model sees; the reference is also stored on the
+    // sent message so its bubble can render the header + quote card.
+    var replyTarget by rememberSaveable(saver = replyReferenceSaver) {
+        mutableStateOf<ReplyReference?>(null)
+    }
     val composerFocus = remember { FocusRequester() }
-    LaunchedEffect(replyQuote) {
-        if (replyQuote != null) composerFocus.requestFocus()
+    LaunchedEffect(replyTarget) {
+        if (replyTarget != null) composerFocus.requestFocus()
     }
 
     // Voice input (mic): the Android system speech recogniser — real
@@ -534,7 +572,13 @@ fun ChatScreen(
                         editingIndex = index
                         editingText = message.content
                     },
-                    onReply = { replyQuote = message.content },
+                    onReply = {
+                        replyTarget = ReplyReference(
+                            role = message.role,
+                            text = message.content,
+                            modelName = message.modelName,
+                        )
+                    },
                     onBranch = { viewModel.branchFrom(index) },
                     onDelete = { viewModel.deleteMessage(index) },
                     onShareText = onShareText,
@@ -598,16 +642,6 @@ fun ChatScreen(
             }
         }
 
-        // Reply chip: the quoted message, dismissed with the X or
-        // sent with the next message (prepended as a `> quote` block).
-        replyQuote?.let { quote ->
-            ReplyChip(
-                quote = quote,
-                onDismiss = { replyQuote = null },
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            )
-        }
-
         Composer(
             input = input,
             onInputChange = { input = it },
@@ -620,6 +654,8 @@ fun ChatScreen(
             onRemoveTextFile = viewModel::removeTextFile,
             fontScale = fontScale,
             focusRequester = composerFocus,
+            replyTarget = replyTarget,
+            onReplyDismiss = { replyTarget = null },
             onSend = {
                 // Videos are shown, never sent: sending stays blocked
                 // while one is attached, with the reason on screen.
@@ -631,12 +667,12 @@ fun ChatScreen(
                     ).show()
                     return@Composer
                 }
-                val text = replyQuote?.let { quote ->
-                    "> " + quote.trim().replace("\n", "\n> ") + "\n\n" + input
+                val text = replyTarget?.let { target ->
+                    "> " + target.text.trim().replace("\n", "\n> ") + "\n\n" + input
                 } ?: input
                 viewModel.send(text)
                 input = ""
-                replyQuote = null
+                replyTarget = null
             },
             onStop = viewModel::stop,
             onAttach = { attachPanel = true },
@@ -979,6 +1015,15 @@ private fun MessageBubble(
         isUser -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onSurface
     }
+    // Swipe-to-reply geometry (dp values are converted below; the
+    // detector's rules live on the bubble Box's pointerInput).
+    val density = LocalDensity.current
+    val swipeTriggerPx = with(density) { 56.dp.toPx() }
+    val swipeNudgePx = with(density) { 16.dp.toPx() }
+    val swipeEdgeGuardPx = with(density) { 40.dp.toPx() }
+    var bubbleWindowX by remember { mutableFloatStateOf(Float.NaN) }
+    val swipeOffset = remember { Animatable(0f) }
+    val currentOnReply by rememberUpdatedState(onReply)
     // Bubble form — the grouped-bubble rule (see the doc comment):
     // - the meeting corner (top, facing the previous same-side bubble)
     //   is sharp on MIDDLE and LAST bubbles;
@@ -1014,72 +1059,181 @@ private fun MessageBubble(
     }
     // The outer Box anchors the long-press menu to the bubble.
     Box(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
-        ) {
-            // Assistant avatar: our yellow-bird mark, next to the
-            // bubble. Hidden removes it; user messages never have one.
-            if (!isUser && avatarSize != AvatarSize.HIDDEN) {
-                AssistantAvatar(size = avatarSize.sizeDp)
-                Spacer(Modifier.width(8.dp))
-            }
-            Column(modifier = Modifier.widthIn(max = 320.dp)) {
-                if (message.isError) {
-                    Text(
-                        text = stringResource(R.string.chat_role_error),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
-                    )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
+            ) {
+                // Assistant avatar: our yellow-bird mark, next to the
+                // bubble. Hidden removes it; user messages never have one.
+                if (!isUser && avatarSize != AvatarSize.HIDDEN) {
+                    AssistantAvatar(size = avatarSize.sizeDp)
+                    Spacer(Modifier.width(8.dp))
                 }
-                // Errors get a red hairline as well as their own colour:
-                // errorContainer is white in light mode (== background),
-                // so colour alone would not mark the bubble.
-                Box(
-                    modifier = Modifier
-                        .clip(bubbleShape)
-                        .background(bubbleColor)
-                        .then(
-                            if (message.isError) {
-                                Modifier.border(
-                                    BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-                                    bubbleShape,
-                                )
-                            } else {
-                                Modifier
+                // Swipe-to-reply arrow, revealed left of the bubble while
+                // it slides right (reference photo 1). The slot grows with
+                // the drag; at rest it is 0 dp wide, so the resting layout
+                // is unchanged. A user bubble also nudges up to 16 dp — the
+                // room it has to the screen edge — an assistant bubble is
+                // pushed by the growing slot instead.
+                val swipeProgress = (swipeOffset.value / swipeTriggerPx).coerceIn(0f, 1f)
+                if (swipeProgress > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .width(40.dp * swipeProgress)
+                            .align(Alignment.CenterVertically)
+                            .alpha(swipeProgress)
+                            .graphicsLayer {
+                                val scale = 0.8f + 0.2f * swipeProgress
+                                scaleX = scale
+                                scaleY = scale
                             },
-                        )
-                        .combinedClickable(
-                            onClick = onToggleDetails,
-                            onLongClick = { actionsSheet = true },
-                        )
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                ) {
-                    CompositionLocalProvider(LocalContentColor provides contentColor) {
-                        MessageContent(
-                            text = message.content,
-                            fontScale = fontScale,
-                            onShareText = onShareText,
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_keyline_reply),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }
-                // Per-message details, revealed by tapping the bubble:
-                // a small line directly under it, aligned to the
-                // bubble's side. It wraps inside the bubble column,
-                // never clips or overlaps the next bubble.
-                if (showDetails) {
-                    Text(
-                        text = messageDetailsLine(message),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = if (isUser) TextAlign.End else TextAlign.Start,
+                Column(modifier = Modifier.widthIn(max = 320.dp)) {
+                    if (message.isError) {
+                        Text(
+                            text = stringResource(R.string.chat_role_error),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
+                        )
+                    }
+                    // Errors get a red hairline as well as their own colour:
+                    // errorContainer is white in light mode (== background),
+                    // so colour alone would not mark the bubble.
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 4.dp, end = 4.dp, top = 2.dp),
-                    )
-                }
+                            .clip(bubbleShape)
+                            .background(bubbleColor)
+                            .then(
+                                if (message.isError) {
+                                    Modifier.border(
+                                        BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                                        bubbleShape,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .combinedClickable(
+                                onClick = onToggleDetails,
+                                onLongClick = { actionsSheet = true },
+                            )
+                            .pointerInput(swipeTriggerPx, swipeEdgeGuardPx) {
+                                // Swipe-to-reply. Rules (verified against
+                                // the Material 3 1.3.0 drawer and
+                                // foundation 1.7.0 gesture sources):
+                                //
+                                // - The drawer opens with foundation
+                                //   `draggable` on the drawer root: it waits
+                                //   for horizontal touch slop, then consumes.
+                                //   Arbitration is consumption-based and the
+                                //   Main pass dispatches leaf-first, so the
+                                //   bubble (leaf) wins any horizontal drag
+                                //   it consumes, and the drawer never sees
+                                //   it. A drag the bubble declines (edge
+                                //   start, vertical, leftward) is left
+                                //   unconsumed, so the drawer can claim it.
+                                // - Edge guard: a drag starting within 40 dp
+                                //   of the left screen edge is never tracked
+                                //   here at all — that strip belongs to the
+                                //   drawer. The leftmost part of an
+                                //   assistant bubble (its left 24 dp) is
+                                //   excluded by the same guard; user bubbles
+                                //   sit far from the edge.
+                                // - Direction lock: the drag must be
+                                //   rightward and more horizontal than
+                                //   vertical when slop is crossed, or it is
+                                //   a scroll, not a swipe.
+                                // - Trigger: release at >= 56 dp of drag, or
+                                //   a rightward fling >= 1000 px/s. Below
+                                //   that the bubble springs back; the reply
+                                //   arrow fades in with the drag (photo 1).
+                                awaitEachGesture {
+                                    val down = awaitFirstDown()
+                                    val startX = bubbleWindowX + down.position.x
+                                    if (!startX.isNaN() && startX < swipeEdgeGuardPx) {
+                                        return@awaitEachGesture
+                                    }
+                                    awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
+                                        val dx = change.position.x - down.position.x
+                                        val dy = change.position.y - down.position.y
+                                        if (dx > 0f && abs(dx) > abs(dy)) change.consume()
+                                    } ?: return@awaitEachGesture
+                                    val tracker = VelocityTracker()
+                                    tracker.addPosition(down.uptimeMillis, down.position)
+                                    var offset = swipeOffset.value
+                                    var endedByUp = false
+                                    while (!endedByUp) {
+                                        val change = awaitHorizontalDragOrCancellation(down.id)
+                                            ?: break
+                                        if (change.changedToUpIgnoreConsumed()) {
+                                            endedByUp = true
+                                            break
+                                        }
+                                        tracker.addPosition(change.uptimeMillis, change.position)
+                                        offset = (offset + change.positionChange().x)
+                                            .coerceIn(0f, swipeTriggerPx)
+                                        swipeOffset.snapTo(offset)
+                                        change.consume()
+                                    }
+                                    val velocity = tracker.calculateVelocity().x
+                                    if (endedByUp &&
+                                        (offset >= swipeTriggerPx || velocity > 1000f)
+                                    ) {
+                                        currentOnReply()
+                                    }
+                                    swipeOffset.animateTo(
+                                        0f,
+                                        spring(stiffness = Spring.StiffnessMediumLow),
+                                    )
+                                }
+                            }
+                            .onGloballyPositioned { bubbleWindowX = it.positionInWindow().x }
+                            .offset {
+                                val nudge = if (isUser) {
+                                    minOf(swipeOffset.value, swipeNudgePx)
+                                } else {
+                                    0f
+                                }
+                                IntOffset(nudge.roundToInt(), 0)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        CompositionLocalProvider(LocalContentColor provides contentColor) {
+                            MessageContent(
+                                text = message.content,
+                                fontScale = fontScale,
+                                onShareText = onShareText,
+                            )
+                        }
+                    }
+                    // Per-message details, revealed by tapping the bubble:
+                    // a small line directly under it, aligned to the
+                    // bubble's side. It wraps inside the bubble column,
+                    // never clips or overlaps the next bubble.
+                    if (showDetails) {
+                        Text(
+                            text = messageDetailsLine(message),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = if (isUser) TextAlign.End else TextAlign.Start,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 4.dp, end = 4.dp, top = 2.dp),
+                        )
+                    }
             }
+        }
         }
         // Long-press actions, in the same bottom-sheet style as the
         // more (⋯) menu and the + panel (same card, same rows, same
@@ -1198,17 +1352,22 @@ private fun TempWarningButton(onClick: () -> Unit, modifier: Modifier = Modifier
     }
 }
 
-/** The reply chip above the composer: the quoted message (two lines
- * max) with an X to drop it. The quote is prepended to the next send
- * as a `> quote` block; the chip only marks what will be quoted. */
+/**
+ * The reply chip, the composer's top section (reference photo 2): an
+ * inner card a step darker than the composer surface, with the sender
+ * label ("Replying to Muse" / "Replying to you") above the one-line
+ * truncated quote and the X at the right. The quote is prepended to
+ * the next send as a `> quote` block; the chip only marks what will
+ * be quoted. No icon: the photo shows label + quote only.
+ */
 @Composable
 private fun ReplyChip(
-    quote: String,
+    target: ReplyReference,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier,
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
@@ -1216,21 +1375,26 @@ private fun ReplyChip(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_keyline_message_square),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = quote.trim().replace("\n", " "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(
+                        if (target.role == ChatRoles.USER) {
+                            R.string.chat_replying_to_you
+                        } else {
+                            R.string.chat_replying_to_muse
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = target.text.trim().replace("\n", " "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Spacer(Modifier.width(8.dp))
             Surface(
                 onClick = onDismiss,
@@ -1662,13 +1826,17 @@ private fun Composer(
     onRemoveTextFile: (Int) -> Unit,
     fontScale: Float,
     focusRequester: FocusRequester? = null,
+    replyTarget: ReplyReference? = null,
+    onReplyDismiss: () -> Unit = {},
     onSend: () -> Unit,
     onStop: () -> Unit,
     onAttach: () -> Unit,
     onVoiceInput: () -> Unit,
 ) {
     val hasAttachments = images.isNotEmpty() || videos.isNotEmpty() || textFiles.isNotEmpty()
-    val expanded = hasAttachments || input.contains('\n') || input.length > 60
+    // A reply forces the tall form: the chip is the composer's top
+    // section, above the input row (reference photo 2).
+    val expanded = hasAttachments || input.contains('\n') || input.length > 60 || replyTarget != null
     // Something sendable: text, a text file (its content is the
     // message), or a video — the video shows the send button so the
     // tap can explain why it cannot be sent.
@@ -1693,6 +1861,13 @@ private fun Composer(
     ) {
         if (expanded) {
             Column(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
+                replyTarget?.let { target ->
+                    ReplyChip(
+                        target = target,
+                        onDismiss = onReplyDismiss,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
                 if (hasAttachments) {
                     AttachmentPreviewRow(
                         images = images,

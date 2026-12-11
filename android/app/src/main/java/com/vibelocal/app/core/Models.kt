@@ -443,6 +443,20 @@ data class ChatMessage(
     val hasAttachments: Boolean = false,
 )
 
+/**
+ * Which message a user message replies to. [role] is the quoted
+ * message's sender ([ChatRoles.USER] or [ChatRoles.ASSISTANT]);
+ * [text] is its full text (the bubble truncates it for display);
+ * [modelName] is the quoted assistant message's model file name,
+ * shortened for display with [parseModelDisplayName] — null for
+ * replies to the user's own messages.
+ */
+data class ReplyReference(
+    val role: String,
+    val text: String,
+    val modelName: String? = null,
+)
+
 object ChatRoles {
     const val USER = "user"
     const val ASSISTANT = "assistant"

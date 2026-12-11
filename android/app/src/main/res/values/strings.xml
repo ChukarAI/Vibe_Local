@@ -361,6 +361,8 @@
     <string name="chat_msg_reply">Reply</string>
     <string name="chat_msg_branch">Branch chat</string>
     <string name="chat_reply_cancel">Cancel reply</string>
+    <string name="chat_replying_to_muse">Replying to Muse</string>
+    <string name="chat_replying_to_you">Replying to you</string>
     <string name="chat_details_no_data">No details recorded for this message.</string>
     <string name="chat_details_tokens">%1$d tokens</string>
     <string name="chat_details_speed">%.1f tok/s</string>
