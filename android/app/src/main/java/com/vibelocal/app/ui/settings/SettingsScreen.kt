@@ -120,11 +120,11 @@ fun SettingsScreen(
             LandingSection(
                 titleRes = R.string.settings_group_prefs,
                 rows = listOf(
-                    LandingRow(R.drawable.ic_keyline_sliders_horizontal, R.string.settings_page_general) { page = SettingsPage.GENERAL },
-                    LandingRow(R.drawable.ic_keyline_paperclip, R.string.settings_page_attachments) { page = SettingsPage.ATTACHMENTS },
-                    LandingRow(R.drawable.ic_keyline_sun_moon, R.string.settings_page_interface) { page = SettingsPage.INTERFACE },
-                    LandingRow(R.drawable.ic_keyline_keyboard, R.string.settings_page_shortcuts) { page = SettingsPage.SHORTCUTS },
-                    LandingRow(R.drawable.ic_keyline_cpu, R.string.settings_page_hardware) { page = SettingsPage.HARDWARE },
+                    LandingRow(R.drawable.ic_keyline_sliders_horizontal, R.string.settings_page_general, onClick = { page = SettingsPage.GENERAL }),
+                    LandingRow(R.drawable.ic_keyline_paperclip, R.string.settings_page_attachments, onClick = { page = SettingsPage.ATTACHMENTS }),
+                    LandingRow(R.drawable.ic_keyline_sun_moon, R.string.settings_page_interface, onClick = { page = SettingsPage.INTERFACE }),
+                    LandingRow(R.drawable.ic_keyline_keyboard, R.string.settings_page_shortcuts, onClick = { page = SettingsPage.SHORTCUTS }),
+                    LandingRow(R.drawable.ic_keyline_cpu, R.string.settings_page_hardware, onClick = { page = SettingsPage.HARDWARE }),
                 ),
             ),
             LandingSection(
@@ -154,15 +154,15 @@ fun SettingsScreen(
             LandingSection(
                 titleRes = R.string.settings_group_engine,
                 rows = listOf(
-                    LandingRow(R.drawable.ic_keyline_plug_zap, R.string.settings_page_providers) { page = SettingsPage.PROVIDERS },
-                    LandingRow(R.drawable.ic_keyline_mic, R.string.settings_page_voice) { page = SettingsPage.VOICE },
-                    LandingRow(R.drawable.ic_keyline_image, R.string.settings_page_media) { page = SettingsPage.MEDIA },
-                    LandingRow(R.drawable.ic_keyline_shield, R.string.settings_page_privacy) { page = SettingsPage.PRIVACY },
-                    LandingRow(R.drawable.ic_keyline_puzzle, R.string.settings_page_extensions) { page = SettingsPage.EXTENSIONS },
-                    LandingRow(R.drawable.ic_keyline_server, R.string.settings_page_local_api) { page = SettingsPage.LOCAL_API },
+                    LandingRow(R.drawable.ic_keyline_plug_zap, R.string.settings_page_providers, onClick = { page = SettingsPage.PROVIDERS }),
+                    LandingRow(R.drawable.ic_keyline_mic, R.string.settings_page_voice, onClick = { page = SettingsPage.VOICE }),
+                    LandingRow(R.drawable.ic_keyline_image, R.string.settings_page_media, onClick = { page = SettingsPage.MEDIA }),
+                    LandingRow(R.drawable.ic_keyline_shield, R.string.settings_page_privacy, onClick = { page = SettingsPage.PRIVACY }),
+                    LandingRow(R.drawable.ic_keyline_puzzle, R.string.settings_page_extensions, onClick = { page = SettingsPage.EXTENSIONS }),
+                    LandingRow(R.drawable.ic_keyline_server, R.string.settings_page_local_api, onClick = { page = SettingsPage.LOCAL_API }),
                     LandingRow(R.drawable.ic_keyline_plug, R.string.settings_page_mcp, onNavigateConnectors),
-                    LandingRow(R.drawable.ic_keyline_globe, R.string.settings_page_proxy) { page = SettingsPage.HTTPS_PROXY },
-                    LandingRow(R.drawable.ic_keyline_wifi, R.string.settings_page_remote_lan) { page = SettingsPage.REMOTE_LAN },
+                    LandingRow(R.drawable.ic_keyline_globe, R.string.settings_page_proxy, onClick = { page = SettingsPage.HTTPS_PROXY }),
+                    LandingRow(R.drawable.ic_keyline_wifi, R.string.settings_page_remote_lan, onClick = { page = SettingsPage.REMOTE_LAN }),
                 ),
             ),
             LandingSection(

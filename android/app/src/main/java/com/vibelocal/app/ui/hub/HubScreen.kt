@@ -601,6 +601,7 @@ fun HubScreen(
  *    saved folder is kept, so replugging restores it.
  */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun ModelsFolderCard(
     folderInfo: DataDirManager.ModelsFolderInfo?,
     onChange: () -> Unit,
