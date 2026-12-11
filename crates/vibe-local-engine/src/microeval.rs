@@ -412,6 +412,32 @@ pub fn strip_think(text: &str) -> String {
     out.trim().to_string()
 }
 
+/// Tokens inside `<think>...</think>` blocks, for the thinking-token
+/// count shown in the message details. 0 when there is no think
+/// block. Same whitespace tokenization as the prompt-token fallback,
+/// so the number is consistent with the other estimates in ChatReply.
+/// An unclosed block counts to the end of the text — the model was
+/// still thinking when it stopped, and those tokens were generated
+/// as thinking.
+pub fn think_tokens(text: &str) -> u64 {
+    let mut total = 0u64;
+    let mut rest = text;
+    while let Some(start) = rest.find("<think>") {
+        let after_open = &rest[start + "<think>".len()..];
+        match after_open.find("</think>") {
+            Some(end) => {
+                total += tokenize(&after_open[..end]).len() as u64;
+                rest = &after_open[end + "</think>".len()..];
+            }
+            None => {
+                total += tokenize(after_open).len() as u64;
+                break;
+            }
+        }
+    }
+    total
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -531,6 +557,23 @@ mod tests {
         assert_eq!(strip_think("A<think>x</think>B<think>y</think>C"), "ABC");
         assert_eq!(strip_think("Before<think>unclosed"), "Before");
         assert_eq!(strip_think("no think here"), "no think here");
+    }
+
+    #[test]
+    fn think_tokens_counts_think_blocks() {
+        // Two words inside one block.
+        assert_eq!(
+            think_tokens("<think>secret reasoning</think>Final answer."),
+            2
+        );
+        // Two blocks add up; visible words do not count.
+        assert_eq!(
+            think_tokens("A<think>one two</think>B<think>three</think>C"),
+            3
+        );
+        // An unclosed block counts to the end of the text.
+        assert_eq!(think_tokens("Before<think>still thinking here"), 3);
+        assert_eq!(think_tokens("no think here"), 0);
     }
 
     #[test]

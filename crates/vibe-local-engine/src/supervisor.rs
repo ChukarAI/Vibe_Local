@@ -21,7 +21,7 @@ use vibe_local_types::{
 };
 
 use crate::backend::BackendKind;
-use crate::microeval::{MicroEval, strip_think, tokenize, truncate_to_tokens};
+use crate::microeval::{MicroEval, strip_think, think_tokens, tokenize, truncate_to_tokens};
 use crate::thermal::{ThermalGovernor, ThermalState};
 use crate::vibebench::{self, ProbeOutcome, VibeBenchResult};
 
@@ -263,6 +263,13 @@ pub struct ChatReply {
     /// time, so callers never need a racy follow-up status query).
     #[serde(default)]
     pub model: String,
+    /// Tokens spent thinking, for thinking models: the tokens inside
+    /// `<think>...</think>` blocks of the pre-strip reply. 0 when the
+    /// model did not think (or the reply has no think block). The
+    /// visible reply is `tokens_generated`; the server's completion
+    /// count is `tokens_generated + thinking_tokens`.
+    #[serde(default)]
+    pub thinking_tokens: u64,
 }
 
 /// Token usage + prompt speed out of a llama-server
@@ -704,6 +711,13 @@ pub struct EngineStatus {
     /// The model was loaded with the `embedding` flag (`--embedding`).
     #[serde(default, alias = "embedding")]
     pub has_embeddings: bool,
+    /// Context window the loaded model runs with, in tokens
+    /// (`--ctx-size` passed to llama-server; auto-picked at load from
+    /// the GGUF estimates and free memory when the request asked for
+    /// 0). None when no model is loaded. This is the limit the
+    /// context-usage bar in the chat more menu measures against.
+    #[serde(default)]
+    pub context_tokens: Option<u32>,
 }
 
 /// Result of an embeddings request: one vector per input, in input order.
@@ -1224,6 +1238,7 @@ fn status_of(
             .and_then(|m| m.child.as_ref().map(|c| c.id())),
         has_vision: loaded.as_ref().is_some_and(|m| m.req.mmproj_path.is_some()),
         has_embeddings: loaded.as_ref().is_some_and(|m| m.req.embedding),
+        context_tokens: loaded.as_ref().map(|m| m.req.ctx),
     }
 }
 
@@ -1523,6 +1538,9 @@ fn chat_with(
         (text, tokens, prompt_tokens, 0.0)
     };
     let elapsed = start.elapsed().as_secs_f64();
+    // Count the thinking before stripping removes it — the visible
+    // reply below no longer contains the think block.
+    let thinking_tokens = think_tokens(&text);
     let text = if strip { strip_think(&text) } else { text };
     let tokens = if strip {
         tokenize(&text).len() as u64
@@ -1543,6 +1561,7 @@ fn chat_with(
         backend: model.req.backend.clone(),
         engine: model.engine.clone(),
         model: model.req.path.clone(),
+        thinking_tokens,
     })
 }
 
