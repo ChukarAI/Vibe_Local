@@ -2,10 +2,7 @@ package com.vibelocal.app.ui
 
 import android.content.Intent
 import android.os.PowerManager
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,7 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
@@ -54,8 +53,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -71,13 +70,14 @@ import com.vibelocal.app.AppContainer
 import com.vibelocal.app.R
 import com.vibelocal.app.VibeLocalApp
 import com.vibelocal.app.core.ThermalGovernor
+import com.vibelocal.app.data.ChatSessionMeta
 import com.vibelocal.app.ui.api.ApiServerScreen
 import com.vibelocal.app.ui.api.ApiServerViewModel
 import com.vibelocal.app.ui.chat.ChatScreen
 import com.vibelocal.app.ui.chat.ChatUiState
 import com.vibelocal.app.ui.chat.ChatViewModel
 import com.vibelocal.app.ui.chats.ChatHistoryThreadRow
-import com.vibelocal.app.ui.chats.groupSessions
+import com.vibelocal.app.ui.chats.sortedChatSessions
 import com.vibelocal.app.ui.common.ErrorBanner
 import com.vibelocal.app.ui.common.WarningBanner
 import com.vibelocal.app.ui.connectors.ConnectorsScreen
@@ -187,13 +187,9 @@ fun MainScreen() {
     val skillsVm: SkillsViewModel = viewModel(factory = SkillsViewModel.Factory)
 
     var destination by rememberSaveable { mutableStateOf(VibeDestination.CHAT) }
-    // Chat search query, shared by the drawer search bar and the
-    // Chat history section's search field (the bar only focuses it).
+    // Chat search query, shared by the drawer's bottom search field
+    // and the Chat history section it filters.
     var chatSearchQuery by rememberSaveable { mutableStateOf("") }
-    // Incremented when the drawer search bar is tapped; the drawer
-    // expands the Chat history section and focuses its search field
-    // on a change.
-    var chatSearchFocusToken by rememberSaveable { mutableStateOf(0) }
     // The project to open (detail view) when navigating to PROJECTS
     // from the drawer section; null when arriving from Settings.
     // Spent when leaving PROJECTS (see the LaunchedEffect below).
@@ -288,27 +284,6 @@ fun MainScreen() {
         context.startActivity(Intent.createChooser(intent, null))
     }
 
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent(),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val text = runCatching {
-                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            }.getOrNull()
-            if (text.isNullOrBlank()) {
-                Toast.makeText(context, R.string.drawer_import_failed, Toast.LENGTH_SHORT).show()
-                return@launch
-            }
-            val count = chatVm.importSessions(text)
-            Toast.makeText(
-                context,
-                context.getString(R.string.drawer_import_done, count),
-                Toast.LENGTH_SHORT,
-            ).show()
-        }
-    }
-
     val openDrawer: () -> Unit = { scope.launch { drawerState.open() } }
 
     fun finishOnboarding(dest: VibeDestination) {
@@ -336,7 +311,6 @@ fun MainScreen() {
                     projectsVm = projectsVm,
                     chatSearchQuery = chatSearchQuery,
                     onChatSearchQueryChange = { chatSearchQuery = it },
-                    chatSearchFocusToken = chatSearchFocusToken,
                     onNavigate = ::navigateTo,
                     onNewChat = {
                         chatVm.newChat()
@@ -359,10 +333,6 @@ fun MainScreen() {
                             chatVm.exportSessionMarkdown(id)?.let { shareText(it) }
                         }
                     },
-                    onExportAll = {
-                        scope.launch { shareText(chatVm.exportAllJson()) }
-                    },
-                    onImport = { importLauncher.launch("*/*") },
                     onToggleSelectionMode = chatVm::toggleSelectionMode,
                     onToggleSelectSession = chatVm::toggleSelectSession,
                     onSelectAllSessions = chatVm::selectAllSessions,
@@ -377,7 +347,6 @@ fun MainScreen() {
                         projectsOpenToken++
                         navigateTo(VibeDestination.PROJECTS)
                     },
-                    onSearchChats = { chatSearchFocusToken++ },
                     onNavigateSettings = { navigateTo(VibeDestination.SETTINGS) },
                 )
             }
@@ -555,7 +524,6 @@ private fun DrawerContent(
     projectsVm: ProjectsViewModel,
     chatSearchQuery: String,
     onChatSearchQueryChange: (String) -> Unit,
-    chatSearchFocusToken: Int,
     onNavigate: (VibeDestination) -> Unit,
     onNewChat: () -> Unit,
     onNewTemporaryChat: () -> Unit,
@@ -565,15 +533,12 @@ private fun DrawerContent(
     onDeleteSession: (String) -> Unit,
     onPinSession: (String, Boolean) -> Unit,
     onExportSession: (String) -> Unit,
-    onExportAll: () -> Unit,
-    onImport: () -> Unit,
     onToggleSelectionMode: () -> Unit,
     onToggleSelectSession: (String) -> Unit,
     onSelectAllSessions: () -> Unit,
     onDeleteSelected: () -> Unit,
     onExportSelected: () -> Unit,
     onOpenProject: (String) -> Unit,
-    onSearchChats: () -> Unit,
     onNavigateSettings: () -> Unit,
 ) {
     // The Hub destination is labelled "Models" here (the Hub screen
@@ -593,7 +558,6 @@ private fun DrawerContent(
     // recompose only the drawer subtree.
     val projectsState by projectsVm.state.collectAsStateWithLifecycle()
     val drawerListState = rememberLazyListState()
-    val chatSearchFocusRequester = remember { FocusRequester() }
 
     val filtered = remember(chatState.sessions, chatSearchQuery) {
         if (chatSearchQuery.isBlank()) {
@@ -602,39 +566,56 @@ private fun DrawerContent(
             chatState.sessions.filter { it.title.contains(chatSearchQuery, ignoreCase = true) }
         }
     }
-    val groups = remember(filtered) { groupSessions(filtered) }
+    // Pinned first, then by last message, newest on top — the flat
+    // list the Chat history section renders (see sortedChatSessions).
+    val sorted = remember(filtered) { sortedChatSessions(filtered) }
+    val pinnedSessions = remember(sorted) { sorted.filter { it.pinned } }
+    val unpinnedSessions = remember(sorted) { sorted.filter { !it.pinned } }
 
-    // Index of the chat search field in the drawer LazyColumn, so the
-    // bottom search pill can scroll it into view. Counted from the
-    // top: New Chat (1) + status strip (1) + menu items (3) +
-    // Projects header (1) + New project row (1) + project rows — or
-    // the empty state (1) — when expanded + Chat history header (1).
-    // The field only exists while the section is expanded, so this
-    // is only read after expanding (see the focus effect below).
-    val chatSearchFieldIndex = remember(projectsExpanded, projectsState.projects.size) {
-        var index = 1 + 1 + 3 + 1
+    // Index of the Chat history header in the drawer LazyColumn, so
+    // the bottom search field can scroll the list into view when it
+    // takes focus. Counted from the top: New chat row (1) + status
+    // strip (1) + menu rows (4: Models, Skills, Connectors,
+    // Projects) + the Projects dropdown — New project row (1) +
+    // project rows, or the empty line (1) — when expanded.
+    val chatHeaderIndex = remember(projectsExpanded, projectsState.projects.size) {
+        var index = 1 + 1 + 4
         if (projectsExpanded) {
             index += 1 + if (projectsState.projects.isEmpty()) 1 else projectsState.projects.size
         }
-        index + 1
+        index
     }
 
-    // The bottom search pill only bumps the token; this effect does
-    // the work: expand the section, scroll the field into view, focus
-    // it. The scroll waits for the expansion to land — the second
-    // effect runs after the recomposition that adds the field.
-    var searchFocusPending by remember { mutableStateOf(false) }
-    LaunchedEffect(chatSearchFocusToken) {
-        if (chatSearchFocusToken > 0) {
-            chatHistoryExpanded = true
-            searchFocusPending = true
-        }
+    // Focusing the bottom search field expands the Chat history
+    // section and scrolls its header into view, so the filtered
+    // results are visible above the keyboard while typing. The
+    // scroll waits for the expansion to land — the effect runs
+    // after the recomposition that adds the list.
+    var searchScrollPending by remember { mutableStateOf(false) }
+    LaunchedEffect(searchScrollPending, chatHistoryExpanded) {
+        if (!searchScrollPending || !chatHistoryExpanded) return@LaunchedEffect
+        drawerListState.scrollToItem(chatHeaderIndex)
+        searchScrollPending = false
     }
-    LaunchedEffect(searchFocusPending, chatHistoryExpanded) {
-        if (!searchFocusPending || !chatHistoryExpanded) return@LaunchedEffect
-        drawerListState.scrollToItem(chatSearchFieldIndex)
-        chatSearchFocusRequester.requestFocus()
-        searchFocusPending = false
+
+    // One thread row, shared by the pinned and unpinned lists.
+    val threadRow: @Composable (ChatSessionMeta) -> Unit = { session ->
+        ChatHistoryThreadRow(
+            session = session,
+            selectionMode = chatState.selectionMode,
+            selected = session.id in chatState.selectedSessionIds,
+            onOpenSession = onOpenSession,
+            onToggleSelectSession = onToggleSelectSession,
+            onPinSession = onPinSession,
+            onRequestRename = { target ->
+                renameTargetId = target.id
+                renameText = target.title
+            },
+            onDuplicateSession = onDuplicateSession,
+            onExportSession = onExportSession,
+            onToggleSelectionMode = onToggleSelectionMode,
+            onDeleteSession = onDeleteSession,
+        )
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -645,20 +626,47 @@ private fun DrawerContent(
             state = drawerListState,
         ) {
             item(key = "new_chat") {
-                Button(
-                    onClick = onNewChat,
+                // New chat shares the top row with the temporary-chat
+                // button: a narrower pill, and a round button carrying
+                // the Keyline message bubble. Temporary chat leaves the
+                // history list; it will live elsewhere later, and for
+                // now this button is its only entry point.
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_keyline_message_square_plus),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(20.dp),
-                    )
+                    Button(
+                        onClick = onNewChat,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_keyline_message_square_plus),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.drawer_new_chat))
+                    }
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.drawer_new_chat))
+                    Surface(
+                        onClick = onNewTemporaryChat,
+                        modifier = Modifier.size(48.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.background,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_keyline_message),
+                                contentDescription = stringResource(R.string.drawer_temporary_chat),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    }
                 }
             }
             item(key = "status_strip") {
@@ -698,15 +706,50 @@ private fun DrawerContent(
                     ),
                 )
             }
-            // Projects section: collapsible header, New project row,
-            // then the same project rows as the Projects screen list
+            // Projects is a plain menu row like Models, Skills and
+            // Connectors — same size, icon and label. Tapping it
+            // expands an inline dropdown right there: New project
+            // plus the same project rows as the Projects screen list
             // (name, description, counts). Tapping a row opens that
             // project's detail full-screen.
-            item(key = "projects_header") {
-                DrawerSectionHeader(
-                    title = stringResource(R.string.projects_title),
-                    expanded = projectsExpanded,
-                    onToggle = { projectsExpanded = !projectsExpanded },
+            item(key = "projects_row") {
+                NavigationDrawerItem(
+                    label = {
+                        Text(
+                            stringResource(R.string.projects_title),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    selected = false,
+                    onClick = { projectsExpanded = !projectsExpanded },
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_keyline_folder),
+                            contentDescription = null,
+                            tint = sidebarForeground(),
+                            modifier = Modifier.size(24.dp),
+                        )
+                    },
+                    badge = {
+                        Icon(
+                            painter = painterResource(
+                                if (projectsExpanded) R.drawable.ic_keyline_chevron_down
+                                else R.drawable.ic_keyline_chevron_right,
+                            ),
+                            contentDescription = null,
+                            tint = sidebarForeground(),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    colors = NavigationDrawerItemDefaults.colors(
+                        selectedContainerColor = sidebarPrimary(),
+                        selectedIconColor = sidebarPrimaryForeground(),
+                        selectedTextColor = sidebarPrimaryForeground(),
+                        unselectedContainerColor = sidebarBackground(),
+                        unselectedIconColor = sidebarForeground(),
+                        unselectedTextColor = sidebarForeground(),
+                    ),
                 )
             }
             if (projectsExpanded) {
@@ -715,7 +758,7 @@ private fun DrawerContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { showCreateProject = true }
-                            .padding(vertical = 12.dp),
+                            .padding(start = 16.dp, top = 12.dp, bottom = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
@@ -739,7 +782,7 @@ private fun DrawerContent(
                             text = stringResource(R.string.projects_empty),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 8.dp),
+                            modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
                         )
                     }
                 } else {
@@ -747,84 +790,48 @@ private fun DrawerContent(
                         ProjectRow(
                             project = project,
                             onOpen = { onOpenProject(project.id) },
+                            modifier = Modifier.padding(start = 16.dp),
                         )
                     }
                 }
             }
-            // Chat history section: the thread list moved here whole
-            // from the Chats screen — same search, groups, long-press
-            // menu, multi-select and import/export rows.
+            // Chat history, Muse side-chats style: a small faint
+            // caps header that collapses the list on tap, then a
+            // plain list — pinned first, then by last message,
+            // newest on top, no date buckets. One search entry
+            // point: the bottom field. Long-press a row for pin,
+            // rename, duplicate, export, select and delete. The
+            // Select / Export all / Import row is gone: multi-select
+            // now starts from long-press, and export-all and import
+            // have no entry point until he asks for one.
             item(key = "chat_history_header") {
-                DrawerSectionHeader(
-                    title = stringResource(R.string.drawer_chat_history),
-                    expanded = chatHistoryExpanded,
-                    onToggle = { chatHistoryExpanded = !chatHistoryExpanded },
-                )
-            }
-            if (chatHistoryExpanded) {
-                item(key = "chat_search") {
-                    OutlinedTextField(
-                        value = chatSearchQuery,
-                        onValueChange = onChatSearchQueryChange,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(chatSearchFocusRequester),
-                        placeholder = { Text(stringResource(R.string.drawer_search_chats)) },
-                        leadingIcon = {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_keyline_search),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        trailingIcon = if (chatSearchQuery.isNotEmpty()) {
-                            {
-                                IconButton(onClick = { onChatSearchQueryChange("") }) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_keyline_x),
-                                        contentDescription = stringResource(R.string.common_clear),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(24.dp),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { chatHistoryExpanded = !chatHistoryExpanded }
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.drawer_chat_history).uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        painter = painterResource(
+                            if (chatHistoryExpanded) R.drawable.ic_keyline_chevron_down
+                            else R.drawable.ic_keyline_chevron_right,
+                        ),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
-                item(key = "temporary_chat") {
-                    TextButton(
-                        onClick = onNewTemporaryChat,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_keyline_history),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.drawer_temporary_chat))
-                    }
-                }
-                item(key = "chat_actions") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = onToggleSelectionMode) {
-                            Text(
-                                if (chatState.selectionMode) stringResource(R.string.drawer_done)
-                                else stringResource(R.string.drawer_select),
-                            )
-                        }
-                        TextButton(onClick = onExportAll) {
-                            Text(stringResource(R.string.drawer_export_all))
-                        }
-                        TextButton(onClick = onImport) {
-                            Text(stringResource(R.string.drawer_import))
-                        }
-                    }
-                }
+            }
+            if (chatHistoryExpanded) {
                 if (chatState.selectionMode) {
                     item(key = "chat_selection_actions") {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -867,42 +874,34 @@ private fun DrawerContent(
                         )
                     }
                 } else {
-                    groups.forEach { (groupLabelRes, groupSessions) ->
-                        item(key = "chat_group_$groupLabelRes") {
+                    // Plain list, no date buckets. Pinned chats keep
+                    // one small faint header so the pin order reads;
+                    // the rest follow with no header at all.
+                    if (pinnedSessions.isNotEmpty()) {
+                        item(key = "chat_group_pinned") {
                             Text(
-                                text = stringResource(groupLabelRes),
+                                text = stringResource(R.string.drawer_group_pinned).uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
                             )
                         }
-                        items(groupSessions, key = { it.id }) { session ->
-                            ChatHistoryThreadRow(
-                                session = session,
-                                selectionMode = chatState.selectionMode,
-                                selected = session.id in chatState.selectedSessionIds,
-                                onOpenSession = onOpenSession,
-                                onToggleSelectSession = onToggleSelectSession,
-                                onPinSession = onPinSession,
-                                onRequestRename = { target ->
-                                    renameTargetId = target.id
-                                    renameText = target.title
-                                },
-                                onDuplicateSession = onDuplicateSession,
-                                onExportSession = onExportSession,
-                                onToggleSelectionMode = onToggleSelectionMode,
-                                onDeleteSession = onDeleteSession,
-                            )
+                        items(pinnedSessions, key = { it.id }) { session ->
+                            threadRow(session)
                         }
+                    }
+                    items(unpinnedSessions, key = { it.id }) { session ->
+                        threadRow(session)
                     }
                     item(key = "chat_history_bottom") { Spacer(Modifier.height(16.dp)) }
                 }
             }
         }
-        // Bottom, pinned: the chat search bar + Settings. The search
-        // bar expands the Chat history section, scrolls its search
-        // field into view and focuses it; the query itself lives in
-        // MainScreen and is shared.
+        // Bottom, pinned: the chat search field + Settings. This
+        // field IS the search — the only one. Typing filters the
+        // Chat history list; taking focus expands the section and
+        // scrolls its header into view, so the filtered results are
+        // visible while typing.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -910,31 +909,65 @@ private fun DrawerContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
-                onClick = onSearchChats,
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_keyline_search),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.drawer_search_chats),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                BasicTextField(
+                    value = chatSearchQuery,
+                    onValueChange = onChatSearchQueryChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { focus ->
+                            if (focus.isFocused) {
+                                chatHistoryExpanded = true
+                                searchScrollPending = true
+                            }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+                    decorationBox = { innerTextField ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_keyline_search),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Box(Modifier.weight(1f)) {
+                                if (chatSearchQuery.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.drawer_search_chats),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                innerTextField()
+                            }
+                            if (chatSearchQuery.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { onChatSearchQueryChange("") },
+                                    modifier = Modifier.size(24.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_keyline_x),
+                                        contentDescription = stringResource(R.string.common_clear),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                )
             }
             Spacer(Modifier.width(4.dp))
             IconButton(onClick = onNavigateSettings) {
@@ -992,65 +1025,42 @@ private fun DrawerContent(
 }
 
 /**
- * One collapsible drawer section header: title + a chevron showing
- * the state (down when expanded, right when collapsed). The whole
- * row is the toggle — 48 dp tall, so the touch target holds.
- */
-@Composable
-private fun DrawerSectionHeader(
-    title: String,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onToggle)
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            painter = painterResource(
-                if (expanded) R.drawable.ic_keyline_chevron_down
-                else R.drawable.ic_keyline_chevron_right,
-            ),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
-    }
-}
-
-/**
- * Live status strip: five cells — CPU, RAM, battery, temperature,
- * NPU — each with a Keyline icon, a small vertical bar above it
- * acting as a level meter, and the live value. Values come from the
- * shared System Monitor state and refresh every 5 s while the app
- * runs, so the strip is live the moment the drawer opens.
+ * Live status strip: CPU, RAM, battery, temperature — plus NPU when
+ * the phone has one — each with a Keyline icon, a small vertical bar
+ * above it acting as a level meter, and the live value. Values come
+ * from the shared System Monitor state and refresh every 5 s while
+ * the app runs, so the strip is live the moment the drawer opens.
+ *
+ * Cells with nothing to show are omitted, never shown as n/a, so
+ * the remaining cells share the width:
+ * - CPU: /proc/stat has been denied to regular apps by SELinux
+ *   since Android 8, so on every supported device the CPU reader
+ *   fails and both CPU values stay null — the cell is hidden. It
+ *   is kept conditional (not deleted) so a device where the file
+ *   is readable still shows it. The System Monitor screen keeps
+ *   its CPU section with the honest n/a.
+ * - NPU: shown only when the probe found one (label "Hexagon").
+ *   The probe is one file-existence check re-run on every app
+ *   start — cheap enough that caching the answer would only add a
+ *   way to be wrong forever (a first-run false negative, or an OS
+ *   update changing the driver, would stick). The System Monitor
+ *   screen keeps its NPU row with "Not detected".
  *
  * Bar scales: CPU / RAM / battery are 0–100 %; temperature maps
  * 15–45 °C to 0–1 (a battery at 25–40 °C sits mid-bar; the source
  * is the battery temperature sensor, EXTRA_TEMPERATURE — the SoC
  * die temperature has no public API). The NPU bar is always empty:
  * there is no usage percentage to show until NPU execution lands;
- * the cell shows detection state only ("Hexagon" / "Not detected").
- * The CPU cell shows usage when its delta is available, else the
- * idle share from the same sample, labelled idle — never n/a on a
- * real device — and the bar follows whichever number is shown.
+ * the cell shows detection state only. The CPU cell shows usage
+ * when its delta is available, else the idle share from the same
+ * sample, labelled idle, and the bar follows whichever number is
+ * shown.
  *
- * Spacing: five equal cells, each exactly a fifth of the width with
- * centred content, so the gaps between cells are identical.
- * SpaceEvenly used to size cells to their content (the NPU cell's
- * "Not detected" is far wider than "59%"), which made the gaps
- * uneven — the widest cell stole space from the rest.
+ * Spacing: equal cells, each weight(1f) with centred content, so
+ * the gaps between cells are identical. SpaceEvenly used to size
+ * cells to their content (the NPU cell's "Not detected" is far
+ * wider than "59%"), which made the gaps uneven — the widest cell
+ * stole space from the rest.
  */
 @Composable
 private fun LiveStatusStrip(state: MonitorUiState, modifier: Modifier = Modifier) {
@@ -1058,15 +1068,17 @@ private fun LiveStatusStrip(state: MonitorUiState, modifier: Modifier = Modifier
     Row(
         modifier = modifier.fillMaxWidth(),
     ) {
-        StatusCell(
-            iconRes = R.drawable.ic_keyline_cpu,
-            label = stringResource(R.string.strip_cpu),
-            value = state.cpuPercent?.let { "%.0f%%".format(it) }
-                ?: state.cpuIdlePercent?.let { stringResource(R.string.strip_cpu_idle, it) }
-                ?: notAvailable,
-            fraction = ((state.cpuPercent ?: state.cpuIdlePercent) ?: 0.0) / 100.0,
-            modifier = Modifier.weight(1f),
-        )
+        if (state.cpuPercent != null || state.cpuIdlePercent != null) {
+            StatusCell(
+                iconRes = R.drawable.ic_keyline_cpu,
+                label = stringResource(R.string.strip_cpu),
+                value = state.cpuPercent?.let { "%.0f%%".format(it) }
+                    ?: state.cpuIdlePercent?.let { stringResource(R.string.strip_cpu_idle, it) }
+                    ?: notAvailable,
+                fraction = ((state.cpuPercent ?: state.cpuIdlePercent) ?: 0.0) / 100.0,
+                modifier = Modifier.weight(1f),
+            )
+        }
         StatusCell(
             iconRes = R.drawable.ic_keyline_circuit_board,
             label = stringResource(R.string.strip_ram),
@@ -1088,13 +1100,15 @@ private fun LiveStatusStrip(state: MonitorUiState, modifier: Modifier = Modifier
             fraction = ((state.batteryTempCelsius ?: 15.0) - 15.0) / 30.0,
             modifier = Modifier.weight(1f),
         )
-        StatusCell(
-            iconRes = R.drawable.ic_keyline_brain,
-            label = stringResource(R.string.strip_npu),
-            value = state.npuLabel ?: stringResource(R.string.strip_npu_not_detected),
-            fraction = 0.0,
-            modifier = Modifier.weight(1f),
-        )
+        if (state.npuLabel != null) {
+            StatusCell(
+                iconRes = R.drawable.ic_keyline_brain,
+                label = stringResource(R.string.strip_npu),
+                value = state.npuLabel,
+                fraction = 0.0,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 

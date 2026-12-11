@@ -629,7 +629,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         }
         viewModelScope.launch {
             val session = container.chatHistory.load(id) ?: return@launch
-            container.chatHistory.save(session.copy(title = trimmed, updatedAtMs = System.currentTimeMillis()))
+            // Renaming must not move the chat: updatedAtMs is the
+            // last-message time the drawer sorts by, so only the
+            // title changes here.
+            container.chatHistory.save(session.copy(title = trimmed))
             if (id == _state.value.currentSessionId) {
                 _state.update { it.copy(sessionTitle = trimmed) }
             }
@@ -652,8 +655,12 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     fun pinSession(id: String, pinned: Boolean) {
         viewModelScope.launch {
             val session = container.chatHistory.load(id) ?: return@launch
+            // Pinning must not move the chat either: updatedAtMs is
+            // the last-message time the drawer sorts by, so only the
+            // pin flag changes here. The pinned group still sorts by
+            // that same time.
             container.chatHistory.save(
-                session.copy(pinned = pinned, updatedAtMs = System.currentTimeMillis()),
+                session.copy(pinned = pinned),
             )
             if (id == _state.value.currentSessionId) {
                 _state.update { it.copy(currentPinned = pinned) }

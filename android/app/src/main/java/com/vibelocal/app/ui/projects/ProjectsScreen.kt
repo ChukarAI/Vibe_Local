@@ -151,9 +151,13 @@ fun ProjectsScreen(
 }
 
 @Composable
-internal fun ProjectRow(project: Project, onOpen: () -> Unit) {
+internal fun ProjectRow(
+    project: Project,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onOpen)
             .padding(vertical = 4.dp),

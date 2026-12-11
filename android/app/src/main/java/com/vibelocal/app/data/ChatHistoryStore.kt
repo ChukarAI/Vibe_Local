@@ -26,6 +26,10 @@ data class ChatSession(
     val id: String,
     val title: String,
     val createdAtMs: Long,
+    /** Last-message time: rewritten by persistCurrent() after every
+     * turn, and by nothing else (rename/pin/duplicate aside — the
+     * duplicate is a new session). The drawer sorts by this. A chat
+     * with no messages yet keeps its creation time. */
     val updatedAtMs: Long,
     val pinned: Boolean,
     val palId: String?,
@@ -39,6 +43,7 @@ data class ChatSessionMeta(
     val id: String,
     val title: String,
     val createdAtMs: Long,
+    /** Last-message time — see [ChatSession.updatedAtMs]. */
     val updatedAtMs: Long,
     val pinned: Boolean,
     val palId: String?,

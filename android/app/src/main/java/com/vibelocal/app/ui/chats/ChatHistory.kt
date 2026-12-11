@@ -23,7 +23,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vibelocal.app.R
 import com.vibelocal.app.data.ChatSessionMeta
-import java.util.Calendar
 
 /**
  * One thread row of the chat history: title (one line, ellipsised —
@@ -64,7 +63,7 @@ internal fun ChatHistoryThreadRow(
                     },
                     onLongClick = { menuExpanded = true },
                 )
-                .padding(vertical = 6.dp),
+                .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (selectionMode) {
@@ -75,7 +74,7 @@ internal fun ChatHistoryThreadRow(
             }
             Text(
                 text = session.title,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -128,36 +127,20 @@ internal fun ChatHistoryThreadRow(
     }
 }
 
-/** Groups sessions into Pinned / Today / Yesterday / This week / Last week / Older. */
-internal fun groupSessions(
+/**
+ * Sorts sessions for the drawer list: pinned first, then by last
+ * message, newest on top. updatedAtMs IS the last-message time —
+ * ChatViewModel.persistCurrent() rewrites it after every turn, and
+ * rename/pin deliberately do not touch it — so a chat only moves
+ * when a message lands in it. A chat with no messages yet keeps
+ * its creation time (persistCurrent no-ops until the first real
+ * user turn), which is the fallback the sort wants.
+ */
+internal fun sortedChatSessions(
     sessions: List<ChatSessionMeta>,
-): List<Pair<Int, List<ChatSessionMeta>>> {
-    fun startOfDay(daysAgo: Int): Long {
-        val cal = Calendar.getInstance()
-        cal.set(Calendar.HOUR_OF_DAY, 0)
-        cal.set(Calendar.MINUTE, 0)
-        cal.set(Calendar.SECOND, 0)
-        cal.set(Calendar.MILLISECOND, 0)
-        cal.add(Calendar.DAY_OF_YEAR, -daysAgo)
-        return cal.timeInMillis
-    }
-    val today = startOfDay(0)
-    val yesterday = startOfDay(1)
-    val weekAgo = startOfDay(7)
-    val twoWeeksAgo = startOfDay(14)
-    val pinned = sessions.filter { it.pinned }.sortedByDescending { it.updatedAtMs }
-    val rest = sessions.filter { !it.pinned }
-    val groups = mutableListOf<Pair<Int, List<ChatSessionMeta>>>()
-    if (pinned.isNotEmpty()) groups += R.string.drawer_group_pinned to pinned
-    val todayList = rest.filter { it.updatedAtMs >= today }.sortedByDescending { it.updatedAtMs }
-    if (todayList.isNotEmpty()) groups += R.string.drawer_group_today to todayList
-    val yesterdayList = rest.filter { it.updatedAtMs in yesterday until today }.sortedByDescending { it.updatedAtMs }
-    if (yesterdayList.isNotEmpty()) groups += R.string.drawer_group_yesterday to yesterdayList
-    val weekList = rest.filter { it.updatedAtMs in weekAgo until yesterday }.sortedByDescending { it.updatedAtMs }
-    if (weekList.isNotEmpty()) groups += R.string.drawer_group_week to weekList
-    val lastWeekList = rest.filter { it.updatedAtMs in twoWeeksAgo until weekAgo }.sortedByDescending { it.updatedAtMs }
-    if (lastWeekList.isNotEmpty()) groups += R.string.drawer_group_last_week to lastWeekList
-    val older = rest.filter { it.updatedAtMs < twoWeeksAgo }.sortedByDescending { it.updatedAtMs }
-    if (older.isNotEmpty()) groups += R.string.drawer_group_older to older
-    return groups
+): List<ChatSessionMeta> {
+    return sessions.sortedWith(
+        compareByDescending<ChatSessionMeta> { it.pinned }
+            .thenByDescending { it.updatedAtMs },
+    )
 }

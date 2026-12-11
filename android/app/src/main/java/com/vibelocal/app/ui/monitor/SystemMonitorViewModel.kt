@@ -14,6 +14,7 @@ import android.opengl.GLES20
 import android.os.BatteryManager
 import android.os.Build
 import android.os.StatFs
+import android.util.Log
 import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
@@ -56,16 +57,16 @@ data class MonitorUiState(
      * execution is not wired yet, so there is no usage percentage. */
     val npuLabel: String? = null,
     // CPU — live, refreshed every 5 s.
-    /** CPU usage %, 2 decimals. A value is produced on first open: the
-     * baseline is seeded at ViewModel creation, and the first sample
-     * diffs against it (one delayed re-read only if that delta is
-     * unusable). */
+    /** CPU usage %, 2 decimals — when /proc/stat is readable. It is
+     * not, on any supported device: SELinux denies /proc/stat to
+     * regular apps since Android 8, so this stays null and the
+     * drawer strip hides the CPU cell instead of showing n/a. Kept
+     * for any device where the file is readable. */
     val cpuPercent: Double? = null,
     /** CPU idle %, 2 decimals, from the latest single /proc/stat
-     * sample (idle/total since boot). Needs no delta, so it is set on
-     * the very first sample; the strip shows it, labelled idle,
-     * whenever the usage delta above is unavailable. Never
-     * fabricated: null only when /proc/stat itself is unreadable. */
+     * sample (idle/total since boot). Same restriction as
+     * [cpuPercent]: null on every supported device. Never
+     * fabricated. */
     val cpuIdlePercent: Double? = null,
     /** GPU model from GLES GL_RENDERER; null until probed, "" when the
      * probe ran and the device reported nothing. GPU *usage* is never
@@ -151,6 +152,10 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
 
     private var prevCpu: CpuSample? = null
     private var gpuProbed = false
+    // The /proc/stat failure is logged once, not on every 5 s sample:
+    // on supported devices it fails identically every time, and a
+    // warning per sample would spam logcat.
+    private var cpuReadFailureLogged = false
 
     init {
         viewModelScope.launch {
@@ -464,6 +469,15 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
             val idle = parts[3] + parts.getOrNull(4).orZero()
             val total = parts.sum()
             CpuSample(total = total, idle = idle)
+        }.onFailure {
+            // Logged once: on Android 8+ SELinux denies /proc/stat
+            // to regular apps, so this fails identically on every
+            // sample. The drawer strip hides the CPU cell instead
+            // of showing n/a; the log line is the diagnosis.
+            if (!cpuReadFailureLogged) {
+                cpuReadFailureLogged = true
+                Log.w("SystemMonitor", "CPU read failed; /proc/stat is denied to apps since Android 8", it)
+            }
         }.getOrNull()
     }
 
