@@ -21,7 +21,11 @@ import com.vibelocal.app.core.reactionNote
  * These are the rules the round stands on: the exact note format
  * (including the corrected ❤️ gloss — like / agreement /
  * appreciation, NEVER love), the fail-closed marker parser, variant
- * normalisation, and quick-row ordering.
+ * normalisation, and quick-row ordering. Plus the 2026-12-11
+ * sparing rules: the invite says react only rarely (most replies
+ * none, reacting to every message is wrong), and the note is
+ * context only — it never asks the model to acknowledge, thank, or
+ * comment on a reaction.
  */
 private var passed = 0
 private var failed = 0
@@ -36,58 +40,81 @@ private fun check(name: String, actual: Any?, expected: Any?) {
 }
 
 fun main() {
+    // The context-only suffix every note carries (see reactionNote):
+    // the note is informational context, never a prompt to reply to
+    // the reaction — the user's rule, 2026-12-11.
+    val noteSuffix = ". This is context only — do not comment on the reaction; " +
+        "only refer to it if the user asks about it."
+
     // --- 1. The note format, quoted exactly ---
     check(
         "note heart",
         reactionNote("❤️", "Hello there"),
-        "User reacted ❤️ (like / agreement / appreciation) to your message: 'Hello there'",
+        "User reacted ❤️ (like / agreement / appreciation) to your message: 'Hello there'$noteSuffix",
     )
     check(
         "note thumbs",
         reactionNote("👍", "Yes, do it"),
-        "User reacted 👍 (agreement / approval) to your message: 'Yes, do it'",
+        "User reacted 👍 (agreement / approval) to your message: 'Yes, do it'$noteSuffix",
     )
     check(
         "note funny",
         reactionNote("😂", "joke"),
-        "User reacted 😂 (found it funny) to your message: 'joke'",
+        "User reacted 😂 (found it funny) to your message: 'joke'$noteSuffix",
     )
     check(
         "note surprised",
         reactionNote("😮", "wow"),
-        "User reacted 😮 (surprised) to your message: 'wow'",
+        "User reacted 😮 (surprised) to your message: 'wow'$noteSuffix",
     )
     check(
         "note sad",
         reactionNote("😢", "sorry"),
-        "User reacted 😢 (sad / sympathetic) to your message: 'sorry'",
+        "User reacted 😢 (sad / sympathetic) to your message: 'sorry'$noteSuffix",
     )
     check(
         "note thanks",
         reactionNote("🙏", "please help"),
-        "User reacted 🙏 (thanks / please) to your message: 'please help'",
+        "User reacted 🙏 (thanks / please) to your message: 'please help'$noteSuffix",
     )
     check(
         "note fire",
         reactionNote("🔥", "great work"),
-        "User reacted 🔥 (awesome / impressive) to your message: 'great work'",
+        "User reacted 🔥 (awesome / impressive) to your message: 'great work'$noteSuffix",
     )
     // The corrected gloss: ❤️ is never "love".
     check("heart gloss has no love", MEANING_GLOSS["❤️"]!!.contains("love"), false)
     check("heart gloss", MEANING_GLOSS["❤️"], "like / agreement / appreciation")
     check("quick set", QUICK_REACTIONS, listOf("👍", "❤️", "😂", "😮", "😢", "🙏", "🔥"))
 
+    // --- 1b. The note never asks the model to reply to the reaction ---
+    // No "reply to this", no "thank", no acknowledgement instruction
+    // anywhere in the note — it is context only, and the model only
+    // ever refers to a reaction if the user's own next message asks
+    // about it.
+    val sampleNote = reactionNote("❤️", "Hello there")
+    check("note never says reply to this", sampleNote.contains("reply to this"), false)
+    check("note never says thank", sampleNote.contains("thank"), false)
+    check("note never says acknowledge", sampleNote.contains("acknowledge"), false)
+    check("note is context only", sampleNote.contains("This is context only"), true)
+    check(
+        "note defers to user asking",
+        sampleNote.contains("only refer to it if the user asks about it"),
+        true,
+    )
+
     // --- 2. Truncation (200 chars + "…") ---
     val long = "x".repeat(250)
     val note = reactionNote("👍", long)
-    check("note truncates", note.endsWith("'" + "x".repeat(200) + "…'"), true)
-    check("note short kept whole", reactionNote("👍", "short").endsWith("'short'"), true)
+    check("note truncates", note.contains("'" + "x".repeat(200) + "…'"), true)
+    check("note ends context-only", note.endsWith(noteSuffix), true)
+    check("note short kept whole", reactionNote("👍", "short").contains("'short'"), true)
 
     // --- 3. Extra emoji: raw character, no gloss, no promise ---
     check(
         "note extra",
         reactionNote("😀", "hi"),
-        "User reacted 😀 to your message: 'hi'",
+        "User reacted 😀 to your message: 'hi'$noteSuffix",
     )
     check("note extra has no gloss parens", reactionNote("😀", "hi").contains("("), false)
 
@@ -184,6 +211,25 @@ fun main() {
     check("invite lists all 7", QUICK_REACTIONS.all { AI_REACTION_INVITE.contains(it) }, true)
     check("invite never says love", AI_REACTION_INVITE.contains("love"), false)
     check("invite says or nothing", AI_REACTION_INVITE.contains("or end with no marker"), true)
+    // The sparing rule (user's rule, 2026-12-11): the model must NOT
+    // react to every message — only rarely, only when a reaction
+    // genuinely fits, and most replies must have none at all.
+    check("invite says only rarely", AI_REACTION_INVITE.contains("only rarely"), true)
+    check("invite says most replies none", AI_REACTION_INVITE.contains("no reaction at all"), true)
+    check(
+        "invite says every message is wrong",
+        AI_REACTION_INVITE.contains("reacting to every message is wrong"),
+        true,
+    )
+    check("invite says genuinely", AI_REACTION_INVITE.contains("genuinely calls for one"), true)
+    // The invite also carries the context-only rule for user
+    // reactions: never comment on one unless the user asks.
+    check("invite says context only", AI_REACTION_INVITE.contains("context only"), true)
+    check(
+        "invite never comments unless asked",
+        AI_REACTION_INVITE.contains("never comment on it unless the user asks about it"),
+        true,
+    )
 
     println("reactions-check: $passed passed, $failed failed")
     if (failed > 0) throw IllegalStateException("$failed reaction check(s) failed")

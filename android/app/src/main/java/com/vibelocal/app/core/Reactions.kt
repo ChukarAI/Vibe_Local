@@ -21,6 +21,10 @@ package com.vibelocal.app.core
  * - A reaction alone sends nothing to the model. Only when the user
  *   sends their NEXT message does the payload carry one plain-text
  *   note per reacted-to assistant message (see [reactionNote]).
+ * - The note is context only: it never asks the model to
+ *   acknowledge, thank, or comment on the reaction — the model
+ *   refers to it only if the user's own next message asks about
+ *   it (the user's rule, 2026-12-11).
  * - Variants are display-only: a skin-tone 👍🏽 or a coloured heart 💛
  *   is stored and reported as the BASE emoji (👍 / ❤️). The model
  *   never sees a variant.
@@ -61,15 +65,21 @@ const val REACTION_NOTE_MAX_CHARS = 200
  * assistant message. Format (quoted exactly — the report and the
  * contract quote this same string):
  *
- * `User reacted ❤️ (like / agreement / appreciation) to your message: '<text>'`
+ * `User reacted ❤️ (like / agreement / appreciation) to your message: '<text>'. This is context only — do not comment on the reaction; only refer to it if the user asks about it.`
  *
  * where `<text>` is the assistant message truncated to
  * [REACTION_NOTE_MAX_CHARS] characters (with "…" appended when
  * truncated). An extra emoji picked via "+" carries no gloss:
- * `User reacted 😀 to your message: '<text>'`. The note is payload-only: it is never stored on a
- * message, never shown in the UI, and never exported. It is sent
- * ONLY with the next user turn after the reaction; a reaction with
- * no follow-up message sends nothing.
+ * `User reacted 😀 to your message: '<text>'. This is context only — do not comment on the reaction; only refer to it if the user asks about it.`
+ * The trailing sentence makes the note informational context only:
+ * the model is never asked or nudged to acknowledge, thank, or
+ * comment on the reaction, and only ever refers to it if the
+ * user's own next message asks about it (the user's rule,
+ * 2026-12-11: he does not want the model replying to every
+ * reaction the user gave). The note is payload-only: it is never
+ * stored on a message, never shown in the UI, and never exported.
+ * It is sent ONLY with the next user turn after the reaction; a
+ * reaction with no follow-up message sends nothing.
  */
 fun reactionNote(emoji: String, assistantText: String): String {
     val base = normalizeReaction(emoji) ?: emoji
@@ -83,11 +93,14 @@ fun reactionNote(emoji: String, assistantText: String): String {
     // Fixed emoji carry their gloss; anything picked via "+" is
     // passed as the raw character with no gloss — the UI promises
     // nothing about whether the model understands it.
-    return if (gloss != null) {
+    val core = if (gloss != null) {
         "User reacted $base ($gloss) to your message: '$shown'"
     } else {
         "User reacted $base to your message: '$shown'"
     }
+    // Context only — never a prompt to reply to the reaction.
+    return "$core. This is context only — do not comment on the reaction; " +
+        "only refer to it if the user asks about it."
 }
 
 /**
@@ -97,6 +110,15 @@ fun reactionNote(emoji: String, assistantText: String): String {
  * Settings → Interface → Reactions (default OFF — see below).
  * The paragraph is the whole mechanism: no keyword guessing, no
  * sentiment analysis, no app-side invention of a reaction.
+ *
+ * The invite is deliberately SPARING (the user's rule, 2026-12-11:
+ * he does not want the model reacting to all messages): it says
+ * react only rarely, most replies must have no reaction at all,
+ * and reacting to every message is wrong. Only a message that
+ * genuinely calls for one — funny, sad, impressive, warm, or
+ * worth celebrating — earns a marker. The last sentence makes
+ * user reactions context only too: the model never comments on
+ * a reaction the user gave unless the user asks about it.
  *
  * Why OFF by default: a trailing exact-format marker is a hard
  * instruction-following task for a 1–2B local model. It was NOT
@@ -110,11 +132,14 @@ fun reactionNote(emoji: String, assistantText: String): String {
  * is fail-closed either way, so a wrong reaction can never be shown.
  */
 const val AI_REACTION_INVITE: String =
-    "Reaction instruction: if you want to react to the user's latest message, " +
-        "you may end your reply with exactly one marker on its own at the very end, " +
-        "like [react:❤️]. Choose only from 👍 ❤️ 😂 😮 😢 🙏 🔥, or end with no marker " +
-        "at all. Never put the marker anywhere except the very end of your reply, " +
-        "and never explain it."
+    "Reaction instruction: react only rarely. Most of your replies should have no reaction " +
+        "at all — reacting to every message is wrong. Only when the user's latest message " +
+        "genuinely calls for one — something funny, sad, impressive, warm, or worth " +
+        "celebrating — you may end your reply with exactly one marker on its own at the " +
+        "very end, like [react:❤️]. Choose only from 👍 ❤️ 😂 😮 😢 🙏 🔥, or end with no " +
+        "marker at all. Never put the marker anywhere except the very end of your reply, " +
+        "and never explain it. If the user reacted to one of your messages, that is context " +
+        "only — never comment on it unless the user asks about it."
 
 /**
  * Parses a trailing AI-reaction marker out of a model reply.
