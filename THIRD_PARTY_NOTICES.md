@@ -8,7 +8,18 @@ converted from Keyline Icons (stroke style, rounded, 2px, 24x24 grid),
 rewrites the SVG into Android VectorDrawable XML: `path d` is copied verbatim
 into `android:pathData`, stroke width 2 with round caps/joins is preserved,
 and the colour is the theme attribute `?android:attr/colorControlNormal`
-(the source uses `stroke="currentColor"`). No icon artwork was redrawn.
+(the source uses `stroke="currentColor"`). No converted icon artwork was
+redrawn.
+
+One file is NOT converted: `ic_keyline_mic_wide.xml` is hand-drawn by
+this project in Keyline style (24x24, stroke 2, round caps/joins) from
+a reference image the user supplied, because the Keyline stroke mic
+is visibly skinnier (6x12-unit capsule) than the reference (wider
+capsule, shorter stem, thicker base). It is our own drawing, not
+Keyline source material, so it is not covered by the MIT notice
+below and is not in the converted list. The old converted
+`ic_keyline_mic.xml` stays in the tree, unused, because the
+converter regenerates it from the source set.
 
 Keyline Icons is distributed under the MIT License, reproduced in full below:
 
@@ -36,27 +47,32 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Converted icons (108)
+### Converted icons (121)
 
 - `activity`
 - `arrow-down-to-line`
 - `arrow-left`
 - `arrow-right`
+- `arrow-up`
 - `arrow-up-down`
 - `award`
 - `badge-check`
 - `battery-medium`
 - `bin`
+- `bluetooth`
 - `bot`
 - `bot-message`
 - `brain`
+- `camera`
 - `chart-scatter`
 - `check`
 - `chevron-down`
+- `chevron-right`
 - `circle-check`
 - `circle-dashed`
 - `circle-plus`
 - `circle-stop`
+- `circuit-board`
 - `clipboard-copy`
 - `cloud-download`
 - `code`
@@ -74,6 +90,7 @@ SOFTWARE.
 - `folder-plus`
 - `folder-tree`
 - `gauge`
+- `git-branch`
 - `globe`
 - `grid-2x2`
 - `hard-drive`
@@ -90,7 +107,9 @@ SOFTWARE.
 - `list-sort`
 - `loader-circle`
 - `maximize`
+- `menu`
 - `message`
+- `message-circle`
 - `message-sparkles`
 - `message-square`
 - `message-square-plus`
@@ -98,6 +117,7 @@ SOFTWARE.
 - `mic-off`
 - `monitor`
 - `moon`
+- `more-horizontal`
 - `more-vertical`
 - `package`
 - `panel-left`
@@ -112,6 +132,7 @@ SOFTWARE.
 - `plus`
 - `puzzle`
 - `refresh-cw`
+- `reply`
 - `rocket`
 - `rotate-ccw`
 - `router`
@@ -142,6 +163,9 @@ SOFTWARE.
 - `upload`
 - `user-cog`
 - `users`
+- `video`
+- `volume`
+- `volume-x`
 - `wifi`
 - `wrench`
 - `x`

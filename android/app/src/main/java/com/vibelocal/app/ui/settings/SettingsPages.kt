@@ -948,7 +948,7 @@ fun InterfacePage(
         item {
             SectionCard(shape = RoundedCornerShape(24.dp)) {
                 SettingsRow(
-                    iconRes = R.drawable.ic_keyline_mic,
+                    iconRes = R.drawable.ic_keyline_mic_wide,
                     title = stringResource(R.string.settings_page_voice),
                     subtitle = state.voiceModels.firstOrNull { it.path == state.activeVoiceModelPath }?.name,
                     onClick = onOpenVoice,

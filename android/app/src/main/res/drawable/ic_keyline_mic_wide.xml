@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hand-drawn in Keyline style (24x24, stroke 2, round caps/joins) from the
+     reference mic image the user supplied (1000058143_19_hsw3.png) — NOT
+     converted from the Keyline source set, so convert-keyline.py does not
+     own this file and THIRD_PARTY_NOTICES.md lists it separately.
+     Measured against the reference glyph (37x50 px): capsule 21 px wide
+     (57% of glyph width) x 28 px tall, stroke 5 px (10% of glyph height),
+     cradle arms starting 38% down the glyph, stem 3 px, base 19 px wide.
+     The Keyline stroke mic (ic_keyline_mic) is a different drawing: its
+     capsule is 6x12 units (43% of glyph width, 2:1 tall) with a 4-unit
+     stem and a zero-thickness base line — visibly skinnier at 22 dp,
+     which is why the user rejected it. This drawing keeps the same
+     stroke/rounded/2px construction and VectorDrawable conventions as
+     the converted set, with the reference proportions: wider capsule
+     (7.6 x 11.2 units), cradle arms higher (y 10), short stem (18-21),
+     base as a stroked line at y 21. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M8.2 5.8C8.2 3.7 9.9 2 12 2C14.1 2 15.8 3.7 15.8 5.8L15.8 9.4C15.8 11.5 14.1 13.2 12 13.2C9.9 13.2 8.2 11.5 8.2 9.4ZM19 10C19 13.9 15.9 18 12 18C8.1 18 5 13.9 5 10M12 18V21M8.5 21H15.5"
+        android:strokeWidth="2"
+        android:strokeColor="?android:attr/colorControlNormal"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

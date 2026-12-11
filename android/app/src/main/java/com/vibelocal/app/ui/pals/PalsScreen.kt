@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,6 +19,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -263,7 +266,20 @@ private fun PalEditorSheet(
                         ) {
                             PalColorDot(colorHex = hex)
                             Spacer(Modifier.width(4.dp))
-                            Text(if (hex == colorHex) "✓" else "·")
+                            // Stroke check icon, not the "✓" text glyph:
+                            // one icon set (Keyline) for all UI chrome.
+                            // The spacer keeps the button width stable
+                            // when this colour is not the selected one.
+                            if (hex == colorHex) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_keyline_check),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            } else {
+                                Spacer(Modifier.width(16.dp))
+                            }
                         }
                     }
                 }
