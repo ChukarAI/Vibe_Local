@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -162,7 +163,12 @@ fun ModelPalPickerSheet(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp)
+                // 16 dp side margins, measured from the Kimi
+                // reference (card x 36..883 px on a 920 px shot =
+                // 16.1/16.5 dp). The top stays 12 dp: Kimi's card
+                // top edge aligns with its top-bar circles, as ours
+                // does.
+                .padding(horizontal = 16.dp)
                 .padding(top = 12.dp)
                 .heightIn(max = maxHeight * 0.78f)
                 .graphicsLayer {
@@ -170,7 +176,9 @@ fun ModelPalPickerSheet(
                     alpha = progress.value
                 }
                 .onGloballyPositioned { sheetHeightPx = it.size.height },
-            shape = RoundedCornerShape(24.dp),
+            // 20 dp corners, measured from the Kimi reference
+            // (fitted circle R ~45 px = 20.3 dp), not 24 dp.
+            shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
             shadowElevation = 8.dp,
         ) {
@@ -185,6 +193,13 @@ fun ModelPalPickerSheet(
                 // Model status (moved off the chat page): what is loaded,
                 // on which backend / engine, and whether the LAN worker is
                 // online — plus load / unload.
+                //
+                // HARD RULE: Load, the "Loaded:" status and Unload share
+                // ONE row — Load filled button left, status text in the
+                // middle, Unload right. Never stack Load above Unload:
+                // the first polish round put Unload on its own row below
+                // the header and the user called it broken. The status
+                // line above stays its own quiet line.
                 val status = state.status
                 Text(
                     text = stringResource(
@@ -289,6 +304,16 @@ fun ModelPalPickerSheet(
                         )
                     }
                 }
+                // Group break 1 of 2: Kimi puts a divider above "More
+                // models" as well as below it (div1 y=677, div2 y~843
+                // in the reference). Same 12 dp each side as the other
+                // divider, so text-to-divider is ~28 dp either side —
+                // the reference measures 27–32 dp.
+                HorizontalDivider(
+                    color = hairlineColor(),
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+
                 // "More models": Hub/Downloads, where models are added.
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -299,7 +324,9 @@ fun ModelPalPickerSheet(
                 ) {
                     Text(
                         text = stringResource(R.string.picker_more_models),
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
                         modifier = Modifier.weight(1f),
                     )
                     Icon(
@@ -310,9 +337,14 @@ fun ModelPalPickerSheet(
                     )
                 }
 
+                // Group break 2 of 2: the divider carries 12 dp of space on
+                // each side, so text-to-divider is ~28 dp (12 dp row
+                // padding + 4 dp spacedBy + 12 dp divider padding) —
+                // measured from the Kimi reference the gaps either side
+                // of a divider are 27–32 dp.
                 HorizontalDivider(
                     color = hairlineColor(),
-                    modifier = Modifier.padding(vertical = 4.dp),
+                    modifier = Modifier.padding(vertical = 12.dp),
                 )
 
                 // "Think harder": the one first-glance mode. It is real, not
@@ -327,12 +359,19 @@ fun ModelPalPickerSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onToggleThinkHarder(!state.generation.thinkHarder) }
-                        .padding(vertical = 10.dp),
+                        // One row rhythm for the whole card: 12 dp vertical
+                        // padding on every row — the Thinking row was 10 dp.
+                        // Kimi's settings rows sit on a 48 dp pitch
+                        // (12 + 24 + 12); ours is taller only because our
+                        // row also carries the sub line, which Kimi lacks.
+                        .padding(vertical = 12.dp),
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.picker_thinking_effort),
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
                         )
                         Text(
                             text = stringResource(R.string.picker_think_harder_sub),
@@ -369,7 +408,9 @@ fun ModelPalPickerSheet(
                 ) {
                     Text(
                         text = stringResource(R.string.model_settings_ctx),
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
                         modifier = Modifier.weight(1f),
                     )
                     Text(
@@ -389,11 +430,24 @@ fun ModelPalPickerSheet(
                     )
                 }
 
+                // Dismiss: the project's own TextButton treatment,
+                // but as a quiet neutral action, not a coloured link:
+                // onSurface (not primary), Medium weight, and 12 dp
+                // of vertical padding so it stands on the same 48 dp
+                // row rhythm as every other row in the card. No new
+                // button style invented.
                 TextButton(
                     onClick = { dismiss() },
                     modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(vertical = 12.dp),
                 ) {
-                    Text(stringResource(R.string.common_close))
+                    Text(
+                        text = stringResource(R.string.common_close),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
                 }
             }
         }
@@ -435,7 +489,17 @@ fun ModelPalPickerSheet(
  * metadata knows it; when it is unknown the line is omitted, never
  * invented. A filename with no size or quant token shows its bare
  * stem as the short name and no detail line. The selected model
- * carries the check mark.
+ * carries the check mark. The check slot is 32 dp on EVERY row
+ * (20 dp icon + 12 dp gap when selected, a 32 dp spacer when not),
+ * so all row names start on one shared edge.
+ *
+ * The name is SemiBold on every row, selected or not — measured
+ * from the Kimi reference, where all three model names carry the
+ * same bold weight and only the row's mark (there a model avatar,
+ * here the check, never an avatar) says which is selected.
+ * The detail line allows two lines, as Kimi's description wraps
+ * ("...all-around / flagship"); ours is short metadata and fits
+ * one line in practice.
  */
 @Composable
 private fun ModelPickerRow(
@@ -445,12 +509,17 @@ private fun ModelPickerRow(
     onClick: () -> Unit,
 ) {
     val parsed = parseModelDisplayName(modelName)
+    // One row rhythm for the whole card: 12 dp vertical padding on
+    // every row (models, More models, Thinking, Context) — the model
+    // rows were 10 dp, the Thinking row too. Kimi's model rows sit
+    // on a 69–90 dp pitch (name 24 + desc 21 per line + 24 padding),
+    // which is what 12 dp gives.
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
+            .padding(vertical = 12.dp),
     ) {
         if (selected) {
             Icon(
@@ -467,7 +536,7 @@ private fun ModelPickerRow(
             Text(
                 text = parsed.short,
                 style = MaterialTheme.typography.bodyLarge.copy(
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = FontWeight.SemiBold,
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -478,7 +547,7 @@ private fun ModelPickerRow(
                     text = detail,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

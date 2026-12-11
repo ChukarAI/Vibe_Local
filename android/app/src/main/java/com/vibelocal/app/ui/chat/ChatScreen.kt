@@ -762,7 +762,12 @@ fun ChatScreen(
                     onNavigateConnectors = onNavigateConnectors,
                     onNewWorkspace = onNewWorkspace,
                 )
-                Spacer(Modifier.height(8.dp))
+                // 16 dp, not 8: measured from the Kimi reference
+                // (chips bottom -> composer top is 36 px = 16.1 dp).
+                // The first polish round's 12 dp was a guess; the
+                // reference is airier, and the gap is what keeps the
+                // chips from crowding the composer.
+                Spacer(Modifier.height(16.dp))
             }
 
             Composer(
@@ -975,28 +980,38 @@ private fun PalChip(pal: Pal, onClear: () -> Unit, modifier: Modifier = Modifier
 
 /**
  * Home empty state (redesign): the centered greeting only. The type
- * is the app's headlineMedium scale (24sp) in Poppins Light (300),
- * a real static face in the bundled Poppins family. No mascot, no
- * Upgrade Plan pill, no suggested-prompt chips — the pal's prompts
- * stay in the pal itself.
+ * is the app's titleLarge scale (18sp) in Poppins Regular (400) —
+ * measured from the Kimi reference: cap height 29 px at 2.236 px/dp
+ * is 18.1sp, line pitch 63 px is 28.2 dp. No mascot, no Upgrade Plan
+ * pill, no suggested-prompt chips — the pal's prompts stay in the
+ * pal itself.
+ *
+ * The greeting sits dead-centre of the empty area (1:1 spacers):
+ * Kimi's greeting block centre is at 48% of screen height, which is
+ * 50% of the middle area between the top bar and the chips — the
+ * 1.15/0.85 spacers of the first polish round were a misread (the
+ * blue orb above Kimi's greeting made the group look lower).
+ * Spacing only — no new element.
  */
 @Composable
 private fun HomeGreeting(fontScale: Float, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        Spacer(Modifier.weight(1f))
         Text(
             text = stringResource(R.string.chat_home_greeting),
-            style = MaterialTheme.typography.headlineMedium.copy(
+            style = MaterialTheme.typography.titleLarge.copy(
                 fontFamily = PoppinsBody,
-                fontWeight = FontWeight.Light,
-                fontSize = MaterialTheme.typography.headlineMedium.fontSize * fontScale,
+                fontWeight = FontWeight.Normal,
+                fontSize = 18.sp * fontScale,
+                lineHeight = 28.sp,
             ),
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
+        Spacer(Modifier.weight(1f))
     }
 }
 
@@ -1006,6 +1021,13 @@ private fun HomeGreeting(fontScale: Float, modifier: Modifier = Modifier) {
  * features: Models (Hub), Skills, Connectors, New workspace (the
  * create-project dialog on Projects). No invented features, no dead
  * chips: every chip navigates somewhere real.
+ *
+ * Measured from the Kimi reference: chips are 44 dp tall with 14 dp
+ * side padding and an 8 dp icon–label gap (the first polish round's
+ * 12/6 trim overshot — Kimi measures 13.4–15.2 dp padding and a
+ * 7.2 dp gap, i.e. the values already here). The inter-chip gap is
+ * 8 dp, also as measured. A 16 dp trailing spacer lets the last chip
+ * scroll fully into view instead of ending flush at the screen edge.
  */
 @Composable
 private fun HomeShortcutChips(
@@ -1041,11 +1063,16 @@ private fun HomeShortcutChips(
             labelRes = R.string.drawer_new_workspace,
             onClick = onNewWorkspace,
         )
+        Spacer(Modifier.width(16.dp))
     }
 }
 
 /** One shortcut chip: 44 dp tall, icon + label, same icon as the
- * destination's drawer row so the same place always looks the same. */
+ * destination's drawer row so the same place always looks the same.
+ * The icon is muted (onSurfaceVariant): Kimi's chip icons are
+ * mid-grey (#868686), clearly lighter than the near-black labels —
+ * onSurfaceVariant (#616161) is the same grey family at 4.92:1 on
+ * the chip, and it stays legible in dark too (6.30:1). */
 @Composable
 private fun ShortcutChip(
     @DrawableRes iconRes: Int,
@@ -1066,7 +1093,7 @@ private fun ShortcutChip(
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(8.dp))
@@ -2554,7 +2581,13 @@ private fun Composer(
                         contentDescription = stringResource(R.string.chat_voice_input),
                         onClick = onVoiceInput,
                     )
-                    Spacer(Modifier.width(8.dp))
+                    // 12 dp between the trailing discs: at 8 dp the
+                    // filled accent send crowded the grey mic disc
+                    // and the pair read as one blob, not one control
+                    // group. Sizes stay equal (both 40 dp); the send
+                    // keeps its filled-accent emphasis — it is the
+                    // one primary action here.
+                    Spacer(Modifier.width(12.dp))
                     // Multi-message: while generating, the user can
                     // BOTH stop the reply and send a follow-up — the
                     // follow-up discards the stale reply and restarts
@@ -2566,7 +2599,7 @@ private fun Composer(
                                 contentDescription = stringResource(R.string.chat_stop),
                                 onClick = onStop,
                             )
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(12.dp))
                             ComposerCircle(
                                 iconRes = R.drawable.ic_keyline_arrow_up,
                                 contentDescription = stringResource(R.string.chat_send),
@@ -2589,8 +2622,13 @@ private fun Composer(
                 }
             }
         } else {
+            // Single-row pill (empty home): 52 dp tall with 40 dp
+            // discs — measured from the Kimi reference (composer
+            // 116 px = 51.9 dp tall, discs 88 px = 40 dp, side
+            // padding 27 px = 12.1 dp). So 6 dp vertical, 12 dp
+            // horizontal, not 8 dp both ways.
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // The + menu is anchored to this circle (the Box
@@ -2633,7 +2671,7 @@ private fun Composer(
                             contentDescription = stringResource(R.string.chat_stop),
                             onClick = onStop,
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(12.dp))
                         ComposerCircle(
                             iconRes = R.drawable.ic_keyline_arrow_up,
                             contentDescription = stringResource(R.string.chat_send),
