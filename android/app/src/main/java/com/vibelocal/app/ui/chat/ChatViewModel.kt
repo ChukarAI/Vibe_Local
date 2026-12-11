@@ -1,6 +1,7 @@
 package com.vibelocal.app.ui.chat
 
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -15,6 +16,8 @@ import com.vibelocal.app.core.ChatRoles
 import com.vibelocal.app.core.LanWorkerController
 import com.vibelocal.app.core.ModelFile
 import com.vibelocal.app.core.ServerStatus
+import com.vibelocal.app.data.AvatarSize
+import com.vibelocal.app.data.ChatFontSize
 import com.vibelocal.app.data.ChatHistoryStore
 import com.vibelocal.app.data.ChatSession
 import com.vibelocal.app.data.ChatSessionMeta
@@ -37,6 +40,19 @@ import org.json.JSONObject
 /** One image attached to the composer (downscaled JPEG as a data URL). */
 data class AttachedImage(val name: String, val dataUrl: String)
 
+/**
+ * One video attached to the composer. The model cannot see videos
+ * yet, so a video blocks sending until it is removed — it is never
+ * silently dropped.
+ */
+data class AttachedVideo(val name: String, val uri: String)
+
+/**
+ * One text file attached to the composer. Its content is sent with
+ * the message as a quoted block, so the model can read it.
+ */
+data class AttachedTextFile(val name: String, val content: String)
+
 data class ChatUiState(
     val messages: List<ChatMessage> = emptyList(),
     val sending: Boolean = false,
@@ -57,6 +73,9 @@ data class ChatUiState(
     val idleTimeoutSecs: Int = 300,
     // sessions
     val sessions: List<ChatSessionMeta> = emptyList(),
+    /** Archived chats (Settings → Archived chats). Loaded with the
+     * drawer list; archiving/unarchiving refreshes both. */
+    val archivedSessions: List<ChatSessionMeta> = emptyList(),
     val pals: List<Pal> = emptyList(),
     val currentSessionId: String? = null,
     val currentCreatedAtMs: Long = 0L,
@@ -77,10 +96,21 @@ data class ChatUiState(
     val selectionMode: Boolean = false,
     val selectedSessionIds: Set<String> = emptySet(),
     val attachedImages: List<AttachedImage> = emptyList(),
+    /** Videos picked from the attachment panel (not sent yet — see AttachedVideo). */
+    val attachedVideos: List<AttachedVideo> = emptyList(),
+    /** Text files picked from the attachment panel; sent as quoted blocks. */
+    val attachedTextFiles: List<AttachedTextFile> = emptyList(),
     /** Live free RAM (MB) from the memory guard; null until the first poll. */
     val availMb: Long? = null,
     /** Show the live RAM chip in the chat header (Settings toggle). */
     val showMemoryUsage: Boolean = false,
+    /** Read-aloud of new replies (the more menu's toggle; the Voice
+     * page owns the same pref — one pref, two places to flip it). */
+    val voiceAutoRead: Boolean = false,
+    /** Assistant avatar size (Settings → Appearance). */
+    val avatarSize: AvatarSize = AvatarSize.MEDIUM,
+    /** Chat font size in sp (Settings → Appearance). */
+    val chatFontSizeSp: Float = ChatFontSize.MEDIUM.bodySp,
 ) {
     /**
      * Name shown to the user for the loaded model: the clean name of
@@ -112,6 +142,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             draftModelPath = container.prefs.draftModelPath,
             generation = GenerationSettings.fromJsonString(container.prefs.generationPresetJson),
             showMemoryUsage = container.prefs.showMemoryUsage,
+            avatarSize = container.prefs.avatarSize,
+            chatFontSizeSp = container.prefs.chatFontSizeSp,
         ),
     )
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
@@ -120,7 +152,24 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     val nativeAvailable: Boolean get() = container.repository.nativeAvailable
 
+    /** Whether a reply is being read aloud right now. */
+    val speaking: StateFlow<Boolean> = container.voiceReader.speaking
+
     private var sendJob: Job? = null
+
+    /**
+     * Multi-message: a follow-up sent while a reply is generating.
+     * The in-flight reply no longer covers everything, so when it
+     * finishes it is discarded (never shown, never spoken) and one
+     * fresh generation runs with the full history — the model then
+     * answers taking all messages into account. The flag is set by
+     * [send] and consumed in [sendInternal]'s finally block; [stop]
+     * clears it. The engine cannot abort a running generation (one
+     * worker thread, serial commands, no cancel), so the restart
+     * waits for the in-flight one to finish — its compute is wasted,
+     * which is the cost of this method (see the contract).
+     */
+    private var followUpPending: Boolean = false
 
     init {
         refreshModels()
@@ -195,6 +244,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 embedding = container.prefs.defaultEmbedding,
                 draftModelPath = container.prefs.draftModelPath,
                 showMemoryUsage = container.prefs.showMemoryUsage,
+                voiceAutoRead = container.prefs.voiceAutoRead,
+                avatarSize = container.prefs.avatarSize,
+                chatFontSizeSp = container.prefs.chatFontSizeSp,
             )
         }
     }
@@ -206,9 +258,37 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     // ------------------------------------------------------------------ chat
 
+    /**
+     * Model name stamped on a user message: the loaded model, else the
+     * selected model's file name, else null. Never invented — when
+     * nothing is loaded or selected the detail line simply omits it.
+     */
+    private fun currentModelName(): String? {
+        _state.value.loadedDisplayName?.let { return it }
+        val selected = _state.value.selectedPath ?: return null
+        return selected.substringAfterLast('/').takeIf { it.isNotBlank() }
+    }
+
     fun send(text: String) {
         val trimmed = text.trim()
-        if (trimmed.isEmpty() || _state.value.sending) return
+        // A message may be just its attachments: a text file alone
+        // (its content is the message) or images with a prompt. An
+        // empty send with nothing attached does nothing.
+        val hasAttachments = _state.value.attachedImages.isNotEmpty() ||
+            _state.value.attachedTextFiles.isNotEmpty()
+        if (trimmed.isEmpty() && !hasAttachments) return
+
+        // Text files ride along as quoted blocks in the message text,
+        // so the model can read them.
+        val withFiles = buildString {
+            append(trimmed)
+            for (file in _state.value.attachedTextFiles) {
+                if (isNotEmpty()) append("\n\n")
+                append("--- ${file.name} ---\n")
+                append(file.content)
+            }
+        }.trim()
+        if (withFiles.isEmpty()) return
 
         if (container.thermalGovernor.state.value.inferencePaused) {
             appendError(container.appContext.getString(R.string.chat_paused_thermal))
@@ -216,7 +296,25 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         }
 
         container.idleTimer.touch()
-        val history = _state.value.messages + ChatMessage(ChatRoles.USER, trimmed)
+        val history = _state.value.messages + ChatMessage(
+            role = ChatRoles.USER,
+            content = withFiles,
+            createdAtMs = System.currentTimeMillis(),
+            modelName = currentModelName(),
+        )
+        // Multi-message: a follow-up while a reply is generating does
+        // NOT start a second generation (the engine runs one at a time
+        // and cannot abort the running one). The message is appended
+        // and the flag marks the in-flight reply stale; when it
+        // finishes it is discarded and one fresh generation runs with
+        // the full history. The reply gate cannot trigger here — a
+        // generation is running, so a model is loaded.
+        if (_state.value.sending) {
+            followUpPending = true
+            _state.update { it.copy(messages = history) }
+            persistCurrent()
+            return
+        }
         val images = _state.value.attachedImages
         // Reply gate (spec §2.2): with no model loaded the engine can
         // only answer with an error, so hold the message instead — it
@@ -244,7 +342,15 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
      */
     private fun sendInternal(history: List<ChatMessage>, images: List<AttachedImage>) {
         container.idleTimer.touch()
-        _state.update { it.copy(messages = history, sending = true, attachedImages = emptyList()) }
+        _state.update {
+            it.copy(
+                messages = history,
+                sending = true,
+                attachedImages = emptyList(),
+                attachedVideos = emptyList(),
+                attachedTextFiles = emptyList(),
+            )
+        }
         sendJob?.cancel()
         sendJob = viewModelScope.launch {
             try {
@@ -255,16 +361,52 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 // the global switch decides.
                 val stripThink = _state.value.stripThink &&
                     !_state.value.generation.includeThinkingInContext
-                val result = container.repository.chatJson(payload, stripThink, _state.value.generation.forSend())
+                val result = container.repository.chatDetailed(payload, stripThink, _state.value.generation.forSend())
                 container.idleTimer.touch()
                 result.fold(
-                    onSuccess = { content ->
+                    onSuccess = { stats ->
+                        if (followUpPending) {
+                            // Multi-message: a follow-up arrived while
+                            // this reply was generating, so the reply
+                            // does not cover everything — discard it
+                            // (never shown, never spoken). The restart
+                            // in the finally block below generates once
+                            // with the full history.
+                            return@fold
+                        }
+                        val gen = _state.value.generation
                         _state.update {
                             it.copy(
-                                messages = it.messages + ChatMessage(ChatRoles.ASSISTANT, content),
+                                messages = it.messages + ChatMessage(
+                                    role = ChatRoles.ASSISTANT,
+                                    content = stats.content,
+                                    createdAtMs = System.currentTimeMillis(),
+                                    modelName = stats.model
+                                        ?.substringAfterLast('/')
+                                        ?.takeIf { name -> name.isNotBlank() }
+                                        ?: currentModelName(),
+                                    promptTokens = stats.promptTokens,
+                                    completionTokens = stats.completionTokens,
+                                    tokensPerSec = stats.tokensPerSec,
+                                    elapsedSecs = stats.elapsedSecs,
+                                    thinkingTokens = stats.thinkingTokens,
+                                    temperature = gen.temperature?.toDouble(),
+                                    topP = gen.topP?.toDouble(),
+                                    topK = gen.topK,
+                                    repeatPenalty = gen.repeatPenalty?.toDouble(),
+                                ),
                             )
                         }
                         persistCurrent()
+                        // Auto-read: when the user opted in, the reply
+                        // is read aloud sentence by sentence as soon as
+                        // it arrives. Chat is not token-streamed (the
+                        // full reply arrives at once), so this is
+                        // chunked playback of the finished reply, not
+                        // live synthesis while the model generates.
+                        if (container.prefs.voiceAutoRead) {
+                            container.voiceReader.speak(stats.content)
+                        }
                     },
                     onFailure = { e ->
                         val raw = e.message.orEmpty()
@@ -293,12 +435,34 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             } finally {
                 _state.update { it.copy(sending = false) }
                 refreshStatus()
+                // Multi-message restart: a follow-up arrived while this
+                // reply was generating. The stale reply was discarded
+                // above; generate once with the full history, so the
+                // one answer takes all messages into account. The
+                // restart runs here (not in onSuccess) so the
+                // sending=false above does not clobber the new
+                // generation's sending=true. Still-attached images ride
+                // along (the follow-up branch leaves them in state).
+                // Guard: only restart when the transcript ends in a
+                // user turn — the follow-up may have been deleted while
+                // generating, and answering an assistant turn is noise.
+                if (followUpPending) {
+                    followUpPending = false
+                    val current = _state.value.messages
+                    val lastTurn = current.lastOrNull { !it.isError }
+                    if (lastTurn?.role == ChatRoles.USER) {
+                        sendInternal(current, _state.value.attachedImages)
+                    }
+                }
             }
         }
     }
 
     /** Cancels the in-flight generation (client-side; see stop() note). */
     fun stop() {
+        // No restart after a user stop: the follow-up (if any) stays as
+        // a held user turn and the user sends it when they choose.
+        followUpPending = false
         sendJob?.cancel()
         sendJob = null
         if (_state.value.sending) {
@@ -306,6 +470,31 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             appendError(container.appContext.getString(R.string.chat_interrupted))
             persistCurrent()
         }
+    }
+
+    /**
+     * Speaker button: toggles read-aloud of the last assistant reply.
+     * Returns true when speech started or stopped, false when there
+     * is no assistant reply to read (the caller shows a toast then).
+     * The spoken text is the reply the user sees (think blocks and
+     * markdown markers stripped by VoiceReader).
+     */
+    fun toggleReadAloud(): Boolean {
+        if (container.voiceReader.speaking.value) {
+            container.voiceReader.stop()
+            return true
+        }
+        val last = _state.value.messages
+            .lastOrNull { it.role == ChatRoles.ASSISTANT && !it.isError }
+            ?: return false
+        return container.voiceReader.speak(last.content)
+    }
+
+    /** Auto-read replies (the more menu's toggle; same pref the Voice
+     * page owns). Takes effect for the next reply. */
+    fun setVoiceAutoRead(value: Boolean) {
+        container.prefs.voiceAutoRead = value
+        _state.update { it.copy(voiceAutoRead = value) }
     }
 
     /** Drops the last assistant turn and generates again from the last user turn. */
@@ -341,7 +530,12 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val msgs = _state.value.messages
         if (index !in msgs.indices) return
         if (msgs[index].role != ChatRoles.USER) return
-        val truncated = msgs.subList(0, index) + ChatMessage(ChatRoles.USER, trimmed)
+        val truncated = msgs.subList(0, index) + ChatMessage(
+            role = ChatRoles.USER,
+            content = trimmed,
+            createdAtMs = System.currentTimeMillis(),
+            modelName = currentModelName(),
+        )
         sendInternal(truncated, emptyList())
     }
 
@@ -407,9 +601,33 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     // ------------------------------------------------------------- attachments
 
+    /** All attachments together share one cap of 5. */
+    private fun totalAttachments(): Int =
+        _state.value.attachedImages.size +
+            _state.value.attachedVideos.size +
+            _state.value.attachedTextFiles.size
+
+    /** Display name of a picked document, or its last path segment. */
+    private fun displayName(uri: Uri): String? = runCatching {
+        container.appContext.contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) cursor.getString(idx) else null
+            } else {
+                null
+            }
+        } ?: uri.lastPathSegment
+    }.getOrNull()
+
     /** Downscales picked images (max 5) and attaches them to the next turn. */
     fun attachImages(uris: List<Uri>) {
-        val remaining = MAX_ATTACHMENTS - _state.value.attachedImages.size
+        val remaining = MAX_ATTACHMENTS - totalAttachments()
         if (remaining <= 0) return
         viewModelScope.launch {
             val added = mutableListOf<AttachedImage>()
@@ -426,10 +644,65 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** Attaches picked videos by name. They are shown, not sent — the
+     * model cannot see videos yet, so sending stays blocked while one
+     * is attached (the composer says so). */
+    fun attachVideos(uris: List<Uri>) {
+        val remaining = MAX_ATTACHMENTS - totalAttachments()
+        if (remaining <= 0) return
+        val added = uris.take(remaining).mapNotNull { uri ->
+            val name = displayName(uri) ?: return@mapNotNull null
+            AttachedVideo(name, uri.toString())
+        }
+        if (added.isNotEmpty()) {
+            _state.update { it.copy(attachedVideos = it.attachedVideos + added) }
+        }
+    }
+
+    /** Reads picked text files (up to [MAX_TEXT_FILE_BYTES] each) and
+     * attaches them; their content is sent with the message. Files
+     * the UI already rejected (too large, wrong type) never reach
+     * here — a null read is skipped, never faked. */
+    fun attachTextFiles(uris: List<Uri>) {
+        val remaining = MAX_ATTACHMENTS - totalAttachments()
+        if (remaining <= 0) return
+        viewModelScope.launch {
+            val added = mutableListOf<AttachedTextFile>()
+            for (uri in uris.take(remaining)) {
+                val name = displayName(uri) ?: continue
+                val content = readTextFile(uri) ?: continue
+                added += AttachedTextFile(name, content)
+            }
+            if (added.isNotEmpty()) {
+                _state.update { it.copy(attachedTextFiles = it.attachedTextFiles + added) }
+            }
+        }
+    }
+
+    private fun readTextFile(uri: Uri): String? = runCatching {
+        container.appContext.contentResolver.openInputStream(uri)?.use { input ->
+            val bytes = input.readBytes()
+            if (bytes.size > MAX_TEXT_FILE_BYTES) return null
+            String(bytes, Charsets.UTF_8)
+        }
+    }.getOrNull()
+
     fun removeAttachment(index: Int) {
         val images = _state.value.attachedImages
         if (index !in images.indices) return
         _state.update { it.copy(attachedImages = images.subList(0, index) + images.subList(index + 1, images.size)) }
+    }
+
+    fun removeVideo(index: Int) {
+        val videos = _state.value.attachedVideos
+        if (index !in videos.indices) return
+        _state.update { it.copy(attachedVideos = videos.subList(0, index) + videos.subList(index + 1, videos.size)) }
+    }
+
+    fun removeTextFile(index: Int) {
+        val files = _state.value.attachedTextFiles
+        if (index !in files.indices) return
+        _state.update { it.copy(attachedTextFiles = files.subList(0, index) + files.subList(index + 1, files.size)) }
     }
 
     // ----------------------------------------------------------------- model
@@ -558,6 +831,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     fun newChat() {
         sendJob?.cancel()
         sendJob = null
+        container.voiceReader.stop()
         val preset = GenerationSettings.fromJsonString(container.prefs.generationPresetJson)
         _state.update {
             it.copy(
@@ -573,6 +847,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 systemPrompt = null,
                 generation = preset,
                 attachedImages = emptyList(),
+                attachedVideos = emptyList(),
+                attachedTextFiles = emptyList(),
                 selectionMode = false,
                 selectedSessionIds = emptySet(),
             )
@@ -611,6 +887,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     systemPrompt = session.systemPrompt,
                     generation = session.generation,
                     attachedImages = emptyList(),
+                    attachedVideos = emptyList(),
+                    attachedTextFiles = emptyList(),
                     selectionMode = false,
                     selectedSessionIds = emptySet(),
                 )
@@ -669,6 +947,34 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** Archives a chat: it leaves the history list (not deleted) and
+     * appears on the Archived chats page in Settings. Archiving the
+     * currently open chat starts a fresh chat, like deleting it —
+     * otherwise the open transcript would keep saving into an
+     * archived session. */
+    fun archiveSession(id: String) {
+        viewModelScope.launch {
+            val session = container.chatHistory.load(id) ?: return@launch
+            container.chatHistory.save(session.copy(archived = true))
+            if (id == _state.value.currentSessionId) {
+                refreshSessions()
+                newChat()
+            } else {
+                refreshSessions()
+            }
+        }
+    }
+
+    /** Restores an archived chat to the history list. It is not
+     * opened automatically — the user opens it from the drawer. */
+    fun unarchiveSession(id: String) {
+        viewModelScope.launch {
+            val session = container.chatHistory.load(id) ?: return@launch
+            container.chatHistory.save(session.copy(archived = false))
+            refreshSessions()
+        }
+    }
+
     fun duplicateSession(id: String) {
         viewModelScope.launch {
             val session = container.chatHistory.load(id) ?: return@launch
@@ -689,6 +995,28 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     /** Markdown export of one session, null when the session is gone. */
     suspend fun exportSessionMarkdown(id: String): String? {
         val session = container.chatHistory.load(id) ?: return null
+        return container.chatHistory.toMarkdown(session)
+    }
+
+    /**
+     * Markdown export of the CURRENT chat, from the live transcript:
+     * the freshest text (including turns not yet flushed to disk) and
+     * it works for temporary chats, which have no stored session.
+     * Used by the more menu's Export and Share.
+     */
+    suspend fun exportCurrentMarkdown(): String {
+        val s = _state.value
+        val session = ChatSession(
+            id = s.currentSessionId ?: container.chatHistory.newId(),
+            title = s.sessionTitle,
+            createdAtMs = s.currentCreatedAtMs,
+            updatedAtMs = System.currentTimeMillis(),
+            pinned = s.currentPinned,
+            palId = s.activePal?.id,
+            systemPrompt = s.systemPrompt,
+            generation = s.generation,
+            messages = s.messages.filter { !it.isError },
+        )
         return container.chatHistory.toMarkdown(session)
     }
 
@@ -796,7 +1124,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     private suspend fun refreshSessions() {
         val metas = container.chatHistory.listMetas()
-        _state.update { it.copy(sessions = metas) }
+        val archived = container.chatHistory.listArchivedMetas()
+        _state.update { it.copy(sessions = metas, archivedSessions = archived) }
     }
 
     private suspend fun refreshPals() {
@@ -839,6 +1168,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     companion object {
         private const val STATUS_POLL_MS = 5_000L
         private const val MAX_ATTACHMENTS = 5
+
+        /** Text files larger than this are refused by the picker (see ChatScreen). */
+        const val MAX_TEXT_FILE_BYTES = 100_000
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {

@@ -2,18 +2,27 @@ package com.vibelocal.app.ui.chat
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.provider.Settings
+import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,30 +30,33 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -56,7 +68,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -68,15 +90,29 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
 import com.vibelocal.app.core.ChatMessage
 import com.vibelocal.app.core.ChatRoles
+import com.vibelocal.app.data.AvatarSize
+import com.vibelocal.app.data.ChatFontSize
 import com.vibelocal.app.data.Pal
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.vibelocal.app.ui.common.CircleIconButton
 import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.PalColorDot
@@ -86,13 +122,14 @@ import com.vibelocal.app.ui.theme.PoppinsBody
 
 /**
  * Chat: the message list, the centered greeting, and the single-pill
- * composer. The top bar holds the drawer button and the voice-output
+ * composer. The top bar holds the drawer button and the more (⋯)
  * button in bordered circles around the centered model-picker pill —
- * there is no ⋮ menu on this screen: generation and model settings
- * live in Settings, and rename / duplicate / export /
- * delete live in the Chats long-press menu. Image attach (up to 5)
- * sends the images as content parts to a vision-capable model (mmproj
- * loaded); without one the engine answers from text only.
+ * the more sheet holds the chat-level actions (read aloud, auto-read,
+ * export, share, context limit). Generation and model settings live
+ * in Settings, and rename / pin / archive / export / delete live in
+ * the Chats long-press menu. Image attach (up to 5) sends the images
+ * as content parts to a vision-capable model (mmproj loaded); without
+ * one the engine answers from text only.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -106,6 +143,7 @@ fun ChatScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lanState by viewModel.lanState.collectAsStateWithLifecycle()
+    val speaking by viewModel.speaking.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
 
@@ -114,6 +152,12 @@ fun ChatScreen(
     // Typed text survives rotation (remember would lose it).
     var editingText by rememberSaveable { mutableStateOf("") }
     var input by rememberSaveable { mutableStateOf("") }
+    // Which bubble's detail line is open (tap a bubble to show it, tap
+    // again or tap another to move/hide it). Index-based: the list
+    // changing (send/delete) closes it, so the line never sticks to a
+    // different bubble after a shift.
+    var expandedDetailIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(state.messages.size) { expandedDetailIndex = null }
 
     // Re-read prefs changed on other screens (Settings, Models) each time
     // this screen is shown; the ViewModel otherwise holds init-time values.
@@ -132,6 +176,105 @@ fun ChatScreen(
         if (uris.isNotEmpty()) viewModel.attachImages(uris)
     }
 
+    // Attachment panel (Camera / Photos / Videos / Files): the + button
+    // opens the panel first, never a picker directly.
+    var attachPanel by remember { mutableStateOf(false) }
+    // More (⋯) menu: the chat-level actions sheet.
+    var moreMenu by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    // Export to a .md file: the system file saver. The Markdown is
+    // produced first (suspend), held here, then written when the user
+    // picks a location — the launcher callback only has the Uri.
+    var pendingExportMarkdown by remember { mutableStateOf<String?>(null) }
+    val exportFileLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/markdown"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val md = pendingExportMarkdown ?: return@rememberLauncherForActivityResult
+        pendingExportMarkdown = null
+        val ok = runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(md.toByteArray(Charsets.UTF_8))
+            } ?: throw IllegalStateException("no output stream")
+        }.isSuccess
+        Toast.makeText(
+            context,
+            if (ok) R.string.chat_export_saved else R.string.chat_export_failed,
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+    val videoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(maxItems = 5),
+    ) { uris ->
+        if (uris.isNotEmpty()) viewModel.attachVideos(uris)
+    }
+    val filePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        // Images and text files are real attachments; anything else
+        // is refused honestly here, before it reaches the ViewModel.
+        val images = ArrayList<Uri>()
+        val texts = ArrayList<Uri>()
+        for (uri in uris) {
+            val type = context.contentResolver.getType(uri).orEmpty()
+            when {
+                type.startsWith("image/") -> images += uri
+                type.startsWith("text/") -> {
+                    if (fileSizeBytes(context, uri) > ChatViewModel.MAX_TEXT_FILE_BYTES) {
+                        Toast.makeText(
+                            context,
+                            R.string.chat_file_too_large,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    } else {
+                        texts += uri
+                    }
+                }
+                else -> {
+                    Toast.makeText(
+                        context,
+                        R.string.chat_file_unsupported,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        }
+        if (images.isNotEmpty()) viewModel.attachImages(images)
+        if (texts.isNotEmpty()) viewModel.attachTextFiles(texts)
+    }
+    // Camera: a content URI for a fresh cache file, handed to the
+    // camera app. The photo is attached like a gallery image on
+    // success; the temp file is deleted after attaching.
+    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    val cameraCapture = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture(),
+    ) { success ->
+        val uri = cameraUri
+        if (success && uri != null) {
+            viewModel.attachImages(listOf(uri))
+        }
+        cameraUri = null
+    }
+    val cameraPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            launchCamera(context, onUri = { cameraUri = it }, cameraCapture)
+        } else {
+            Toast.makeText(
+                context,
+                R.string.chat_camera_permission,
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    // Chat font size (Settings → Appearance): the body size in sp;
+    // everything in the chat scales by the same factor, so the
+    // hierarchy keeps its proportions.
+    val fontScale = state.chatFontSizeSp / ChatFontSize.MEDIUM.bodySp
+
     val listState = rememberLazyListState()
     LaunchedEffect(state.messages.size) {
         if (state.messages.isNotEmpty()) {
@@ -146,7 +289,7 @@ fun ChatScreen(
     }
 
     Column(modifier = modifier.fillMaxSize().imePadding().padding(12.dp)) {
-        // Home top bar (redesign): hamburger left and speaker right,
+        // Home top bar (redesign): hamburger left and more (⋯) right,
         // each in a bordered circle, with the model-picker pill centred
         // between them. The pill shows the loaded model, the selected
         // model, or "Select Model", and opens the model picker
@@ -170,18 +313,14 @@ fun ChatScreen(
                 onClick = { pickerSheet = true },
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             )
-            // Voice output (TTS): no engine yet — an honest toast, never
-            // a dead button or a fake working state.
+            // More (⋯): the chat-level actions live in its sheet —
+            // read aloud, auto-read, export, share, context limit.
+            // The old speaker button's read-aloud is the sheet's
+            // "Text to voice" row; nothing is lost.
             CircleIconButton(
-                iconRes = R.drawable.ic_keyline_volume_x,
-                contentDescription = stringResource(R.string.chat_voice_output),
-                onClick = {
-                    Toast.makeText(
-                        context,
-                        R.string.chat_voice_output_unavailable,
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                },
+                iconRes = R.drawable.ic_keyline_more_horizontal,
+                contentDescription = stringResource(R.string.chat_more),
+                onClick = { moreMenu = true },
             )
         }
 
@@ -231,7 +370,13 @@ fun ChatScreen(
 
         LazyColumn(
             state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .chatListFadingEdges(
+                    fadeTop = listState.canScrollBackward,
+                    fadeBottom = listState.canScrollForward,
+                ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (state.messages.isEmpty()) {
@@ -240,7 +385,10 @@ fun ChatScreen(
                 // suggested-prompt chips — the pal's prompts stay in the
                 // pal itself.
                 item {
-                    HomeGreeting(modifier = Modifier.fillParentMaxHeight())
+                    HomeGreeting(
+                        fontScale = fontScale,
+                        modifier = Modifier.fillParentMaxHeight(),
+                    )
                 }
             }
             itemsIndexed(state.messages) { index, message ->
@@ -249,6 +397,12 @@ fun ChatScreen(
                     message = message,
                     isEditing = isEditing,
                     editingText = editingText,
+                    avatarSize = state.avatarSize,
+                    fontScale = fontScale,
+                    showDetails = expandedDetailIndex == index,
+                    onToggleDetails = {
+                        expandedDetailIndex = if (expandedDetailIndex == index) null else index
+                    },
                     onEditingTextChange = { editingText = it },
                     onEditSave = {
                         viewModel.editMessage(index, editingText)
@@ -323,33 +477,100 @@ fun ChatScreen(
             }
         }
 
-        if (state.attachedImages.isNotEmpty()) {
-            AttachmentRow(
-                images = state.attachedImages,
-                onRemove = viewModel::removeAttachment,
-            )
-        }
-
         Composer(
             input = input,
             onInputChange = { input = it },
             sending = state.sending,
+            images = state.attachedImages,
+            videos = state.attachedVideos,
+            textFiles = state.attachedTextFiles,
+            onRemoveImage = viewModel::removeAttachment,
+            onRemoveVideo = viewModel::removeVideo,
+            onRemoveTextFile = viewModel::removeTextFile,
+            fontScale = fontScale,
             onSend = {
+                // Videos are shown, never sent: sending stays blocked
+                // while one is attached, with the reason on screen.
+                if (state.attachedVideos.isNotEmpty()) {
+                    Toast.makeText(
+                        context,
+                        R.string.chat_video_not_sent,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    return@Composer
+                }
                 viewModel.send(input)
                 input = ""
             },
             onStop = viewModel::stop,
-            onAttach = {
-                photoPicker.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                )
-            },
+            onAttach = { attachPanel = true },
             onVoiceInput = {
                 Toast.makeText(
                     context,
                     R.string.chat_voice_input_unavailable,
                     Toast.LENGTH_SHORT,
                 ).show()
+            },
+        )
+    }
+
+    if (attachPanel) {
+        AttachmentPanel(
+            onDismiss = { attachPanel = false },
+            onCamera = {
+                attachPanel = false
+                cameraPermission.launch(android.Manifest.permission.CAMERA)
+            },
+            onPhotos = {
+                attachPanel = false
+                photoPicker.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                )
+            },
+            onVideos = {
+                attachPanel = false
+                videoPicker.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly),
+                )
+            },
+            onFiles = {
+                attachPanel = false
+                filePicker.launch(arrayOf("image/*", "text/*"))
+            },
+        )
+    }
+
+    if (moreMenu) {
+        MoreMenu(
+            speaking = speaking,
+            autoRead = state.voiceAutoRead,
+            modelName = state.loadedDisplayName,
+            contextLimit = state.status?.contextTokens,
+            contextUsed = state.messages
+                .lastOrNull { it.role == ChatRoles.ASSISTANT && !it.isError }
+                ?.promptTokens,
+            onDismiss = { moreMenu = false },
+            onReadAloud = {
+                if (!viewModel.toggleReadAloud()) {
+                    Toast.makeText(
+                        context,
+                        R.string.chat_voice_nothing_to_read,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            },
+            onToggleAutoRead = { viewModel.setVoiceAutoRead(!state.voiceAutoRead) },
+            onExport = {
+                moreMenu = false
+                scope.launch {
+                    val md = viewModel.exportCurrentMarkdown()
+                    pendingExportMarkdown = md
+                    exportFileLauncher.launch(exportFileName(state.sessionTitle))
+                }
+            },
+            onShare = {
+                moreMenu = false
+                scope.launch { onShareText(viewModel.exportCurrentMarkdown()) }
             },
         )
     }
@@ -373,6 +594,58 @@ fun ChatScreen(
             onAllowAccess = { openAllFilesSettings(context) },
             onDismiss = { pickerSheet = false },
         )
+    }
+}
+
+/**
+ * Telegram-style fade edges for the message list: as messages scroll
+ * under the top bar / above the composer they fade out with a
+ * gradient instead of being hard-clipped. The fade is scroll-aware:
+ * the top edge fades only once the list has scrolled down, the bottom
+ * edge only while more content sits below — so at rest the first and
+ * last messages are fully visible, and the "Thinking…" indicator
+ * (the last item) never fades while it is on screen. The mask is
+ * drawn into an offscreen layer so it only affects the list, never
+ * the screen background behind it. The reply-gate card, attachments
+ * and composer sit outside the list and are never faded. No per-frame
+ * work at rest: Compose only redraws on state change.
+ */
+private fun Modifier.chatListFadingEdges(
+    fadeTop: Boolean,
+    fadeBottom: Boolean,
+    fadeHeight: Dp = 24.dp,
+): Modifier = drawWithContent {
+    if (!fadeTop && !fadeBottom) {
+        drawContent()
+        return@drawWithContent
+    }
+    val fadePx = fadeHeight.toPx()
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(Rect(Offset.Zero, size), Paint())
+        drawContent()
+        if (fadeTop) {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    1f to Color.Black,
+                    startY = 0f,
+                    endY = fadePx,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+        if (fadeBottom) {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to Color.Black,
+                    1f to Color.Transparent,
+                    startY = size.height - fadePx,
+                    endY = size.height,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+        canvas.restore()
     }
 }
 
@@ -416,7 +689,7 @@ private fun PalChip(pal: Pal, onClear: () -> Unit, modifier: Modifier = Modifier
  * stay in the pal itself.
  */
 @Composable
-private fun HomeGreeting(modifier: Modifier = Modifier) {
+private fun HomeGreeting(fontScale: Float, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.Center,
@@ -427,6 +700,7 @@ private fun HomeGreeting(modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.headlineMedium.copy(
                 fontFamily = PoppinsBody,
                 fontWeight = FontWeight.Light,
+                fontSize = MaterialTheme.typography.headlineMedium.fontSize * fontScale,
             ),
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
@@ -475,6 +749,10 @@ private fun MessageBubble(
     message: ChatMessage,
     isEditing: Boolean,
     editingText: String,
+    avatarSize: AvatarSize = AvatarSize.MEDIUM,
+    fontScale: Float = 1f,
+    showDetails: Boolean = false,
+    onToggleDetails: () -> Unit = {},
     onEditingTextChange: (String) -> Unit,
     onEditSave: () -> Unit,
     onEditCancel: () -> Unit,
@@ -526,6 +804,12 @@ private fun MessageBubble(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
         ) {
+            // Assistant avatar: our yellow-bird mark, next to the
+            // bubble. Hidden removes it; user messages never have one.
+            if (!isUser && avatarSize != AvatarSize.HIDDEN) {
+                AssistantAvatar(size = avatarSize.sizeDp)
+                Spacer(Modifier.width(8.dp))
+            }
             Column(modifier = Modifier.widthIn(max = 320.dp)) {
                 if (message.isError) {
                     Text(
@@ -553,14 +837,33 @@ private fun MessageBubble(
                             },
                         )
                         .combinedClickable(
-                            onClick = {},
+                            onClick = onToggleDetails,
                             onLongClick = { menuExpanded = true },
                         )
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     CompositionLocalProvider(LocalContentColor provides contentColor) {
-                        MessageContent(text = message.content, onShareText = onShareText)
+                        MessageContent(
+                            text = message.content,
+                            fontScale = fontScale,
+                            onShareText = onShareText,
+                        )
                     }
+                }
+                // Per-message details, revealed by tapping the bubble:
+                // a small line directly under it, aligned to the
+                // bubble's side. It wraps inside the bubble column,
+                // never clips or overlaps the next bubble.
+                if (showDetails) {
+                    Text(
+                        text = messageDetailsLine(message),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = if (isUser) TextAlign.End else TextAlign.Start,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 4.dp, end = 4.dp, top = 2.dp),
+                    )
                 }
             }
         }
@@ -589,6 +892,78 @@ private fun MessageBubble(
     }
 }
 
+/** The small line under a tapped bubble: date/time, model name,
+ * token speed, token usage, reply duration, thinking tokens and the
+ * sampling settings — only what is actually known. User messages
+ * show date/time + model only: there is no per-user-message token
+ * count in the data, so none is shown rather than invented. Token
+ * usage is the turn's total (prompt + generated + thinking when
+ * known); it is shown only when both prompt and completion counts
+ * are known. Old messages with no metadata get the honest "no
+ * details" line. First-token latency is never shown — non-streaming
+ * chat has no first token, and 0 would be a lie. Context usage does
+ * NOT go here: it lives in the more menu's context section. */
+@Composable
+private fun messageDetailsLine(message: ChatMessage): String {
+    val dateFormat = remember {
+        SimpleDateFormat("d MMM yyyy, HH:mm", Locale.getDefault())
+    }
+    val parts = mutableListOf<String>()
+    message.createdAtMs?.let { parts += dateFormat.format(Date(it)) }
+    message.modelName?.let { parts += it }
+    if (message.role == ChatRoles.ASSISTANT) {
+        message.tokensPerSec?.takeIf { it > 0.0 }?.let {
+            parts += stringResource(R.string.chat_details_speed, it)
+        }
+        val prompt = message.promptTokens
+        val completion = message.completionTokens
+        if (prompt != null && completion != null) {
+            val total = prompt + completion + (message.thinkingTokens ?: 0L)
+            parts += stringResource(R.string.chat_details_tokens, total)
+        }
+        message.elapsedSecs?.takeIf { it > 0.0 }?.let {
+            parts += stringResource(R.string.chat_details_duration, it)
+        }
+        message.thinkingTokens?.takeIf { it > 0 }?.let {
+            parts += stringResource(R.string.chat_details_thinking, it)
+        }
+        val sampling = listOfNotNull(
+            message.temperature?.let { formatSamplingNumber(it) },
+            message.topP?.let { formatSamplingNumber(it) },
+            message.topK?.toString(),
+            message.repeatPenalty?.let { formatSamplingNumber(it) },
+        )
+        if (sampling.isNotEmpty()) {
+            parts += stringResource(R.string.chat_details_sampling, sampling.joinToString("/"))
+        }
+    }
+    return if (parts.isEmpty()) {
+        stringResource(R.string.chat_details_no_data)
+    } else {
+        parts.joinToString(" · ")
+    }
+}
+
+/** A sampling number with no trailing zeros: 0.7 stays "0.7", 1.12
+ * stays "1.12" (one decimal would lose it). */
+private fun formatSamplingNumber(value: Double): String =
+    String.format(Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')
+
+/** The assistant avatar: our yellow-bird mark in a circle. The logo
+ * vector is a yellow field with the bird, so clipping it to a circle
+ * is the avatar — no mascot is borrowed from anywhere else. */
+@Composable
+private fun AssistantAvatar(size: Dp, modifier: Modifier = Modifier) {
+    Image(
+        painter = painterResource(R.drawable.vibe_local_logo),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape),
+    )
+}
+
 /** Renders plain text with ``` fenced code blocks kept as monospace blocks. */
 /**
  * Renders a Markdown subset, hand-rolled (no library): fenced code
@@ -598,12 +973,17 @@ private fun MessageBubble(
  * text (copyable via long-press) until click handling is added.
  */
 @Composable
-private fun MessageContent(text: String, onShareText: (String) -> Unit) {
+private fun MessageContent(text: String, fontScale: Float, onShareText: (String) -> Unit) {
     val segments = remember(text) { splitCodeFences(text) }
+    // The font-size setting scales the base size; headers and code
+    // scale by the same factor, so the hierarchy keeps its proportions.
+    val bodyStyle = MaterialTheme.typography.bodyLarge.copy(
+        fontSize = MaterialTheme.typography.bodyLarge.fontSize * fontScale,
+    )
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for ((isCode, content) in segments) {
             if (isCode) {
-                CodeBlock(content = content, onShareText = onShareText)
+                CodeBlock(content = content, fontScale = fontScale, onShareText = onShareText)
             } else {
                 for (block in splitMarkdownBlocks(content)) {
                     when (block) {
@@ -615,7 +995,10 @@ private fun MessageContent(text: String, onShareText: (String) -> Unit) {
                             }
                             Text(
                                 text = inlineAnnotated(block.text),
-                                style = style.copy(fontWeight = FontWeight.Bold),
+                                style = style.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = style.fontSize * fontScale,
+                                ),
                             )
                         }
                         is MarkdownBlock.List -> {
@@ -624,10 +1007,12 @@ private fun MessageContent(text: String, onShareText: (String) -> Unit) {
                                     Row {
                                         Text(
                                             text = item.marker,
+                                            style = bodyStyle,
                                             modifier = Modifier.width(24.dp),
                                         )
                                         Text(
                                             text = inlineAnnotated(item.text),
+                                            style = bodyStyle,
                                             modifier = Modifier.weight(1f),
                                         )
                                     }
@@ -635,7 +1020,7 @@ private fun MessageContent(text: String, onShareText: (String) -> Unit) {
                             }
                         }
                         is MarkdownBlock.Paragraph -> {
-                            Text(text = inlineAnnotated(block.text))
+                            Text(text = inlineAnnotated(block.text), style = bodyStyle)
                         }
                     }
                 }
@@ -650,7 +1035,7 @@ private fun MessageContent(text: String, onShareText: (String) -> Unit) {
  * download/print equivalent — there is no printer to send it to).
  */
 @Composable
-private fun CodeBlock(content: String, onShareText: (String) -> Unit) {
+private fun CodeBlock(content: String, fontScale: Float, onShareText: (String) -> Unit) {
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
     Column(
@@ -679,7 +1064,10 @@ private fun CodeBlock(content: String, onShareText: (String) -> Unit) {
         }
         Text(
             text = content,
-            style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontFamily = FontFamily.Monospace,
+                fontSize = MaterialTheme.typography.bodyLarge.fontSize * fontScale,
+            ),
         )
     }
 }
@@ -874,116 +1262,644 @@ private fun splitCodeFences(text: String): List<Pair<Boolean, String>> {
     return out
 }
 
-@Composable
-private fun AttachmentRow(images: List<AttachedImage>, onRemove: (Int) -> Unit) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-    ) {
-        images.forEachIndexed { index, image ->
-            FilledTonalButton(onClick = { onRemove(index) }) {
-                Text(stringResource(R.string.chat_attachment, index + 1))
-            }
-        }
-    }
-}
-
 /**
- * The composer is ONE pill: a rounded surface holding the attach
- * button in a filled circle, a borderless text field, and the right
- * slot in a filled circle — mic while the input is empty (voice
- * input is not available yet, so it toasts honestly), the send icon
- * once there is text to send, Stop while a reply is streaming. No
- * separate Send/Stop button. Sending goes through the same `onSend`
- * path as before, including the keyboard Send action.
+ * The composer is a capsule (pill) at first; when the user types a
+ * lot of text or adds a file it expands into a large rounded
+ * rectangle — attachments on top, a taller input area, and the mic +
+ * send buttons at the bottom-right — and shrinks back when cleared.
+ * Enter inserts a newline; the message is sent only via the send
+ * button. The send button is an up arrow on the theme accent
+ * (primary); the mic stays next to it as before. Voice input (mic):
+ * no engine yet — an honest toast, never a dead button or a fake
+ * working state.
  */
 @Composable
 private fun Composer(
     input: String,
     onInputChange: (String) -> Unit,
     sending: Boolean,
+    images: List<AttachedImage>,
+    videos: List<AttachedVideo>,
+    textFiles: List<AttachedTextFile>,
+    onRemoveImage: (Int) -> Unit,
+    onRemoveVideo: (Int) -> Unit,
+    onRemoveTextFile: (Int) -> Unit,
+    fontScale: Float,
     onSend: () -> Unit,
     onStop: () -> Unit,
     onAttach: () -> Unit,
     onVoiceInput: () -> Unit,
 ) {
+    val hasAttachments = images.isNotEmpty() || videos.isNotEmpty() || textFiles.isNotEmpty()
+    val expanded = hasAttachments || input.contains('\n') || input.length > 60
+    // Something sendable: text, a text file (its content is the
+    // message), or a video — the video shows the send button so the
+    // tap can explain why it cannot be sent.
+    val canSend = input.isNotBlank() || textFiles.isNotEmpty() || videos.isNotEmpty()
+    val inputStyle = MaterialTheme.typography.bodyLarge.copy(
+        fontSize = MaterialTheme.typography.bodyLarge.fontSize * fontScale,
+    )
+    val fieldColors = TextFieldDefaults.colors(
+        focusedContainerColor = Color.Transparent,
+        unfocusedContainerColor = Color.Transparent,
+        disabledContainerColor = Color.Transparent,
+        focusedIndicatorColor = Color.Transparent,
+        unfocusedIndicatorColor = Color.Transparent,
+        disabledIndicatorColor = Color.Transparent,
+    )
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        shape = RoundedCornerShape(if (expanded) 20.dp else 28.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         shadowElevation = 2.dp,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ComposerCircle(
-                iconRes = R.drawable.ic_keyline_plus,
-                contentDescription = stringResource(R.string.chat_attach),
-                onClick = onAttach,
-            )
-            TextField(
-                value = input,
-                onValueChange = onInputChange,
-                modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
-                placeholder = { Text(stringResource(R.string.chat_input_hint)) },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { onSend() }),
-                maxLines = 5,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    disabledContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent,
-                ),
-            )
-            // Voice input (mic): no engine yet — an honest toast, never
-            // a dead button or a fake working state.
-            when {
-                sending -> ComposerCircle(
-                    iconRes = R.drawable.ic_keyline_circle_stop,
-                    contentDescription = stringResource(R.string.chat_stop),
-                    onClick = onStop,
+        if (expanded) {
+            Column(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
+                if (hasAttachments) {
+                    AttachmentPreviewRow(
+                        images = images,
+                        videos = videos,
+                        textFiles = textFiles,
+                        onRemoveImage = onRemoveImage,
+                        onRemoveVideo = onRemoveVideo,
+                        onRemoveTextFile = onRemoveTextFile,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                TextField(
+                    value = input,
+                    onValueChange = onInputChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(stringResource(R.string.chat_input_hint)) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                    minLines = 3,
+                    maxLines = 8,
+                    textStyle = inputStyle,
+                    colors = fieldColors,
                 )
-                input.isNotBlank() -> ComposerCircle(
-                    iconRes = R.drawable.ic_keyline_send,
-                    contentDescription = stringResource(R.string.chat_send),
-                    onClick = onSend,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ComposerCircle(
+                        iconRes = R.drawable.ic_keyline_plus,
+                        contentDescription = stringResource(R.string.chat_attach),
+                        onClick = onAttach,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    ComposerCircle(
+                        iconRes = R.drawable.ic_keyline_mic,
+                        contentDescription = stringResource(R.string.chat_voice_input),
+                        onClick = onVoiceInput,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    // Multi-message: while generating, the user can
+                    // BOTH stop the reply and send a follow-up — the
+                    // follow-up discards the stale reply and restarts
+                    // with the full history (see ChatViewModel).
+                    when {
+                        sending && canSend -> {
+                            ComposerCircle(
+                                iconRes = R.drawable.ic_keyline_circle_stop,
+                                contentDescription = stringResource(R.string.chat_stop),
+                                onClick = onStop,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            ComposerCircle(
+                                iconRes = R.drawable.ic_keyline_arrow_up,
+                                contentDescription = stringResource(R.string.chat_send),
+                                onClick = onSend,
+                                accent = true,
+                            )
+                        }
+                        sending -> ComposerCircle(
+                            iconRes = R.drawable.ic_keyline_circle_stop,
+                            contentDescription = stringResource(R.string.chat_stop),
+                            onClick = onStop,
+                        )
+                        canSend -> ComposerCircle(
+                            iconRes = R.drawable.ic_keyline_arrow_up,
+                            contentDescription = stringResource(R.string.chat_send),
+                            onClick = onSend,
+                            accent = true,
+                        )
+                    }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ComposerCircle(
+                    iconRes = R.drawable.ic_keyline_plus,
+                    contentDescription = stringResource(R.string.chat_attach),
+                    onClick = onAttach,
                 )
-                else -> ComposerCircle(
-                    iconRes = R.drawable.ic_keyline_mic,
-                    contentDescription = stringResource(R.string.chat_voice_input),
-                    onClick = onVoiceInput,
+                TextField(
+                    value = input,
+                    onValueChange = onInputChange,
+                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                    placeholder = { Text(stringResource(R.string.chat_input_hint)) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                    maxLines = 5,
+                    textStyle = inputStyle,
+                    colors = fieldColors,
                 )
+                // Multi-message: while generating with text typed, both
+                // stop and send show — stop cancels, send appends a
+                // follow-up and restarts with the full history.
+                when {
+                    sending && input.isNotBlank() -> {
+                        ComposerCircle(
+                            iconRes = R.drawable.ic_keyline_circle_stop,
+                            contentDescription = stringResource(R.string.chat_stop),
+                            onClick = onStop,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        ComposerCircle(
+                            iconRes = R.drawable.ic_keyline_arrow_up,
+                            contentDescription = stringResource(R.string.chat_send),
+                            onClick = onSend,
+                            accent = true,
+                        )
+                    }
+                    sending -> ComposerCircle(
+                        iconRes = R.drawable.ic_keyline_circle_stop,
+                        contentDescription = stringResource(R.string.chat_stop),
+                        onClick = onStop,
+                    )
+                    input.isNotBlank() -> ComposerCircle(
+                        iconRes = R.drawable.ic_keyline_arrow_up,
+                        contentDescription = stringResource(R.string.chat_send),
+                        onClick = onSend,
+                        accent = true,
+                    )
+                    else -> ComposerCircle(
+                        iconRes = R.drawable.ic_keyline_mic,
+                        contentDescription = stringResource(R.string.chat_voice_input),
+                        onClick = onVoiceInput,
+                    )
+                }
             }
         }
     }
 }
 
-/** A filled 40 dp circle inside the composer pill. */
+/** A filled 40 dp circle inside the composer. The send button uses
+ * the theme accent behind it (primary / onPrimary), so it follows
+ * the selected Appearance colour in light and dark. */
 @Composable
 private fun ComposerCircle(
     @DrawableRes iconRes: Int,
     contentDescription: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    accent: Boolean = false,
 ) {
     Surface(
         onClick = onClick,
         modifier = modifier.size(40.dp),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = if (accent) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        },
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = contentDescription,
-                tint = MaterialTheme.colorScheme.onSurface,
+                tint = if (accent) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
                 modifier = Modifier.size(22.dp),
             )
         }
     }
 }
+
+/**
+ * Attachments inside the composer: a row of 64 dp thumbnails with an
+ * X to remove each one and the file name underneath. Images show the
+ * photo; videos and text files show their icon. Scrolls horizontally
+ * past five attachments.
+ */
+@Composable
+private fun AttachmentPreviewRow(
+    images: List<AttachedImage>,
+    videos: List<AttachedVideo>,
+    textFiles: List<AttachedTextFile>,
+    onRemoveImage: (Int) -> Unit,
+    onRemoveVideo: (Int) -> Unit,
+    onRemoveTextFile: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+    ) {
+        images.forEachIndexed { index, image ->
+            AttachmentThumb(
+                label = stringResource(R.string.chat_attachment, index + 1),
+                onRemove = { onRemoveImage(index) },
+            ) {
+                val bitmap = rememberThumbnailBitmap(image.dataUrl)
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    // While the thumbnail decodes, the image icon
+                    // marks the slot — never a blank box.
+                    Icon(
+                        painter = painterResource(R.drawable.ic_keyline_image),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
+        }
+        videos.forEachIndexed { index, video ->
+            AttachmentThumb(
+                label = video.name,
+                onRemove = { onRemoveVideo(index) },
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_video),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
+        textFiles.forEachIndexed { index, file ->
+            AttachmentThumb(
+                label = file.name,
+                onRemove = { onRemoveTextFile(index) },
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_file_text),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
+    }
+}
+
+/** One attachment in the composer: thumbnail + X + file name. */
+@Composable
+private fun AttachmentThumb(
+    label: String,
+    onRemove: () -> Unit,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.width(72.dp),
+    ) {
+        Box(modifier = Modifier.size(64.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                contentAlignment = Alignment.Center,
+                content = content,
+            )
+            Surface(
+                onClick = onRemove,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 2.dp,
+                modifier = Modifier
+                    .size(20.dp)
+                    .align(Alignment.TopEnd)
+                    .offset(x = 4.dp, y = (-4).dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_keyline_x),
+                        contentDescription = stringResource(R.string.chat_remove_attachment),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+/** Decodes a thumbnail from an attached image's data URL, off the
+ * main thread. Null while decoding or when the data is bad. */
+@Composable
+private fun rememberThumbnailBitmap(dataUrl: String): ImageBitmap? {
+    var bitmap by remember(dataUrl) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(dataUrl) {
+        bitmap = withContext(Dispatchers.IO) {
+            runCatching {
+                val base64 = dataUrl.substringAfter(",", "")
+                val bytes = Base64.decode(base64, Base64.DEFAULT)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                var sample = 1
+                while (bounds.outWidth / sample > 128 || bounds.outHeight / sample > 128) sample *= 2
+                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    return bitmap
+}
+
+/** The + panel: Camera / Photos / Videos / Files, in a bottom sheet.
+ * The + button opens this panel first, never a picker directly. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AttachmentPanel(
+    onDismiss: () -> Unit,
+    onCamera: () -> Unit,
+    onPhotos: () -> Unit,
+    onVideos: () -> Unit,
+    onFiles: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.chat_attach_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            AttachmentPanelRow(R.drawable.ic_keyline_camera, R.string.chat_attach_camera, onCamera)
+            AttachmentPanelRow(R.drawable.ic_keyline_image, R.string.chat_attach_photos, onPhotos)
+            AttachmentPanelRow(R.drawable.ic_keyline_video, R.string.chat_attach_videos, onVideos)
+            AttachmentPanelRow(R.drawable.ic_keyline_folder, R.string.chat_attach_files, onFiles)
+        }
+    }
+}
+
+@Composable
+private fun AttachmentPanelRow(
+    iconRes: Int,
+    labelRes: Int,
+    onClick: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(24.dp),
+        )
+        Spacer(Modifier.width(16.dp))
+        Text(text = stringResource(labelRes), style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/**
+ * The more (⋯) menu: the chat-level actions, in the same bottom-sheet
+ * style as the attachment panel (same card, same rows, same shadows).
+ * Rows: Text to voice (reads the last reply aloud; Stop while
+ * speaking), Auto-read replies (a Switch — the same pref the Voice
+ * page owns), Export chat (saves a .md file), Share (the Markdown via
+ * the share sheet). Below them, the context limit section: a
+ * horizontal fill bar with the numbers underneath. Nothing here is a
+ * dead row — every action does something real.
+ */
+@Composable
+private fun MoreMenu(
+    speaking: Boolean,
+    autoRead: Boolean,
+    modelName: String?,
+    contextLimit: Int?,
+    contextUsed: Long?,
+    onDismiss: () -> Unit,
+    onReadAloud: () -> Unit,
+    onToggleAutoRead: () -> Unit,
+    onExport: () -> Unit,
+    onShare: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.chat_more_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            AttachmentPanelRow(
+                if (speaking) R.drawable.ic_keyline_circle_stop else R.drawable.ic_keyline_play,
+                if (speaking) R.string.chat_more_stop_reading else R.string.chat_more_read_aloud,
+                onReadAloud,
+            )
+            // Auto-read: a Switch row in the same row style as the rest.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleAutoRead)
+                    .padding(vertical = 12.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_volume),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(24.dp),
+                )
+                Spacer(Modifier.width(16.dp))
+                Text(
+                    text = stringResource(R.string.chat_more_auto_read),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(checked = autoRead, onCheckedChange = { onToggleAutoRead() })
+            }
+            AttachmentPanelRow(R.drawable.ic_keyline_download, R.string.chat_more_export, onExport)
+            AttachmentPanelRow(R.drawable.ic_keyline_share, R.string.chat_more_share, onShare)
+            ContextLimitSection(
+                modelName = modelName,
+                contextLimit = contextLimit,
+                contextUsed = contextUsed,
+            )
+        }
+    }
+}
+
+/**
+ * Context usage for the current chat and loaded model: a horizontal
+ * bar that fills with the theme accent (same visual language as the
+ * strip's stat bars), and the numbers underneath — "used / limit
+ * tokens". The used number is the last reply's prompt tokens (the
+ * whole context at the last turn); before the first reply the bar is
+ * empty and the caption says so. When the engine does not report a
+ * limit, there is no bar and the caption says the limit is unknown —
+ * never a fabricated number.
+ */
+@Composable
+private fun ContextLimitSection(
+    modelName: String?,
+    contextLimit: Int?,
+    contextUsed: Long?,
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                painter = painterResource(R.drawable.ic_keyline_gauge),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(Modifier.width(16.dp))
+            Text(
+                text = stringResource(R.string.chat_more_context_title),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (contextLimit == null) {
+            Text(
+                text = stringResource(R.string.chat_more_context_unknown),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 40.dp, top = 6.dp),
+            )
+        } else {
+            val used = contextUsed ?: 0L
+            val fraction = (used.toFloat() / contextLimit.toFloat()).coerceIn(0f, 1f)
+            Spacer(Modifier.height(12.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(
+                    R.string.chat_more_context_numbers,
+                    String.format(Locale.US, "%,d", used),
+                    String.format(Locale.US, "%,d", contextLimit),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 40.dp),
+            )
+            Text(
+                text = if (contextUsed == null) {
+                    stringResource(R.string.chat_more_context_no_reply)
+                } else {
+                    modelName ?: stringResource(R.string.chat_more_context_model_unknown)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 40.dp, top = 2.dp),
+            )
+        }
+    }
+}
+
+/** A safe .md filename from the chat title: illegal characters
+ * replaced, whitespace collapsed, capped at 48 chars. */
+private fun exportFileName(title: String): String {
+    val clean = title.trim()
+        .replace(Regex("""[\\/:*?"<>|]"""), "_")
+        .replace(Regex("\\s+"), " ")
+        .take(48)
+        .trim()
+        .takeIf { it.isNotBlank() } ?: "chat"
+    return "$clean.md"
+}
+
+/** Creates a fresh cache file for the camera and hands the camera app
+ * a content URI for it. Null + toast when it cannot be created. */
+private fun launchCamera(
+    context: Context,
+    onUri: (Uri) -> Unit,
+    launcher: androidx.activity.result.ActivityResultLauncher<Uri>,
+) {
+    val file = runCatching {
+        val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+        File.createTempFile("camera_", ".jpg", dir)
+    }.getOrNull()
+    val uri = file?.let {
+        runCatching {
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it)
+        }.getOrNull()
+    }
+    if (uri == null) {
+        Toast.makeText(context, R.string.chat_camera_unavailable, Toast.LENGTH_SHORT).show()
+        return
+    }
+    onUri(uri)
+    launcher.launch(uri)
+}
+
+/** Size of a picked document, or Long.MAX_VALUE when it cannot be read. */
+private fun fileSizeBytes(context: Context, uri: Uri): Long = runCatching {
+    context.contentResolver.query(
+        uri,
+        arrayOf(OpenableColumns.SIZE),
+        null,
+        null,
+        null,
+    )?.use { cursor ->
+        if (cursor.moveToFirst()) {
+            val idx = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (idx >= 0) cursor.getLong(idx) else Long.MAX_VALUE
+        } else {
+            Long.MAX_VALUE
+        }
+    } ?: Long.MAX_VALUE
+}.getOrDefault(Long.MAX_VALUE)

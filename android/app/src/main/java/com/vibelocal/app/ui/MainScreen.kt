@@ -330,7 +330,7 @@ fun MainScreen() {
                         navigateTo(VibeDestination.CHAT)
                     },
                     onRenameSession = { id, title -> chatVm.renameSession(id, title) },
-                    onDuplicateSession = { id -> chatVm.duplicateSession(id) },
+                    onArchiveSession = { id -> chatVm.archiveSession(id) },
                     onDeleteSession = { id -> chatVm.deleteSession(id) },
                     onPinSession = { id, pinned -> chatVm.pinSession(id, pinned) },
                     onExportSession = { id ->
@@ -534,7 +534,7 @@ private fun DrawerContent(
     onNewTemporaryChat: () -> Unit,
     onOpenSession: (String) -> Unit,
     onRenameSession: (String, String) -> Unit,
-    onDuplicateSession: (String) -> Unit,
+    onArchiveSession: (String) -> Unit,
     onDeleteSession: (String) -> Unit,
     onPinSession: (String, Boolean) -> Unit,
     onExportSession: (String) -> Unit,
@@ -616,7 +616,7 @@ private fun DrawerContent(
                 renameTargetId = target.id
                 renameText = target.title
             },
-            onDuplicateSession = onDuplicateSession,
+            onArchiveSession = onArchiveSession,
             onExportSession = onExportSession,
             onToggleSelectionMode = onToggleSelectionMode,
             onDeleteSession = onDeleteSession,

@@ -82,11 +82,13 @@ exactly as the spec directs):
   "or" alternatives named in the spec are converted as well, because the
   spec lists both as verified: send + send-horizontal, square + circle-stop,
   list-sort + arrow-up-down.
-The full converted set is ICONS below (114 names: the 108-name spec set,
+The full converted set is ICONS below (117 names: the 108-name spec set,
 + chevron-right added in Wave C Job 2 for settings navigation rows,
 + bluetooth + circuit-board added in Wave J for the System Monitor,
-+ menu + volume-x added in the Wave M follow-up for the chat top bar —
-same Keyline stroke source, same style lock). The spec's inventory counts
++ menu + volume-x added in the Wave M follow-up for the chat top bar,
++ arrow-up + camera + video added in the Voice round for the composer's
+send button and the attachment panel — same Keyline stroke source,
+same style lock). The spec's inventory counts
 every name once; this script is the record of which names that is.
 """
 
@@ -103,8 +105,8 @@ import xml.etree.ElementTree as ET
 # ---------------------------------------------------------------------------
 ICONS = sorted(
     """
-    activity arrow-down-to-line arrow-left arrow-right arrow-up-down award
-    badge-check battery-medium bin bluetooth bot bot-message brain chart-scatter check
+    activity arrow-down-to-line arrow-left arrow-right arrow-up arrow-up-down award
+    badge-check battery-medium bin bluetooth bot bot-message brain camera chart-scatter check
     chevron-down chevron-right circle-check circle-dashed circle-plus circle-stop
     circuit-board clipboard-copy cloud-download code compass copy cpu download eye
     file-search file-text files filter folder folder-open folder-plus
@@ -117,7 +119,7 @@ ICONS = sorted(
     send-horizontal server server-off settings share shield shield-alert
     shield-check sliders-horizontal smartphone sparkles square
     square-arrow-out-up-right sun sun-moon terminal thermometer
-    thermometer-sun triangle-alert trophy upload user-cog users volume volume-x wifi wrench x
+    thermometer-sun triangle-alert trophy upload user-cog users video volume volume-x wifi wrench x
     zap
     """.split()
 )
