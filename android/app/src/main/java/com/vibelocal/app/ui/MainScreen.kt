@@ -208,6 +208,11 @@ fun MainScreen() {
         scope.launch { drawerState.close() }
     }
 
+    fun navigateTo(dest: VibeDestination) {
+        destination = dest
+        scope.launch { drawerState.close() }
+    }
+
     // Back on any destination other than Chat returns home instead of
     // leaving the app. Child screens register their own handlers later
     // (a Settings sub-page, an open project detail), so those win
@@ -281,11 +286,6 @@ fun MainScreen() {
                 Toast.LENGTH_SHORT,
             ).show()
         }
-    }
-
-    fun navigateTo(dest: VibeDestination) {
-        destination = dest
-        scope.launch { drawerState.close() }
     }
 
     val openDrawer: () -> Unit = { scope.launch { drawerState.open() } }
