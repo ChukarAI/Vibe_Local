@@ -151,6 +151,41 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean(KEY_ATTACHMENTS_ENABLED, true)
         set(value) = sp.edit().putBoolean(KEY_ATTACHMENTS_ENABLED, value).apply()
 
+    /**
+     * Path of the selected local voice model (a Piper .onnx in the
+     * models folder's `voice/` subfolder), null = none selected. The
+     * local Piper engine is not wired yet (see VoiceReader), so the
+     * selection is stored for it and playback today uses the Android
+     * system voice instead.
+     */
+    var activeVoiceModelPath: String?
+        get() = sp.getString(KEY_VOICE_MODEL, null)?.takeIf { it.isNotBlank() }
+        set(value) = sp.edit().putString(KEY_VOICE_MODEL, value).apply()
+
+    /** Read each assistant reply aloud automatically when it arrives. */
+    var voiceAutoRead: Boolean
+        get() = sp.getBoolean(KEY_VOICE_AUTO_READ, false)
+        set(value) = sp.edit().putBoolean(KEY_VOICE_AUTO_READ, value).apply()
+
+    /**
+     * Size of the assistant avatar next to assistant messages
+     * (Settings → Appearance). HIDDEN removes it entirely.
+     */
+    var avatarSize: AvatarSize
+        get() = runCatching {
+            AvatarSize.valueOf(sp.getString(KEY_AVATAR_SIZE, null) ?: AvatarSize.MEDIUM.name)
+        }.getOrDefault(AvatarSize.MEDIUM)
+        set(value) = sp.edit().putString(KEY_AVATAR_SIZE, value.name).apply()
+
+    /**
+     * Chat font size in sp (Settings → Appearance, stepped slider).
+     * The body text size; the greeting, headers, code and composer
+     * input scale by the same factor.
+     */
+    var chatFontSizeSp: Float
+        get() = sp.getFloat(KEY_CHAT_FONT_SIZE_SP, ChatFontSize.MEDIUM.bodySp)
+        set(value) = sp.edit().putFloat(KEY_CHAT_FONT_SIZE_SP, value).apply()
+
     /** HTTPS proxy URL (Settings → HTTPS proxy). Stored only: the
      * download and Hub clients connect directly today, so the stored
      * value is not used yet — the screen says so instead of pretending
@@ -257,6 +292,10 @@ class AppPrefs(context: Context) {
         private const val KEY_ACCENT_COLOR = "accent_color"
         private const val KEY_TEMPERATURE_UNIT = "temperature_unit"
         private const val KEY_ATTACHMENTS_ENABLED = "attachments_enabled"
+        private const val KEY_VOICE_MODEL = "voice_model_path"
+        private const val KEY_VOICE_AUTO_READ = "voice_auto_read"
+        private const val KEY_AVATAR_SIZE = "avatar_size"
+        private const val KEY_CHAT_FONT_SIZE_SP = "chat_font_size_sp"
         private const val KEY_PROXY_URL = "proxy_url"
         private const val KEY_PRELOAD_LAST_MODEL = "preload_last_model"
         private const val KEY_LAST_LOADED_MODEL = "last_loaded_model"

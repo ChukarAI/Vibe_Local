@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider paths: the composer's Camera item writes a JPEG here
+     and shares it with the camera app via a content URI. Cache only —
+     nothing here is user data, and the files are deleted after the
+     photo is attached. -->
+<paths>
+    <cache-path name="camera" path="camera/" />
+</paths>

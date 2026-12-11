@@ -345,6 +345,30 @@ class VibeRepository(
             }
         }
 
+    /**
+     * Same as [chatJson] but returns the reply with its usage and
+     * timing ([ChatReplyStats]) for the message-details line: date/time,
+     * token speed, token usage, model, reply duration, thinking tokens.
+     * Anything the engine shape does not carry stays null.
+     */
+    suspend fun chatDetailed(messagesJson: JSONArray, stripThink: Boolean, sampling: GenerationSettings = GenerationSettings.DEFAULT): Result<ChatReplyStats> =
+        withContext(Dispatchers.IO) {
+            if (nativeAvailable) {
+                bridgeToResult(
+                    SafeBridge.chatMessages(
+                        messagesJson.toString(),
+                        stripThink,
+                        sampling.toSamplingJson().toString(),
+                    ),
+                ) { data ->
+                    parseChatReply(data) ?: throw JSONException("No content in chat response")
+                }
+            } else {
+                http.chatRaw(prepareHttp(), messagesJson, model = null, stripThink = stripThink, sampling = sampling)
+                    .mapCatching { parseChatReply(it) ?: throw JSONException("No content in chat response") }
+            }
+        }
+
     // ---------------------------------------------------------------- guards
 
     /** Best-effort: feeds device temperature into the native governor. */

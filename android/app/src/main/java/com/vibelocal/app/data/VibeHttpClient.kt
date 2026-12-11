@@ -176,6 +176,32 @@ class VibeHttpClient {
         }
     }
 
+    /** Same request as [chat] but returns the raw server JSON, so the
+     * caller can read usage/timings for the message details. */
+    suspend fun chatRaw(
+        base: String,
+        messages: JSONArray,
+        model: String?,
+        stripThink: Boolean,
+        sampling: GenerationSettings? = null,
+    ): Result<JSONObject> {
+        val body = JSONObject()
+            .put("messages", messages)
+            .put("stream", false)
+            .put("strip_think", stripThink)
+        if (!model.isNullOrBlank()) body.put("model", model)
+        sampling?.toSamplingJson()?.let { s ->
+            val keys = s.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                body.put(key, s.get(key))
+            }
+        }
+        return postJson(base, "/v1/chat/completions", body).mapCatching {
+            it as? JSONObject ?: throw JSONException("Chat response is not a JSON object")
+        }
+    }
+
     suspend fun models(base: String): Result<List<String>> =
         getJson(base, "/v1/models").mapCatching { resp ->
             val arr = (resp as JSONObject).optJSONArray("data") ?: JSONArray()

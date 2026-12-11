@@ -15,7 +15,9 @@ import java.util.UUID
  *
  * A session keeps its title, pin, assistant (pal) reference, system prompt,
  * per-session generation settings and the full transcript. Messages are
- * stored as plain `{role, content}` objects; error bubbles are never
+ * stored as `{role, content}` objects plus optional per-message details
+ * (timestamp, model, token counts, speed, duration, thinking tokens,
+ * sampling settings — see [ChatMessage]); error bubbles are never
  * persisted. Attached images are not persisted either — a reloaded session
  * keeps the text of an image turn, not the image bytes.
  *
@@ -32,6 +34,10 @@ data class ChatSession(
      * with no messages yet keeps its creation time. */
     val updatedAtMs: Long,
     val pinned: Boolean,
+    /** Archived chats leave the history list (they are not deleted)
+     * and live on the Archived chats page in Settings until restored
+     * or deleted. */
+    val archived: Boolean = false,
     val palId: String?,
     val systemPrompt: String?,
     val generation: GenerationSettings,
@@ -65,12 +71,26 @@ class ChatHistoryStore(private val dataDirs: DataDirManager) {
 
     fun newId(): String = UUID.randomUUID().toString()
 
+    /** The drawer list: everything except archived chats (they live
+     * on the Archived chats page in Settings). A session file written
+     * before archiving existed has no `archived` key and counts as
+     * not archived. */
     suspend fun listMetas(): List<ChatSessionMeta> = withContext(Dispatchers.IO) {
+        listMetasInternal(archivedOnly = false)
+    }
+
+    /** Archived chats only, same sort (pinned first, then last-message time). */
+    suspend fun listArchivedMetas(): List<ChatSessionMeta> = withContext(Dispatchers.IO) {
+        listMetasInternal(archivedOnly = true)
+    }
+
+    private fun listMetasInternal(archivedOnly: Boolean): List<ChatSessionMeta> {
         val dir = chatsDir()
         val files = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".json") }.orEmpty()
-        files.mapNotNull { f ->
+        return files.mapNotNull { f ->
             runCatching {
                 val o = JSONObject(f.readText())
+                if (o.optBoolean("archived", false) != archivedOnly) return@runCatching null
                 ChatSessionMeta(
                     id = o.optString("id", f.nameWithoutExtension),
                     title = o.optString("title", "New chat").takeIf { it.isNotBlank() } ?: "New chat",
@@ -99,7 +119,21 @@ class ChatHistoryStore(private val dataDirs: DataDirManager) {
                 val role = m.optString("role")
                 val content = m.optString("content")
                 if (role.isNotBlank() && content.isNotBlank()) {
-                    messages += ChatMessage(role, content)
+                    messages += ChatMessage(
+                        role = role,
+                        content = content,
+                        createdAtMs = if (m.isNull("created_at_ms")) null else m.optLong("created_at_ms"),
+                        modelName = m.optString("model").takeIf { it.isNotBlank() },
+                        promptTokens = if (m.isNull("prompt_tokens")) null else m.optLong("prompt_tokens"),
+                        completionTokens = if (m.isNull("completion_tokens")) null else m.optLong("completion_tokens"),
+                        tokensPerSec = if (m.isNull("tok_per_sec")) null else m.optDouble("tok_per_sec"),
+                        elapsedSecs = if (m.isNull("elapsed_secs")) null else m.optDouble("elapsed_secs"),
+                        thinkingTokens = if (m.isNull("thinking_tokens")) null else m.optLong("thinking_tokens"),
+                        temperature = if (m.isNull("temperature")) null else m.optDouble("temperature"),
+                        topP = if (m.isNull("top_p")) null else m.optDouble("top_p"),
+                        topK = if (m.isNull("top_k")) null else m.optInt("top_k"),
+                        repeatPenalty = if (m.isNull("repeat_penalty")) null else m.optDouble("repeat_penalty"),
+                    )
                 }
             }
             ChatSession(
@@ -108,6 +142,7 @@ class ChatHistoryStore(private val dataDirs: DataDirManager) {
                 createdAtMs = o.optLong("created_at_ms", f.lastModified()),
                 updatedAtMs = o.optLong("updated_at_ms", f.lastModified()),
                 pinned = o.optBoolean("pinned", false),
+                archived = o.optBoolean("archived", false),
                 palId = o.optString("pal_id").takeIf { it.isNotBlank() },
                 systemPrompt = o.optString("system_prompt").takeIf { it.isNotBlank() },
                 generation = GenerationSettings.fromJson(o.optJSONObject("generation")),
@@ -123,13 +158,26 @@ class ChatHistoryStore(private val dataDirs: DataDirManager) {
             .put("created_at_ms", session.createdAtMs)
             .put("updated_at_ms", session.updatedAtMs)
             .put("pinned", session.pinned)
+            .put("archived", session.archived)
             .put("generation", session.generation.toJson())
         session.palId?.let { o.put("pal_id", it) }
         session.systemPrompt?.let { o.put("system_prompt", it) }
         val arr = JSONArray()
         for (m in session.messages) {
             if (m.isError) continue
-            arr.put(JSONObject().put("role", m.role).put("content", m.content))
+            val mo = JSONObject().put("role", m.role).put("content", m.content)
+            m.createdAtMs?.let { mo.put("created_at_ms", it) }
+            m.modelName?.let { mo.put("model", it) }
+            m.promptTokens?.let { mo.put("prompt_tokens", it) }
+            m.completionTokens?.let { mo.put("completion_tokens", it) }
+            m.tokensPerSec?.let { mo.put("tok_per_sec", it) }
+            m.elapsedSecs?.let { mo.put("elapsed_secs", it) }
+            m.thinkingTokens?.let { mo.put("thinking_tokens", it) }
+            m.temperature?.let { mo.put("temperature", it) }
+            m.topP?.let { mo.put("top_p", it) }
+            m.topK?.let { mo.put("top_k", it) }
+            m.repeatPenalty?.let { mo.put("repeat_penalty", it) }
+            arr.put(mo)
         }
         o.put("messages", arr)
         runCatching { fileFor(session.id).writeText(o.toString()) }

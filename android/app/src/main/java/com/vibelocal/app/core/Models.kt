@@ -268,6 +268,10 @@ data class ServerStatus(
     /** PID of the `llama-server` child process, or null when no
      * model is loaded / the fallback engine runs in-process. */
     val serverPid: Int? = null,
+    /** Context window the loaded model runs with, in tokens
+     * (auto-picked at load); null when no model is loaded or the
+     * server does not report it. */
+    val contextTokens: Int? = null,
 ) {
     companion object {
         fun fromJson(o: JSONObject): ServerStatus = ServerStatus(
@@ -281,6 +285,11 @@ data class ServerStatus(
             port = o.int("port"),
             serverPid = if (o.has("server_pid") && !o.isNull("server_pid")) {
                 o.optInt("server_pid")
+            } else {
+                null
+            },
+            contextTokens = if (o.has("context_tokens") && !o.isNull("context_tokens")) {
+                o.optInt("context_tokens").takeIf { it > 0 }
             } else {
                 null
             },
@@ -323,11 +332,107 @@ data class ModelFile(
     val saf: Boolean,
 )
 
-/** One chat turn kept in the UI transcript. */
+/** The engine's answer for one chat turn, beyond the text: usage and
+ * timing for the message-details line. One parser handles both
+ * shapes — the native ChatReply JSON and the raw llama-server
+ * /v1/chat/completions JSON (usage + timings). Anything the shape
+ * does not carry stays null; thinking tokens only exist on the
+ * native shape (the server strips think blocks before returning). */
+data class ChatReplyStats(
+    val content: String,
+    val promptTokens: Long?,
+    val completionTokens: Long?,
+    val tokensPerSec: Double?,
+    val elapsedSecs: Double?,
+    val thinkingTokens: Long?,
+    val model: String?,
+)
+
+fun parseChatReply(data: Any?): ChatReplyStats? {
+    val o = data as? JSONObject ?: return null
+    val content = extractChatContent(o) ?: return null
+    val usage = o.optJSONObject("usage")
+    val timings = o.optJSONObject("timings")
+    val promptTokens = if (!o.isNull("prompt_tokens")) {
+        o.optLong("prompt_tokens")
+    } else {
+        usage?.takeUnless { it.isNull("prompt_tokens") }?.optLong("prompt_tokens")
+    }
+    val completionTokens = if (!o.isNull("tokens_generated")) {
+        o.optLong("tokens_generated")
+    } else {
+        usage?.takeUnless { it.isNull("completion_tokens") }?.optLong("completion_tokens")
+    }
+    val tokensPerSec = if (!o.isNull("tok_per_sec")) {
+        o.optDouble("tok_per_sec").takeIf { it > 0.0 }
+    } else if (timings != null && !timings.isNull("predicted_n") && !timings.isNull("predicted_ms")) {
+        val n = timings.optLong("predicted_n")
+        val ms = timings.optDouble("predicted_ms")
+        if (n > 0 && ms > 0.0) n * 1000.0 / ms else null
+    } else {
+        null
+    }
+    val elapsedSecs = if (!o.isNull("elapsed_secs")) {
+        o.optDouble("elapsed_secs").takeIf { it > 0.0 }
+    } else if (timings != null && !timings.isNull("predicted_ms")) {
+        (timings.optDouble("predicted_ms") / 1000.0).takeIf { it > 0.0 }
+    } else {
+        null
+    }
+    val thinkingTokens = if (!o.isNull("thinking_tokens")) {
+        o.optLong("thinking_tokens").takeIf { it > 0 }
+    } else {
+        null
+    }
+    val model = o.strOrNull("model")
+    return ChatReplyStats(
+        content = content,
+        promptTokens = promptTokens,
+        completionTokens = completionTokens,
+        tokensPerSec = tokensPerSec,
+        elapsedSecs = elapsedSecs,
+        thinkingTokens = thinkingTokens,
+        model = model,
+    )
+}
+
+/**
+ * One chat turn kept in the UI transcript. Per-message details
+ * ([createdAtMs] and below) are recorded when the turn is made and
+ * shown on tap under the bubble; they are all optional — messages
+ * saved before details existed load with nulls, and the detail line
+ * shows only what is actually known, never a fabricated number.
+ * Token counts and speeds exist only for assistant replies: the
+ * engine reports usage per turn, and there is no per-user-message
+ * token count in the data, so user messages show date/time + model
+ * only. First-token latency is absent on purpose (non-streaming
+ * chat has no first token) and is never shown as 0.
+ */
 data class ChatMessage(
     val role: String,
     val content: String,
     val isError: Boolean = false,
+    /** When this message was recorded, epoch ms. */
+    val createdAtMs: Long? = null,
+    /** Model that generated this reply (assistant) or was loaded when
+     * sent (user). Null when unknown. */
+    val modelName: String? = null,
+    /** Prompt tokens for the turn — the whole context (assistant only). */
+    val promptTokens: Long? = null,
+    /** Tokens generated for this reply, visible text only (assistant only). */
+    val completionTokens: Long? = null,
+    /** Decode speed in tokens/sec (assistant only; null/0 = unknown). */
+    val tokensPerSec: Double? = null,
+    /** How long the reply took, seconds (assistant only). */
+    val elapsedSecs: Double? = null,
+    /** Tokens spent thinking, for thinking models (assistant only;
+     * shown only when > 0). */
+    val thinkingTokens: Long? = null,
+    /** Sampling settings the reply was generated with (assistant only). */
+    val temperature: Double? = null,
+    val topP: Double? = null,
+    val topK: Int? = null,
+    val repeatPenalty: Double? = null,
 )
 
 object ChatRoles {
