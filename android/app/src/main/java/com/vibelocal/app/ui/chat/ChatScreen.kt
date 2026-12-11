@@ -174,6 +174,33 @@ private val replyReferenceSaver = Saver<ReplyReference?, List<String>>(
 )
 
 /**
+ * Removes the leading `> quote` block the send path prepends to a
+ * reply (see ChatScreen onSend), so the bubble shows the quote once —
+ * as the nested card — instead of twice. Only the leading block is
+ * removed; a `> ` line anywhere else is user text and stays. If
+ * nothing remains after the strip, the original text is kept (never
+ * hide a message because its shape surprised us).
+ */
+private fun stripLeadingQuoteBlock(content: String): String {
+    val lines = content.lines()
+    var i = 0
+    while (i < lines.size && (lines[i].startsWith("> ") || lines[i] == ">")) i++
+    while (i < lines.size && lines[i].isBlank()) i++
+    if (i == 0) return content
+    val rest = lines.subList(i, lines.size).joinToString("\n").trim()
+    return rest.ifBlank { content }
+}
+
+/** Blends a colour toward white; the quote card lightens the accent. */
+private fun lighten(color: Color, fraction: Float): Color =
+    Color(
+        red = color.red + (1f - color.red) * fraction,
+        green = color.green + (1f - color.green) * fraction,
+        blue = color.blue + (1f - color.blue) * fraction,
+        alpha = color.alpha,
+    )
+
+/**
  * Chat: the message list, the centered greeting, and the single-pill
  * composer. The top bar holds the drawer button and the more (⋯)
  * button in bordered circles around the centered model-picker pill —
@@ -670,7 +697,7 @@ fun ChatScreen(
                 val text = replyTarget?.let { target ->
                     "> " + target.text.trim().replace("\n", "\n> ") + "\n\n" + input
                 } ?: input
-                viewModel.send(text)
+                viewModel.send(text, replyTo = replyTarget)
                 input = ""
                 replyTarget = null
             },
@@ -1015,6 +1042,16 @@ private fun MessageBubble(
         isUser -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onSurface
     }
+    // The reply's display text: a reply's stored content starts with
+    // the `> quote` block the send path prepends. The bubble shows the
+    // quote once, as the nested card, so the block is stripped here
+    // for display only — the stored text, the model payload and
+    // export/copy keep the quote.
+    val displayText = if (message.replyTo != null) {
+        stripLeadingQuoteBlock(message.content)
+    } else {
+        message.content
+    }
     // Swipe-to-reply geometry (dp values are converted below; the
     // detector's rules live on the bubble Box's pointerInput).
     val density = LocalDensity.current
@@ -1060,6 +1097,9 @@ private fun MessageBubble(
     // The outer Box anchors the long-press menu to the bubble.
     Box(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            // Reply header above the bubble (only user messages are
+            // replies): curved arrow + "You replied to <model>".
+            message.replyTo?.let { ref -> ReplyHeader(ref) }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
@@ -1210,11 +1250,23 @@ private fun MessageBubble(
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
                         CompositionLocalProvider(LocalContentColor provides contentColor) {
-                            MessageContent(
-                                text = message.content,
-                                fontScale = fontScale,
-                                onShareText = onShareText,
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                // The quoted original, as a small nested
+                                // card above the reply text.
+                                message.replyTo?.let { ref ->
+                                    ReplyQuoteCard(
+                                        ref = ref,
+                                        bubbleColor = bubbleColor,
+                                        contentColor = contentColor,
+                                        fontScale = fontScale,
+                                    )
+                                }
+                                MessageContent(
+                                    text = displayText,
+                                    fontScale = fontScale,
+                                    onShareText = onShareText,
+                                )
+                            }
                         }
                     }
                     // Per-message details, revealed by tapping the bubble:
@@ -1254,6 +1306,96 @@ private fun MessageBubble(
                 onDelete = { actionsSheet = false; onDelete() },
             )
         }
+    }
+}
+
+/**
+ * The reply header above a reply bubble (reference photo 3): the
+ * curved reply arrow and "You replied to <model>" — the model name
+ * is the short name (e.g. LFM3), never "Muse". A reply to the user's
+ * own message reads "You replied to yourself"; with no model name
+ * on record it reads "You replied to the assistant". The header is a
+ * full-width row aligned to the bubble's (right) edge, so it never
+ * widens the bubble; the text truncates at 280 dp.
+ */
+@Composable
+private fun ReplyHeader(ref: ReplyReference) {
+    val label = when {
+        ref.role == ChatRoles.USER -> stringResource(R.string.chat_replied_to_self)
+        ref.modelName != null -> stringResource(
+            R.string.chat_replied_to_model,
+            shortModelName(ref.modelName),
+        )
+        else -> stringResource(R.string.chat_replied_to_assistant)
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_keyline_reply),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 280.dp),
+        )
+    }
+    Spacer(Modifier.height(4.dp))
+}
+
+/**
+ * The quoted original as a small nested card inside the reply bubble,
+ * above the reply text. The card wears the original sender's colour:
+ * the assistant's surface for assistant quotes; for own messages the
+ * same accent lightened 20% toward white, so it reads as an inset
+ * instead of disappearing into the bubble. The lightened accent keeps
+ * onPrimaryContainer text readable on all eight accents (worst
+ * 6.60:1, purple; measured), and the card text scales with the
+ * font-size setting like the message text.
+ */
+@Composable
+private fun ReplyQuoteCard(
+    ref: ReplyReference,
+    bubbleColor: Color,
+    contentColor: Color,
+    fontScale: Float,
+) {
+    val isSelf = ref.role == ChatRoles.USER
+    val cardColor = if (isSelf) {
+        lighten(bubbleColor, 0.2f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val cardTextColor = if (isSelf) {
+        contentColor
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(cardColor)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+    ) {
+        Text(
+            text = ref.text.trim().replace("\n", " "),
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = MaterialTheme.typography.bodySmall.fontSize * fontScale,
+            ),
+            color = cardTextColor,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

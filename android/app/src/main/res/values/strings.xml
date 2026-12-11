@@ -363,6 +363,9 @@
     <string name="chat_reply_cancel">Cancel reply</string>
     <string name="chat_replying_to_muse">Replying to Muse</string>
     <string name="chat_replying_to_you">Replying to you</string>
+    <string name="chat_replied_to_model">You replied to %1$s</string>
+    <string name="chat_replied_to_self">You replied to yourself</string>
+    <string name="chat_replied_to_assistant">You replied to the assistant</string>
     <string name="chat_details_no_data">No details recorded for this message.</string>
     <string name="chat_details_tokens">%1$d tokens</string>
     <string name="chat_details_speed">%.1f tok/s</string>

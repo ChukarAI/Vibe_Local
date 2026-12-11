@@ -441,6 +441,13 @@ data class ChatMessage(
      * sent with a file gets the sharper sender-side corner. False
      * for messages saved before this field existed. */
     val hasAttachments: Boolean = false,
+    /** Which message this message replies to, if it is a reply.
+     * Stored so the bubble can render the "You replied to …" header
+     * and the nested quote card from it, instead of showing the raw
+     * `> quote` block that is prepended to [content] for the model.
+     * Null for messages saved before this field existed (their quote
+     * still shows as raw `> quote` text, as before). */
+    val replyTo: ReplyReference? = null,
 )
 
 /**

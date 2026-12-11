@@ -13,6 +13,7 @@ import com.vibelocal.app.R
 import com.vibelocal.app.VibeLocalApp
 import com.vibelocal.app.core.ChatMessage
 import com.vibelocal.app.core.ChatRoles
+import com.vibelocal.app.core.ReplyReference
 import com.vibelocal.app.core.LanWorkerController
 import com.vibelocal.app.core.ModelFile
 import com.vibelocal.app.core.ServerStatus
@@ -326,7 +327,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         return selected.substringAfterLast('/').takeIf { it.isNotBlank() }
     }
 
-    fun send(text: String) {
+    fun send(text: String, replyTo: ReplyReference? = null) {
         val trimmed = text.trim()
         // A message may be just its attachments: a text file alone
         // (its content is the message) or images with a prompt. An
@@ -359,6 +360,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             createdAtMs = System.currentTimeMillis(),
             modelName = currentModelName(),
             hasAttachments = hasAttachments,
+            replyTo = replyTo,
         )
         // Multi-message: a follow-up while a reply is generating does
         // NOT start a second generation (the engine runs one at a time
@@ -596,6 +598,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             // The edited text keeps the inlined file blocks, so the
             // message still counts as sent with a file.
             hasAttachments = msgs[index].hasAttachments,
+            // ...and keeps its reply, so the header and quote card
+            // survive an edit.
+            replyTo = msgs[index].replyTo,
         )
         sendInternal(truncated, emptyList())
     }

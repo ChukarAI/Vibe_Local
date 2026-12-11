@@ -2,6 +2,7 @@ package com.vibelocal.app.data
 
 import com.vibelocal.app.core.ChatMessage
 import com.vibelocal.app.core.ChatRoles
+import com.vibelocal.app.core.ReplyReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -144,6 +145,19 @@ class ChatHistoryStore(private val dataDirs: DataDirManager) {
                         topK = if (m.isNull("top_k")) null else m.optInt("top_k"),
                         repeatPenalty = if (m.isNull("repeat_penalty")) null else m.optDouble("repeat_penalty"),
                         hasAttachments = m.optBoolean("has_attachments", false),
+                        replyTo = m.optJSONObject("reply_to")?.let { r ->
+                            val role = r.optString("role")
+                            val text = r.optString("text")
+                            if (role.isNotBlank() && text.isNotBlank()) {
+                                ReplyReference(
+                                    role = role,
+                                    text = text,
+                                    modelName = r.optString("model").takeIf { it.isNotBlank() },
+                                )
+                            } else {
+                                null
+                            }
+                        },
                     )
                 }
             }
@@ -191,6 +205,11 @@ class ChatHistoryStore(private val dataDirs: DataDirManager) {
             m.topK?.let { mo.put("top_k", it) }
             m.repeatPenalty?.let { mo.put("repeat_penalty", it) }
             if (m.hasAttachments) mo.put("has_attachments", true)
+            m.replyTo?.let { ref ->
+                val ro = JSONObject().put("role", ref.role).put("text", ref.text)
+                ref.modelName?.let { ro.put("model", it) }
+                mo.put("reply_to", ro)
+            }
             arr.put(mo)
         }
         o.put("messages", arr)
