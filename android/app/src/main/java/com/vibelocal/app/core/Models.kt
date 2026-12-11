@@ -448,6 +448,31 @@ data class ChatMessage(
      * Null for messages saved before this field existed (their quote
      * still shows as raw `> quote` text, as before). */
     val replyTo: ReplyReference? = null,
+    /**
+     * The user's reaction to THIS message (assistant messages only,
+     * set from the long-press quick row / double-tap). One reaction
+     * per message: tapping another emoji replaces it, tapping the
+     * same one removes it. Always the BASE emoji (see
+     * [normalizeReaction]) — a skin tone or heart colour is display
+     * only and is never stored here. Persisted as `reaction` in
+     * session JSON, so it survives export/import and edit. It is
+     * metadata, not content: it never appears in the message text,
+     * in copy, or in markdown export. The model learns about it
+     * only through the plain-text note [reactionNote] inserts into
+     * the payload of the NEXT user turn — a reaction alone sends
+     * nothing.
+     */
+    val reaction: String? = null,
+    /**
+     * The AI's reaction to THIS message (user messages only). Set
+     * only by parsing a well-formed trailing `[react:<emoji>]`
+     * marker off the model's reply (see [parseAiReactionMarker]);
+     * a missing or malformed marker leaves this null — never a
+     * guessed reaction. Persisted as `ai_reaction`. The marker
+     * itself is never stored, exported, copied, or sent back to
+     * the model as content.
+     */
+    val aiReaction: String? = null,
 )
 
 /**

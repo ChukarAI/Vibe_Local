@@ -207,6 +207,74 @@ class AppPrefs(context: Context) {
         get() = sp.getFloat(KEY_CHAT_FONT_SIZE_SP, ChatFontSize.MEDIUM.bodySp)
         set(value) = sp.edit().putFloat(KEY_CHAT_FONT_SIZE_SP, value).apply()
 
+    // ------------------------------------------------------------ reactions
+    // Settings → Interface → Reactions. All variants are display-only:
+    // the stored reaction and the model's note always use the BASE
+    // emoji (see core/Reactions.kt) — a tone or heart colour never
+    // reaches storage or the model.
+
+    /** Double-tap an assistant message to like it (default ON). */
+    var doubleTapLikeEnabled: Boolean
+        get() = sp.getBoolean(KEY_DOUBLE_TAP_LIKE, true)
+        set(value) = sp.edit().putBoolean(KEY_DOUBLE_TAP_LIKE, value).apply()
+
+    /** The emoji a double-tap attaches (default ❤️; one of the 7 fixed). */
+    var doubleTapEmoji: String
+        get() = sp.getString(KEY_DOUBLE_TAP_EMOJI, "❤️")
+            ?.takeIf { it in com.vibelocal.app.core.QUICK_REACTIONS } ?: "❤️"
+        set(value) = sp.edit().putString(
+            KEY_DOUBLE_TAP_EMOJI,
+            value.takeIf { it in com.vibelocal.app.core.QUICK_REACTIONS } ?: "❤️",
+        ).apply()
+
+    /** Skin tone for hand emoji (👍 👏 💪 🤝 👋 🤘): 0 = none, 1..5 =
+     * light..dark (U+1F3FB..U+1F3FF). Display only. */
+    var reactionSkinTone: Int
+        get() = sp.getInt(KEY_REACTION_SKIN_TONE, 0).coerceIn(0, 5)
+        set(value) = sp.edit().putInt(KEY_REACTION_SKIN_TONE, value.coerceIn(0, 5)).apply()
+
+    /** Heart colour for ❤️ (one of the HEART_COLOURS). Display only. */
+    var reactionHeartColour: String
+        get() = sp.getString(KEY_REACTION_HEART_COLOUR, "❤️")
+            ?.takeIf { it in com.vibelocal.app.core.HEART_COLOURS } ?: "❤️"
+        set(value) = sp.edit().putString(
+            KEY_REACTION_HEART_COLOUR,
+            value.takeIf { it in com.vibelocal.app.core.HEART_COLOURS } ?: "❤️",
+        ).apply()
+
+    /** Quick-row order: false = automatic by usage/recency (default),
+     * true = the user's manual order. */
+    var reactionOrderManual: Boolean
+        get() = sp.getBoolean(KEY_REACTION_ORDER_MANUAL, false)
+        set(value) = sp.edit().putBoolean(KEY_REACTION_ORDER_MANUAL, value).apply()
+
+    /** Manual quick-row order, comma-joined base emoji (see
+     * [com.vibelocal.app.core.encodeManualOrder]). Empty = fixed order. */
+    var reactionManualOrder: String
+        get() = sp.getString(KEY_REACTION_MANUAL_ORDER, "") ?: ""
+        set(value) = sp.edit().putString(KEY_REACTION_MANUAL_ORDER, value).apply()
+
+    /** Per-emoji usage counts + recency (see
+     * [com.vibelocal.app.core.encodeReactionUsage]). Empty = no usage yet. */
+    var reactionUsage: String
+        get() = sp.getString(KEY_REACTION_USAGE, "") ?: ""
+        set(value) = sp.edit().putString(KEY_REACTION_USAGE, value).apply()
+
+    /**
+     * AI reactions (the model may end a reply with a trailing
+     * `[react:<emoji>]` marker, parsed and shown on the user's
+     * message). Default OFF: a trailing exact-format marker is a
+     * hard instruction-following task for a 1–2B local model and it
+     * was not verified against a live small model in the round that
+     * added it — the parser is fail-closed (missing/malformed =
+     * no reaction), but the invite stays off until a live probe on
+     * the real on-device model shows the marker arriving
+     * well-formed. See core/Reactions.kt (AI_REACTION_INVITE).
+     */
+    var aiReactionsEnabled: Boolean
+        get() = sp.getBoolean(KEY_AI_REACTIONS, false)
+        set(value) = sp.edit().putBoolean(KEY_AI_REACTIONS, value).apply()
+
     /** HTTPS proxy URL (Settings → HTTPS proxy). Stored only: the
      * download and Hub clients connect directly today, so the stored
      * value is not used yet — the screen says so instead of pretending
@@ -319,6 +387,14 @@ class AppPrefs(context: Context) {
         private const val KEY_TEMP_WARNING = "temp_warning_enabled"
         private const val KEY_AVATAR_SIZE = "avatar_size"
         private const val KEY_CHAT_FONT_SIZE_SP = "chat_font_size_sp"
+        private const val KEY_DOUBLE_TAP_LIKE = "double_tap_like_enabled"
+        private const val KEY_DOUBLE_TAP_EMOJI = "double_tap_emoji"
+        private const val KEY_REACTION_SKIN_TONE = "reaction_skin_tone"
+        private const val KEY_REACTION_HEART_COLOUR = "reaction_heart_colour"
+        private const val KEY_REACTION_ORDER_MANUAL = "reaction_order_manual"
+        private const val KEY_REACTION_MANUAL_ORDER = "reaction_manual_order"
+        private const val KEY_REACTION_USAGE = "reaction_usage"
+        private const val KEY_AI_REACTIONS = "ai_reactions_enabled"
         private const val KEY_PROXY_URL = "proxy_url"
         private const val KEY_PRELOAD_LAST_MODEL = "preload_last_model"
         private const val KEY_LAST_LOADED_MODEL = "last_loaded_model"

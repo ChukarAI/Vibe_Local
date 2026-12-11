@@ -3,6 +3,7 @@ package com.vibelocal.app.data
 import com.vibelocal.app.core.ChatMessage
 import com.vibelocal.app.core.ChatRoles
 import com.vibelocal.app.core.ReplyReference
+import com.vibelocal.app.core.normalizeReaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -18,7 +19,8 @@ import java.util.UUID
  * per-session generation settings and the full transcript. Messages are
  * stored as `{role, content}` objects plus optional per-message details
  * (timestamp, model, token counts, speed, duration, thinking tokens,
- * sampling settings — see [ChatMessage]); error bubbles are never
+ * sampling settings — see [ChatMessage]) and reactions (`reaction` /
+ * `ai_reaction`, base emoji only); error bubbles are never
  * persisted. Attached images are not persisted either — a reloaded session
  * keeps the text of an image turn, not the image bytes.
  *
@@ -158,6 +160,14 @@ class ChatHistoryStore(private val dataDirs: DataDirManager) {
                                 null
                             }
                         },
+                        // Reactions are base emoji only (see ChatMessage):
+                        // an unknown or variant value in an old save is
+                        // normalised, and anything unrecognised is dropped
+                        // rather than shown as a wrong reaction.
+                        reaction = m.optString("reaction").takeIf { it.isNotBlank() }
+                            ?.let { normalizeReaction(it) },
+                        aiReaction = m.optString("ai_reaction").takeIf { it.isNotBlank() }
+                            ?.let { normalizeReaction(it) },
                     )
                 }
             }
@@ -205,6 +215,8 @@ class ChatHistoryStore(private val dataDirs: DataDirManager) {
             m.topK?.let { mo.put("top_k", it) }
             m.repeatPenalty?.let { mo.put("repeat_penalty", it) }
             if (m.hasAttachments) mo.put("has_attachments", true)
+            m.reaction?.let { mo.put("reaction", it) }
+            m.aiReaction?.let { mo.put("ai_reaction", it) }
             m.replyTo?.let { ref ->
                 val ro = JSONObject().put("role", ref.role).put("text", ref.text)
                 ref.modelName?.let { ro.put("model", it) }

@@ -14,6 +14,15 @@ import com.vibelocal.app.VibeLocalApp
 import com.vibelocal.app.core.ChatMessage
 import com.vibelocal.app.core.ChatRoles
 import com.vibelocal.app.core.ReplyReference
+import com.vibelocal.app.core.AI_REACTION_INVITE
+import com.vibelocal.app.core.ReactionUsage
+import com.vibelocal.app.core.decodeManualOrder
+import com.vibelocal.app.core.decodeReactionUsage
+import com.vibelocal.app.core.encodeReactionUsage
+import com.vibelocal.app.core.normalizeReaction
+import com.vibelocal.app.core.orderQuickReactions
+import com.vibelocal.app.core.parseAiReactionMarker
+import com.vibelocal.app.core.reactionNote
 import com.vibelocal.app.core.LanWorkerController
 import com.vibelocal.app.core.ModelFile
 import com.vibelocal.app.core.ServerStatus
@@ -126,7 +135,28 @@ data class ChatUiState(
     val tempWarningEnabled: Boolean = true,
     /** Temperature display unit (Settings → Interface). */
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
+    /** Double-tap an assistant message to like it (default ON). */
+    val doubleTapLikeEnabled: Boolean = true,
+    /** The emoji a double-tap attaches (default ❤️; one of the 7 fixed). */
+    val doubleTapEmoji: String = "❤️",
+    /** Skin tone for hand emoji (0 = none, 1..5 light..dark). Display only. */
+    val reactionSkinTone: Int = 0,
+    /** Heart colour for ❤️. Display only. */
+    val reactionHeartColour: String = "❤️",
+    /** Quick-row order: false = automatic by usage/recency (default). */
+    val reactionOrderManual: Boolean = false,
+    /** The user's manual quick-row order (fixed order when empty). */
+    val reactionManualOrder: List<String> = emptyList(),
+    /** Per-emoji usage counts + recency (drives automatic ordering). */
+    val reactionUsage: Map<String, ReactionUsage> = emptyMap(),
+    /** AI reactions: the model may end a reply with a trailing
+     * `[react:<emoji>]` marker (default OFF — unverified on a live
+     * small model; see core/Reactions.kt). */
+    val aiReactionsEnabled: Boolean = false,
 ) {
+    /** The quick row in display order (automatic or manual). */
+    val quickRowOrder: List<String>
+        get() = orderQuickReactions(reactionUsage, reactionManualOrder, reactionOrderManual)
     /**
      * Short name shown to the user for the loaded model: the short
      * name of the loaded file when it is in the models list, else the
@@ -163,6 +193,14 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             chatFontSizeSp = container.prefs.chatFontSizeSp,
             tempWarningEnabled = container.prefs.tempWarningEnabled,
             temperatureUnit = container.prefs.temperatureUnit,
+            doubleTapLikeEnabled = container.prefs.doubleTapLikeEnabled,
+            doubleTapEmoji = container.prefs.doubleTapEmoji,
+            reactionSkinTone = container.prefs.reactionSkinTone,
+            reactionHeartColour = container.prefs.reactionHeartColour,
+            reactionOrderManual = container.prefs.reactionOrderManual,
+            reactionManualOrder = decodeManualOrder(container.prefs.reactionManualOrder),
+            reactionUsage = decodeReactionUsage(container.prefs.reactionUsage),
+            aiReactionsEnabled = container.prefs.aiReactionsEnabled,
         ),
     )
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
@@ -299,6 +337,14 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 chatFontSizeSp = container.prefs.chatFontSizeSp,
                 tempWarningEnabled = container.prefs.tempWarningEnabled,
                 temperatureUnit = container.prefs.temperatureUnit,
+                doubleTapLikeEnabled = container.prefs.doubleTapLikeEnabled,
+                doubleTapEmoji = container.prefs.doubleTapEmoji,
+                reactionSkinTone = container.prefs.reactionSkinTone,
+                reactionHeartColour = container.prefs.reactionHeartColour,
+                reactionOrderManual = container.prefs.reactionOrderManual,
+                reactionManualOrder = decodeManualOrder(container.prefs.reactionManualOrder),
+                reactionUsage = decodeReactionUsage(container.prefs.reactionUsage),
+                aiReactionsEnabled = container.prefs.aiReactionsEnabled,
             )
         }
     }
@@ -307,6 +353,69 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     fun setTempWarningEnabled(value: Boolean) {
         container.prefs.tempWarningEnabled = value
         _state.update { it.copy(tempWarningEnabled = value) }
+    }
+
+    // -------------------------------------------------------------- reactions
+
+    /**
+     * Attaches [emoji] (or removes the reaction when null) to the
+     * assistant message at [index]. Only assistant, non-error
+     * messages take a user reaction — the AI reacts to user messages
+     * instead (see [parseAiReactionMarker]). Tapping the emoji the
+     * message already has removes it. Setting a reaction records
+     * usage (count + recency) so the automatic quick-row order
+     * follows what the user actually taps; removing one does not.
+     * The reaction is stored on the message (base emoji only) and
+     * persisted with the session — it is never part of the message
+     * text. A reaction alone sends nothing to the model; the note
+     * goes out with the next user turn (see [buildPayload]).
+     */
+    fun setReaction(index: Int, emoji: String?) {
+        val msgs = _state.value.messages
+        if (index !in msgs.indices) return
+        val msg = msgs[index]
+        if (msg.role != ChatRoles.ASSISTANT || msg.isError) return
+        // Null removes the reaction. Otherwise variants collapse to
+        // their base (👍🏽 → 👍, 💛 → ❤️); extra picker emoji stay raw
+        // (valid reactions, just without a guaranteed meaning word).
+        val next = if (emoji == null) {
+            null
+        } else {
+            val base = normalizeReaction(emoji) ?: emoji
+            // Toggle: tapping the current reaction removes it.
+            if (msg.reaction == base) null else base
+        }
+        _state.update {
+            it.copy(messages = msgs.mapIndexed { i, m ->
+                if (i == index) m.copy(reaction = next) else m
+            })
+        }
+        if (next != null) recordReactionUsage(next)
+        persistCurrent()
+    }
+
+    /** Double-tap on an assistant message: likes it with the
+     * double-tap emoji (default ❤️), or removes that like when the
+     * message already carries it. No-op when double-tap is off. */
+    fun doubleTapLike(index: Int) {
+        if (!_state.value.doubleTapLikeEnabled) return
+        val msgs = _state.value.messages
+        if (index !in msgs.indices) return
+        val msg = msgs[index]
+        if (msg.role != ChatRoles.ASSISTANT || msg.isError) return
+        setReaction(index, _state.value.doubleTapEmoji)
+    }
+
+    /** Records one use of [emoji] (fixed 7 only) for automatic
+     * quick-row ordering: count +1, recency = now. */
+    private fun recordReactionUsage(emoji: String) {
+        val base = normalizeReaction(emoji) ?: return
+        val now = System.currentTimeMillis()
+        val updated = _state.value.reactionUsage.toMutableMap()
+        val prev = updated[base]
+        updated[base] = ReactionUsage((prev?.count ?: 0L) + 1, now)
+        container.prefs.reactionUsage = encodeReactionUsage(updated)
+        _state.update { it.copy(reactionUsage = updated) }
     }
 
     private suspend fun refreshStatus() {
@@ -402,9 +511,21 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
      */
     private fun sendInternal(history: List<ChatMessage>, images: List<AttachedImage>) {
         container.idleTimer.touch()
+        // A regenerated reply replaces the old one, so a reaction the
+        // AI gave to the last user turn with that old reply is stale:
+        // clear it before generating, so the new reply's marker (or
+        // its absence) decides. A plain send's last user turn never
+        // carries one yet, so this is a no-op there.
+        val cleanedHistory = history.mapIndexed { i, m ->
+            if (i == history.lastIndex && m.role == ChatRoles.USER && m.aiReaction != null) {
+                m.copy(aiReaction = null)
+            } else {
+                m
+            }
+        }
         _state.update {
             it.copy(
-                messages = history,
+                messages = cleanedHistory,
                 sending = true,
                 attachedImages = emptyList(),
                 attachedVideos = emptyList(),
@@ -414,7 +535,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         sendJob?.cancel()
         sendJob = viewModelScope.launch {
             try {
-                val payload = buildPayload(history, images)
+                val payload = buildPayload(cleanedHistory, images)
                 // The sheet's "keep thinking in context" is a per-session
                 // opt-out of the global strip-think switch: thinking stays
                 // in context only when the session asked for it; otherwise
@@ -435,27 +556,53 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                             return@fold
                         }
                         val gen = _state.value.generation
-                        _state.update {
-                            it.copy(
-                                messages = it.messages + ChatMessage(
-                                    role = ChatRoles.ASSISTANT,
-                                    content = stats.content,
-                                    createdAtMs = System.currentTimeMillis(),
-                                    modelName = stats.model
-                                        ?.substringAfterLast('/')
-                                        ?.takeIf { name -> name.isNotBlank() }
-                                        ?: currentModelName(),
-                                    promptTokens = stats.promptTokens,
-                                    completionTokens = stats.completionTokens,
-                                    tokensPerSec = stats.tokensPerSec,
-                                    elapsedSecs = stats.elapsedSecs,
-                                    thinkingTokens = stats.thinkingTokens,
-                                    temperature = gen.temperature?.toDouble(),
-                                    topP = gen.topP?.toDouble(),
-                                    topK = gen.topK,
-                                    repeatPenalty = gen.repeatPenalty?.toDouble(),
-                                ),
+                        // AI reaction (item 3): when AI reactions are
+                        // enabled, a well-formed trailing marker on
+                        // the reply is parsed off and shown on the
+                        // user message it reacts to. The marker never
+                        // enters the stored text. When disabled, or
+                        // the marker is missing/malformed, the text
+                        // stands as-is and there is no reaction.
+                        val (cleanContent, aiReaction) =
+                            if (_state.value.aiReactionsEnabled) {
+                                parseAiReactionMarker(stats.content)
+                            } else {
+                                stats.content to null
+                            }
+                        _state.update { current ->
+                            val withReply = current.messages + ChatMessage(
+                                role = ChatRoles.ASSISTANT,
+                                content = cleanContent,
+                                createdAtMs = System.currentTimeMillis(),
+                                modelName = stats.model
+                                    ?.substringAfterLast('/')
+                                    ?.takeIf { name -> name.isNotBlank() }
+                                    ?: currentModelName(),
+                                promptTokens = stats.promptTokens,
+                                completionTokens = stats.completionTokens,
+                                tokensPerSec = stats.tokensPerSec,
+                                elapsedSecs = stats.elapsedSecs,
+                                thinkingTokens = stats.thinkingTokens,
+                                temperature = gen.temperature?.toDouble(),
+                                topP = gen.topP?.toDouble(),
+                                topK = gen.topK,
+                                repeatPenalty = gen.repeatPenalty?.toDouble(),
                             )
+                            val withAiReaction = if (aiReaction != null) {
+                                val lastUser = withReply.indexOfLast {
+                                    it.role == ChatRoles.USER && !it.isError
+                                }
+                                if (lastUser >= 0) {
+                                    withReply.mapIndexed { i, m ->
+                                        if (i == lastUser) m.copy(aiReaction = aiReaction) else m
+                                    }
+                                } else {
+                                    withReply
+                                }
+                            } else {
+                                withReply
+                            }
+                            current.copy(messages = withAiReaction)
                         }
                         persistCurrent()
                         // Auto-read: when the user opted in, the reply
@@ -465,7 +612,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         // chunked playback of the finished reply, not
                         // live synthesis while the model generates.
                         if (container.prefs.voiceAutoRead) {
-                            container.voiceReader.speak(stats.content)
+                            container.voiceReader.speak(cleanContent)
                         }
                     },
                     onFailure = { e ->
@@ -612,10 +759,37 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         persistCurrent()
     }
 
+    /**
+     * The engine payload for [history]. Two reaction rules live here,
+     * and nowhere else:
+     *
+     * 1. User reactions: after every assistant message carrying a
+     *    reaction, a user-role note is inserted —
+     *    `User reacted ❤️ (like / agreement / appreciation) to your message: '<text>'`
+     *    (see [reactionNote] for the exact format and the 200-char
+     *    truncation; extra picker emoji carry no gloss). The note is
+     *    built fresh from the stored reactions on every send, so it
+     *    is never stored, never shown, and never exported — and a
+     *    reaction with no follow-up message sends nothing, because
+     *    no payload is built until the user sends.
+     * 2. AI reactions: when enabled, [AI_REACTION_INVITE] is
+     *    appended to the system message (or becomes the system
+     *    message when there is no pal prompt), inviting the model
+     *    to end its reply with a trailing `[react:<emoji>]` marker.
+     *    The marker is parsed off on arrival (see [parseAiReactionMarker])
+     *    and is never sent back as content.
+     */
     private fun buildPayload(history: List<ChatMessage>, images: List<AttachedImage>): JSONArray {
         val arr = JSONArray()
-        _state.value.systemPrompt?.takeIf { it.isNotBlank() }?.let {
-            arr.put(JSONObject().put("role", ChatRoles.SYSTEM).put("content", it))
+        val systemContent = buildString {
+            _state.value.systemPrompt?.takeIf { it.isNotBlank() }?.let { append(it) }
+            if (_state.value.aiReactionsEnabled) {
+                if (isNotEmpty()) append("\n\n")
+                append(AI_REACTION_INVITE)
+            }
+        }
+        if (systemContent.isNotBlank()) {
+            arr.put(JSONObject().put("role", ChatRoles.SYSTEM).put("content", systemContent))
         }
         val turns = history.filter { !it.isError }
         for ((index, m) in turns.withIndex()) {
@@ -632,6 +806,15 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 arr.put(JSONObject().put("role", m.role).put("content", parts))
             } else {
                 arr.put(JSONObject().put("role", m.role).put("content", m.content))
+            }
+            // The reaction note rides directly behind the message it
+            // refers to, as its own user-role turn.
+            if (m.role == ChatRoles.ASSISTANT && m.reaction != null) {
+                arr.put(
+                    JSONObject()
+                        .put("role", ChatRoles.USER)
+                        .put("content", reactionNote(m.reaction, m.content)),
+                )
             }
         }
         return arr
