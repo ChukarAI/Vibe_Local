@@ -10,6 +10,11 @@ KOTLINC="$HOME/tools/kotlinc/bin/kotlinc"
 KOTLIN_LIB="$HOME/tools/kotlinc/lib"
 
 REPO="$HOME/workspace/projects/github-projects/Vibe_Local/android/app/src/main/java/com/vibelocal/app/core"
+# The copied file and the jar are build outputs, not sources: remove
+# them on exit (success or failure) so the repo tree stays clean —
+# a previous run left both untracked and the parent had to clean
+# them (2026-12-11).
+trap 'rm -f "$DIR/Reactions.kt" "$DIR/reactions-check.jar"' EXIT
 cp "$REPO/Reactions.kt" "$DIR/Reactions.kt"
 
 "$KOTLINC" -d "$DIR/reactions-check.jar" \

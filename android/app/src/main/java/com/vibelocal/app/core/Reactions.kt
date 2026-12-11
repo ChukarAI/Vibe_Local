@@ -21,10 +21,15 @@ package com.vibelocal.app.core
  * - A reaction alone sends nothing to the model. Only when the user
  *   sends their NEXT message does the payload carry one plain-text
  *   note per reacted-to assistant message (see [reactionNote]).
- * - The note is context only: it never asks the model to
- *   acknowledge, thank, or comment on the reaction — the model
- *   refers to it only if the user's own next message asks about
- *   it (the user's rule, 2026-12-11).
+ * - The note tells the model to READ the reaction's meaning — a
+ *   negative reaction means the user disagreed or did not like
+ *   what was said, a positive one means they liked or agreed —
+ *   but the reaction is a WEAK signal: it carries less weight
+ *   than the user's own words, and their words win on conflict.
+ *   The model MAY refer to a reaction very lightly, now and then,
+ *   but must not comment on every reaction (the user's rule,
+ *   corrected 2026-12-11: his first "never comment" rule was too
+ *   strict — the point is understanding the meaning, not silence).
  * - Variants are display-only: a skin-tone 👍🏽 or a coloured heart 💛
  *   is stored and reported as the BASE emoji (👍 / ❤️). The model
  *   never sees a variant.
@@ -65,21 +70,24 @@ const val REACTION_NOTE_MAX_CHARS = 200
  * assistant message. Format (quoted exactly — the report and the
  * contract quote this same string):
  *
- * `User reacted ❤️ (like / agreement / appreciation) to your message: '<text>'. This is context only — do not comment on the reaction; only refer to it if the user asks about it.`
+ * `User reacted ❤️ (like / agreement / appreciation) to your message: '<text>'. Read it as a soft hint about how the user felt: a negative reaction means they disagreed or did not like it, a positive one means they liked or agreed. It is a weak signal — the user's own words always carry more weight than a reaction — and you may refer to it only very lightly, now and then.`
  *
  * where `<text>` is the assistant message truncated to
  * [REACTION_NOTE_MAX_CHARS] characters (with "…" appended when
  * truncated). An extra emoji picked via "+" carries no gloss:
- * `User reacted 😀 to your message: '<text>'. This is context only — do not comment on the reaction; only refer to it if the user asks about it.`
- * The trailing sentence makes the note informational context only:
- * the model is never asked or nudged to acknowledge, thank, or
- * comment on the reaction, and only ever refers to it if the
- * user's own next message asks about it (the user's rule,
- * 2026-12-11: he does not want the model replying to every
- * reaction the user gave). The note is payload-only: it is never
- * stored on a message, never shown in the UI, and never exported.
- * It is sent ONLY with the next user turn after the reaction; a
- * reaction with no follow-up message sends nothing.
+ * `User reacted 😀 to your message: '<text>'. Read it as a soft hint about how the user felt: a negative reaction means they disagreed or did not like it, a positive one means they liked or agreed. It is a weak signal — the user's own words always carry more weight than a reaction — and you may refer to it only very lightly, now and then.`
+ * The trailing sentence is the meaning-and-weight rule (the user's
+ * rule, corrected 2026-12-11): the point is that the model
+ * UNDERSTANDS what the reaction meant — a negative one means the
+ * user disagreed or did not like what was said — but a reaction is
+ * only a soft hint, never a strong statement: the user's own words
+ * always carry more weight (if the user explicitly wrote that they
+ * liked something, that outweighs a mere like reaction), and the
+ * model may refer to a reaction only very lightly, now and then.
+ * The note is payload-only: it is never stored on a message, never
+ * shown in the UI, and never exported. It is sent ONLY with the
+ * next user turn after the reaction; a reaction with no follow-up
+ * message sends nothing.
  */
 fun reactionNote(emoji: String, assistantText: String): String {
     val base = normalizeReaction(emoji) ?: emoji
@@ -98,9 +106,14 @@ fun reactionNote(emoji: String, assistantText: String): String {
     } else {
         "User reacted $base to your message: '$shown'"
     }
-    // Context only — never a prompt to reply to the reaction.
-    return "$core. This is context only — do not comment on the reaction; " +
-        "only refer to it if the user asks about it."
+    // Meaning + weight: the model must understand what the reaction
+    // meant, but a reaction is only a soft hint — the user's own
+    // words always carry more weight, and the model may refer to a
+    // reaction only very lightly, now and then.
+    return "$core. Read it as a soft hint about how the user felt: a negative reaction " +
+        "means they disagreed or did not like it, a positive one means they liked or " +
+        "agreed. It is a weak signal — the user's own words always carry more weight " +
+        "than a reaction — and you may refer to it only very lightly, now and then."
 }
 
 /**
@@ -116,9 +129,13 @@ fun reactionNote(emoji: String, assistantText: String): String {
  * react only rarely, most replies must have no reaction at all,
  * and reacting to every message is wrong. Only a message that
  * genuinely calls for one — funny, sad, impressive, warm, or
- * worth celebrating — earns a marker. The last sentence makes
- * user reactions context only too: the model never comments on
- * a reaction the user gave unless the user asks about it.
+ * worth celebrating — earns a marker. The last sentence tells the
+ * model how to read a user reaction: understand its meaning (a
+ * negative one means the user disagreed or did not like it),
+ * treat it as a weak signal — the user's words carry more
+ * weight — and refer to it only very lightly, now and then
+ * (corrected 2026-12-11: the earlier "never comment" ban was too
+ * strict).
  *
  * Why OFF by default: a trailing exact-format marker is a hard
  * instruction-following task for a 1–2B local model. It was NOT
@@ -138,8 +155,10 @@ const val AI_REACTION_INVITE: String =
         "celebrating — you may end your reply with exactly one marker on its own at the " +
         "very end, like [react:❤️]. Choose only from 👍 ❤️ 😂 😮 😢 🙏 🔥, or end with no " +
         "marker at all. Never put the marker anywhere except the very end of your reply, " +
-        "and never explain it. If the user reacted to one of your messages, that is context " +
-        "only — never comment on it unless the user asks about it."
+        "and never explain it. If the user reacted to one of your messages, read what it " +
+        "means — a negative reaction means they disagreed or did not like it — but treat " +
+        "it as a weak signal: the user's own words carry more weight than a reaction, and " +
+        "refer to it only very lightly, now and then."
 
 /**
  * Parses a trailing AI-reaction marker out of a model reply.

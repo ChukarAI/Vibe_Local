@@ -23,9 +23,12 @@ import com.vibelocal.app.core.reactionNote
  * appreciation, NEVER love), the fail-closed marker parser, variant
  * normalisation, and quick-row ordering. Plus the 2026-12-11
  * sparing rules: the invite says react only rarely (most replies
- * none, reacting to every message is wrong), and the note is
- * context only — it never asks the model to acknowledge, thank, or
- * comment on a reaction.
+ * none, reacting to every message is wrong). The note teaches the
+ * reaction's meaning and its weight: a reaction is a weak signal,
+ * the user's own words carry more weight, and the model may refer
+ * to it only very lightly, now and then (the corrected rule,
+ * 2026-12-11 — the earlier "never comment" wording was too
+ * strict, and is asserted gone below).
  */
 private var passed = 0
 private var failed = 0
@@ -40,11 +43,14 @@ private fun check(name: String, actual: Any?, expected: Any?) {
 }
 
 fun main() {
-    // The context-only suffix every note carries (see reactionNote):
-    // the note is informational context, never a prompt to reply to
-    // the reaction — the user's rule, 2026-12-11.
-    val noteSuffix = ". This is context only — do not comment on the reaction; " +
-        "only refer to it if the user asks about it."
+    // The meaning-and-weight suffix every note carries (see
+    // reactionNote): the model must read what the reaction meant,
+    // treat it as a weak signal, and may refer to it only very
+    // lightly, now and then — the user's corrected rule, 2026-12-11.
+    val noteSuffix = ". Read it as a soft hint about how the user felt: a negative reaction " +
+        "means they disagreed or did not like it, a positive one means they liked or " +
+        "agreed. It is a weak signal — the user's own words always carry more weight " +
+        "than a reaction — and you may refer to it only very lightly, now and then."
 
     // --- 1. The note format, quoted exactly ---
     check(
@@ -87,27 +93,44 @@ fun main() {
     check("heart gloss", MEANING_GLOSS["❤️"], "like / agreement / appreciation")
     check("quick set", QUICK_REACTIONS, listOf("👍", "❤️", "😂", "😮", "😢", "🙏", "🔥"))
 
-    // --- 1b. The note never asks the model to reply to the reaction ---
-    // No "reply to this", no "thank", no acknowledgement instruction
-    // anywhere in the note — it is context only, and the model only
-    // ever refers to a reaction if the user's own next message asks
-    // about it.
+    // --- 1b. The note teaches the meaning and the weight ---
+    // The model must READ the reaction — a negative one means the
+    // user disagreed / did not like it — treat it as a WEAK signal
+    // (the user's own words always carry more weight than a
+    // reaction), and may refer to it only very lightly, now and
+    // then. The earlier "never comment" wording is gone: it is
+    // asserted absent, not just unasserted (the user's corrected
+    // rule, 2026-12-11).
     val sampleNote = reactionNote("❤️", "Hello there")
-    check("note never says reply to this", sampleNote.contains("reply to this"), false)
-    check("note never says thank", sampleNote.contains("thank"), false)
-    check("note never says acknowledge", sampleNote.contains("acknowledge"), false)
-    check("note is context only", sampleNote.contains("This is context only"), true)
+    check("note reads meaning", sampleNote.contains("disagreed or did not like it"), true)
+    check("note says weak signal", sampleNote.contains("weak signal"), true)
     check(
-        "note defers to user asking",
-        sampleNote.contains("only refer to it if the user asks about it"),
+        "note words carry more weight",
+        sampleNote.contains("user's own words always carry more weight"),
         true,
+    )
+    check(
+        "note allows light reference",
+        sampleNote.contains("only very lightly, now and then"),
+        true,
+    )
+    check("note has no never-comment ban", sampleNote.contains("never comment"), false)
+    check(
+        "note has no do-not-comment ban",
+        sampleNote.contains("do not comment on the reaction"),
+        false,
+    )
+    check(
+        "note has no only-if-asked rule",
+        sampleNote.contains("only refer to it if the user asks about it"),
+        false,
     )
 
     // --- 2. Truncation (200 chars + "…") ---
     val long = "x".repeat(250)
     val note = reactionNote("👍", long)
     check("note truncates", note.contains("'" + "x".repeat(200) + "…'"), true)
-    check("note ends context-only", note.endsWith(noteSuffix), true)
+    check("note ends with suffix", note.endsWith(noteSuffix), true)
     check("note short kept whole", reactionNote("👍", "short").contains("'short'"), true)
 
     // --- 3. Extra emoji: raw character, no gloss, no promise ---
@@ -222,13 +245,35 @@ fun main() {
         true,
     )
     check("invite says genuinely", AI_REACTION_INVITE.contains("genuinely calls for one"), true)
-    // The invite also carries the context-only rule for user
-    // reactions: never comment on one unless the user asks.
-    check("invite says context only", AI_REACTION_INVITE.contains("context only"), true)
+    // The invite also tells the model how to read a user reaction
+    // (corrected rule, 2026-12-11): understand its meaning, treat
+    // it as a weak signal, refer to it only very lightly — and the
+    // old "never comment unless asked" ban must be gone.
     check(
-        "invite never comments unless asked",
-        AI_REACTION_INVITE.contains("never comment on it unless the user asks about it"),
+        "invite reads reaction meaning",
+        AI_REACTION_INVITE.contains("read what it means"),
         true,
+    )
+    check(
+        "invite negative means disagreed",
+        AI_REACTION_INVITE.contains("a negative reaction means they disagreed or did not like it"),
+        true,
+    )
+    check("invite says weak signal", AI_REACTION_INVITE.contains("weak signal"), true)
+    check(
+        "invite words carry more weight",
+        AI_REACTION_INVITE.contains("user's own words carry more weight"),
+        true,
+    )
+    check(
+        "invite allows light reference",
+        AI_REACTION_INVITE.contains("only very lightly, now and then"),
+        true,
+    )
+    check(
+        "invite has no never-comment ban",
+        AI_REACTION_INVITE.contains("never comment on it unless the user asks about it"),
+        false,
     )
 
     println("reactions-check: $passed passed, $failed failed")
