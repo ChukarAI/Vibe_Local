@@ -106,7 +106,7 @@ fun ModelPalPickerSheet(
                 if (status?.loadedModel != null) {
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = stringResource(R.string.chat_loaded, state.loadedDisplayName),
+                        text = stringResource(R.string.chat_loaded, state.loadedDisplayName ?: ""),
                         style = MaterialTheme.typography.bodySmall,
                         color = statusOkColor(),
                         modifier = Modifier.weight(1f),
