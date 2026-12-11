@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vibelocal.app.R
 import com.vibelocal.app.data.ChatSessionMeta
+import com.vibelocal.app.ui.common.VibeDropdownMenu
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -108,7 +108,10 @@ internal fun ChatHistoryThreadRow(
                 )
             }
         }
-        DropdownMenu(
+        // Photo-2 dropdown: small floating card anchored to the row,
+        // date header on top, red Delete — the rounder 16 dp shape
+        // comes from VibeDropdownMenu (M3's default is 4 dp).
+        VibeDropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
         ) {

@@ -46,6 +46,7 @@ import com.vibelocal.app.VibeLocalApp
 import com.vibelocal.app.data.DownloadController
 import com.vibelocal.app.ui.common.ChipLabel
 import com.vibelocal.app.ui.common.ErrorBanner
+import com.vibelocal.app.ui.theme.hairlineColor
 import com.vibelocal.app.ui.theme.statusOkColor
 import com.vibelocal.app.ui.theme.statusWarningColor
 
@@ -239,7 +240,9 @@ private fun DownloadStrip(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 12.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            // Decorative card border — hairline, never the input
+            // `outline`.
+            border = BorderStroke(1.dp, hairlineColor()),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface,
             ),
@@ -455,7 +458,8 @@ private fun ModelRow(
     }
     Card(
         modifier = Modifier.fillMaxWidth(),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        // Decorative card border — hairline, never the input `outline`.
+        border = BorderStroke(1.dp, hairlineColor()),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(Modifier.padding(12.dp)) {

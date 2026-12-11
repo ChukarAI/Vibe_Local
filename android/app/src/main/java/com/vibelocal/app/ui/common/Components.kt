@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,7 +36,38 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.vibelocal.app.R
+import com.vibelocal.app.ui.theme.hairlineColor
 import com.vibelocal.app.ui.theme.statusWarningColor
+
+/**
+ * The photo-2 dropdown (Muse app): a small floating card anchored to
+ * its trigger — 16 dp corners, surface colour, soft shadow — never a
+ * full-width bottom sheet. Every menu in the app uses this: the chat
+ * ⋯ menu, the message long-press menu, the composer + menu, the
+ * drawer per-chat menu, and the option pickers in Settings/Pals/Hub.
+ * M3 caps a dropdown at 280 dp wide, so menu content must fit that:
+ * the message-actions reaction row uses 32 dp cells in a menu
+ * instead of its 44 dp sheet size.
+ *
+ * Dismissal is the M3 default: outside tap or back.
+ */
+@Composable
+fun VibeDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        shadowElevation = 4.dp,
+        content = content,
+    )
+}
 
 /** Rounded surface card with an optional accent title. */
 @Composable
@@ -83,6 +115,15 @@ fun SectionCard(
  * border, used for the chat top bar and the Settings back button —
  * the reference's circular back button. Shared so both stay the
  * same control.
+ *
+ * `accent = true` fills the circle with the theme accent (`primary`)
+ * and tints the icon `onPrimary` instead: the drawer top row's
+ * New chat and Temporary chat circles both use it, so the two
+ * buttons share one fill (the Temporary chat button's background
+ * must match New chat's). Icon-on-fill contrast: light theme is
+ * white on the deep primary, worst 5.03:1 (PINK); dark theme is
+ * near-black on the pastel primary, worst 11.79:1 (PINK) — both
+ * measured when the Muse pastel palette landed, still readable.
  */
 @Composable
 fun CircleIconButton(
@@ -90,19 +131,26 @@ fun CircleIconButton(
     contentDescription: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    accent: Boolean = false,
 ) {
     Surface(
         onClick = onClick,
         modifier = modifier.size(44.dp),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        color = if (accent) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.surface,
+        // Decorative hairline + soft shadow, like the Kimi reference
+        // circles — never the input `outline`. An accent-filled
+        // circle needs no border: the fill is the boundary.
+        border = if (accent) null else BorderStroke(1.dp, hairlineColor()),
+        shadowElevation = 2.dp,
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = contentDescription,
-                tint = MaterialTheme.colorScheme.onSurface,
+                tint = if (accent) MaterialTheme.colorScheme.onPrimary
+                else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(22.dp),
             )
         }

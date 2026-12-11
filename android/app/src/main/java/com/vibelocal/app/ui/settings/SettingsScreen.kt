@@ -45,6 +45,7 @@ import com.vibelocal.app.R
 import com.vibelocal.app.data.DataDirManager
 import com.vibelocal.app.ui.common.CircleIconButton
 import com.vibelocal.app.ui.theme.LocalVibeDark
+import com.vibelocal.app.ui.theme.hairlineColor
 
 /**
  * Settings (parity spec §2.5): a landing page plus one sub-page per
@@ -259,7 +260,9 @@ fun SettingsScreen(
                                 if (index < section.rows.lastIndex) {
                                     HorizontalDivider(
                                         modifier = Modifier.padding(start = 36.dp),
-                                        color = MaterialTheme.colorScheme.outline,
+                                        // Decorative divider — hairline,
+                                        // never the input `outline`.
+                                        color = hairlineColor(),
                                     )
                                 }
                             }

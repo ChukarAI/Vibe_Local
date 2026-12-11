@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.PowerManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,8 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationDrawerItem
-import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -58,6 +57,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -65,6 +65,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -85,6 +86,7 @@ import com.vibelocal.app.ui.chat.ChatUiState
 import com.vibelocal.app.ui.chat.ChatViewModel
 import com.vibelocal.app.ui.chats.ChatHistoryThreadRow
 import com.vibelocal.app.ui.chats.sortedChatSessions
+import com.vibelocal.app.ui.common.CircleIconButton
 import com.vibelocal.app.ui.common.ErrorBanner
 import com.vibelocal.app.ui.common.WarningBanner
 import com.vibelocal.app.ui.connectors.ConnectorsScreen
@@ -118,10 +120,10 @@ import com.vibelocal.app.ui.settings.SettingsScreen
 import com.vibelocal.app.ui.settings.SettingsViewModel
 import com.vibelocal.app.ui.skills.SkillsScreen
 import com.vibelocal.app.ui.skills.SkillsViewModel
+import com.vibelocal.app.ui.theme.hairlineColor
+import com.vibelocal.app.ui.theme.ringTrackColor
 import com.vibelocal.app.ui.theme.sidebarBackground
 import com.vibelocal.app.ui.theme.sidebarForeground
-import com.vibelocal.app.ui.theme.sidebarPrimary
-import com.vibelocal.app.ui.theme.sidebarPrimaryForeground
 import com.vibelocal.app.ui.vibebench.VibeBenchScreen
 import com.vibelocal.app.ui.vibebench.VibeBenchViewModel
 import kotlinx.coroutines.launch
@@ -555,9 +557,12 @@ private fun DrawerContent(
         VibeDestination.SKILLS to R.string.tab_skills,
         VibeDestination.CONNECTORS to R.string.tab_connectors,
     )
-    // Section collapse state, expanded by default, survives rotation.
-    var projectsExpanded by rememberSaveable { mutableStateOf(true) }
-    var chatHistoryExpanded by rememberSaveable { mutableStateOf(true) }
+    // Section collapse state, COLLAPSED by default, survives rotation.
+    // Both sections open only on tap — no chevron is drawn on either
+    // row (removed 2026-12-11 at the user's request); the rows stay
+    // tappable to expand/collapse.
+    var projectsExpanded by rememberSaveable { mutableStateOf(false) }
+    var chatHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var showCreateProject by remember { mutableStateOf(false) }
     var renameTargetId by rememberSaveable { mutableStateOf<String?>(null) }
     var renameText by rememberSaveable { mutableStateOf("") }
@@ -583,7 +588,7 @@ private fun DrawerContent(
     // the bottom search field can scroll the list into view when it
     // takes focus. Counted from the top: New chat row (1) + status
     // strip (1) + menu rows (4: Models, Skills, Connectors,
-    // Projects) + the Projects dropdown — New project row (1) +
+    // Workspace) + the Workspace section — New workspace row (1) +
     // project rows, or the empty line (1) — when expanded.
     val chatHeaderIndex = remember(projectsExpanded, projectsState.projects.size) {
         var index = 1 + 1 + 4
@@ -633,47 +638,56 @@ private fun DrawerContent(
             state = drawerListState,
         ) {
             item(key = "new_chat") {
-                // New chat shares the top row with the temporary-chat
-                // button: a narrower pill, and a round button carrying
-                // the Keyline message bubble. Temporary chat leaves the
-                // history list; it will live elsewhere later, and for
-                // now this button is its only entry point.
+                // Kimi-style top row: our brand mark (the yellow-bird
+                // logo in a circle — the app's identity, not a fake
+                // user profile; we have no account) + "Vibe Local",
+                // and two circular icon buttons on the right: Temporary
+                // chat FIRST (left of New chat, per the user's
+                // instruction) then New chat. BOTH are accent-filled
+                // circles (Temporary chat's background must match New
+                // chat's) with the on-accent icon tint, so the icon
+                // stays readable on the fill. Temporary chat's icon
+                // is the Kimi bubble: ic_keyline_message_circle,
+                // house-drawn from the reference (three arcs with
+                // gaps + a small tail kink at ~7:30). The old
+                // full-width purple New chat button is gone — the
+                // action stays prominent as a circle. Temporary chat
+                // keeps its only entry point here.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Button(
-                        onClick = onNewChat,
+                    Image(
+                        painter = painterResource(R.drawable.vibe_local_logo),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_keyline_message_square_plus),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.drawer_new_chat))
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Surface(
+                    )
+                    CircleIconButton(
+                        iconRes = R.drawable.ic_keyline_message_circle,
+                        contentDescription = stringResource(R.string.drawer_temporary_chat),
                         onClick = onNewTemporaryChat,
-                        modifier = Modifier.size(48.dp),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.background,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_keyline_message),
-                                contentDescription = stringResource(R.string.drawer_temporary_chat),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                    }
+                        accent = true,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    CircleIconButton(
+                        iconRes = R.drawable.ic_keyline_message_square_plus,
+                        contentDescription = stringResource(R.string.drawer_new_chat),
+                        onClick = onNewChat,
+                        accent = true,
+                    )
                 }
             }
             item(key = "status_strip") {
@@ -681,83 +695,52 @@ private fun DrawerContent(
                     state = monitorState,
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                HorizontalDivider(color = hairlineColor())
             }
+            // Kimi-style plain rows: icon + label, no card, no
+            // selected pill. The current destination reads via the
+            // accent tint + Medium weight instead of a background.
             items(drawerItems, key = { it.first.name }) { (dest, labelRes) ->
                 val selected = destination == dest
-                NavigationDrawerItem(
-                    label = {
-                        Text(
-                            stringResource(labelRes),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
+                DrawerPlainRow(
+                    iconRes = dest.iconRes,
+                    label = stringResource(labelRes),
                     selected = selected,
                     onClick = { onNavigate(dest) },
-                    icon = {
-                        Icon(
-                            painter = painterResource(dest.iconRes),
-                            contentDescription = null,
-                            tint = if (selected) sidebarPrimaryForeground() else sidebarForeground(),
-                            modifier = Modifier.size(24.dp),
-                        )
-                    },
-                    colors = NavigationDrawerItemDefaults.colors(
-                        selectedContainerColor = sidebarPrimary(),
-                        selectedIconColor = sidebarPrimaryForeground(),
-                        selectedTextColor = sidebarPrimaryForeground(),
-                        unselectedContainerColor = sidebarBackground(),
-                        unselectedIconColor = sidebarForeground(),
-                        unselectedTextColor = sidebarForeground(),
-                    ),
                 )
             }
-            // Projects is a plain menu row like Models, Skills and
-            // Connectors — same size, icon and label. Tapping it
-            // expands an inline dropdown right there: New project
-            // plus the same project rows as the Projects screen list
-            // (name, description, counts). Tapping a row opens that
-            // project's detail full-screen.
+            // Workspace section header, Kimi "Project" style: plain
+            // grey text with the chevron IMMEDIATELY after the label
+            // — right when collapsed, down when expanded (it rotates
+            // with the state) — and the New workspace row below it
+            // when open. Tapping expands or collapses. Collapsed by
+            // default. (The Chat history header keeps NO chevron.)
             item(key = "projects_row") {
-                NavigationDrawerItem(
-                    label = {
-                        Text(
-                            stringResource(R.string.projects_title),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    selected = false,
-                    onClick = { projectsExpanded = !projectsExpanded },
-                    icon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_keyline_folder),
-                            contentDescription = null,
-                            tint = sidebarForeground(),
-                            modifier = Modifier.size(24.dp),
-                        )
-                    },
-                    badge = {
-                        Icon(
-                            painter = painterResource(
-                                if (projectsExpanded) R.drawable.ic_keyline_chevron_down
-                                else R.drawable.ic_keyline_chevron_right,
-                            ),
-                            contentDescription = null,
-                            tint = sidebarForeground(),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    },
-                    colors = NavigationDrawerItemDefaults.colors(
-                        selectedContainerColor = sidebarPrimary(),
-                        selectedIconColor = sidebarPrimaryForeground(),
-                        selectedTextColor = sidebarPrimaryForeground(),
-                        unselectedContainerColor = sidebarBackground(),
-                        unselectedIconColor = sidebarForeground(),
-                        unselectedTextColor = sidebarForeground(),
-                    ),
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { projectsExpanded = !projectsExpanded }
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.drawer_workspace),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Icon(
+                        painter = painterResource(
+                            if (projectsExpanded) R.drawable.ic_keyline_chevron_down
+                            else R.drawable.ic_keyline_chevron_right,
+                        ),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
             if (projectsExpanded) {
                 item(key = "new_project") {
@@ -765,7 +748,7 @@ private fun DrawerContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { showCreateProject = true }
-                            .padding(start = 16.dp, top = 12.dp, bottom = 12.dp),
+                            .padding(top = 12.dp, bottom = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
@@ -776,7 +759,7 @@ private fun DrawerContent(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = stringResource(R.string.projects_create),
+                            text = stringResource(R.string.drawer_new_workspace),
                             style = MaterialTheme.typography.bodyLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -789,7 +772,7 @@ private fun DrawerContent(
                             text = stringResource(R.string.projects_empty),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
+                            modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
                         )
                     }
                 } else {
@@ -797,14 +780,13 @@ private fun DrawerContent(
                         ProjectRow(
                             project = project,
                             onOpen = { onOpenProject(project.id) },
-                            modifier = Modifier.padding(start = 16.dp),
                         )
                     }
                 }
             }
-            // Chat history, Muse side-chats style: a small faint
-            // caps header that collapses the list on tap, then a
-            // plain list — pinned first, then by last message,
+            // Chat history, Kimi style: a plain grey section header
+            // in normal case (not caps), tapping collapses the list.
+            // Then a plain list — pinned first, then by last message,
             // newest on top, no date buckets. One search entry
             // point: the bottom field. Long-press a row for pin,
             // rename, duplicate, export, select and delete. The
@@ -820,21 +802,12 @@ private fun DrawerContent(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = stringResource(R.string.drawer_chat_history).uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
+                        text = stringResource(R.string.drawer_chat_history),
+                        style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        painter = painterResource(
-                            if (chatHistoryExpanded) R.drawable.ic_keyline_chevron_down
-                            else R.drawable.ic_keyline_chevron_right,
-                        ),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
@@ -919,6 +892,13 @@ private fun DrawerContent(
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                // Genuine text input (the user types here to filter
+                // chats), so the boundary KEEPS the input `outline`
+                // (#737373, 4.74:1): the one place a strong boundary
+                // is justified. The background is surfaceContainerHighest
+                // (#E5E5E5, restored from the audit's #737373 alias),
+                // so the placeholder reads 4.92:1 and typed text
+                // 15.72:1 — before, grey on grey was 1.31:1.
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             ) {
                 BasicTextField(
@@ -977,14 +957,14 @@ private fun DrawerContent(
                 )
             }
             Spacer(Modifier.width(4.dp))
-            IconButton(onClick = onNavigateSettings) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_keyline_settings),
-                    contentDescription = stringResource(R.string.tab_settings),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
+            // Settings as a circular button (Kimi's bottom row has
+            // two circles; we have one real action — Settings — and
+            // no notifications feature to invent a second for).
+            CircleIconButton(
+                iconRes = R.drawable.ic_keyline_settings,
+                contentDescription = stringResource(R.string.tab_settings),
+                onClick = onNavigateSettings,
+            )
         }
     }
 
@@ -1125,11 +1105,77 @@ private fun LiveStatusStrip(state: MonitorUiState, modifier: Modifier = Modifier
 }
 
 /**
- * One strip cell: a circular ring with the theme-coloured fill arc,
- * a big bold bare number in the middle (or the icon, for the NPU
- * cell, which has no number), the Keyline icon below the ring and a
- * tiny label under it. A null [value] hides the cell's number and
- * the icon below the ring: the icon moves into the ring instead.
+ * One Kimi-style drawer row: a plain icon + label, no card, no
+ * selected pill. The current destination reads via the accent tint
+ * + Medium weight instead of a background.
+ */
+@Composable
+private fun DrawerPlainRow(
+    iconRes: Int,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                sidebarForeground()
+            },
+            modifier = Modifier.size(24.dp),
+        )
+        Spacer(Modifier.width(16.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            ),
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                sidebarForeground()
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * One strip cell, measured from the ring reference image
+ * (`1000058082_3_gp81.jpg`) the user approved:
+ * - Ring 56 dp; arc stroke 3.5 dp (reference: 61 px on a 963 px
+ *   ring = 6.3% of the diameter), track the light-grey full circle
+ *   (#CCCCCC light / #333333 dark), fill the theme accent with round
+ *   end caps. The old 5 dp stroke on a #737373 track read as a thick
+ *   grey ring — that was the audit aliasing the input outline into
+ *   `surfaceContainerHighest`, not the design.
+ * - Number: very bold, cap height ~37% of the ring diameter (the
+ *   reference "65" is 353 px tall on a 963 px ring), so 28 sp
+ *   ExtraBold, centred in the ring. Three digits ("100") drop to
+ *   22 sp so they stay inside the ring.
+ * - Icon: the reference chip sits BELOW the number INSIDE the ring's
+ *   lower area, its centre on the ring's bottom edge — half in, half
+ *   out (18 dp: 32% of the diameter). It is not a row under the ring.
+ *   The NPU cell has no number: its icon stays centred in the ring.
+ * - Label under the icon, labelSmall onSurfaceVariant (5.53:1 on the
+ *   #F2F2F2 drawer, measured — it passes; its "faint" read came from
+ *   the heavy rings and divider around it, now thinned).
+ * Colour question, NOT changed here: the reference arc is dark
+ * neutral (#2D2D2D, monochrome dark-on-white) while the built arc
+ * uses the theme accent (purple in the user's screenshot). The form
+ * now matches the reference; the arc colour stays accent until the
+ * user confirms he wants the dark arc instead.
  */
 @Composable
 private fun StatusCell(
@@ -1143,17 +1189,18 @@ private fun StatusCell(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // 65 dp tall: the 56 dp ring on top, and the icon's lower half
+        // (9 dp) below it — the icon straddles the ring's bottom edge.
         Box(
-            modifier = Modifier.size(56.dp),
-            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(width = 56.dp, height = 65.dp),
         ) {
             // Hoisted out of the Canvas scope: colorScheme is a
             // composable read and is not available inside drawArc.
-            val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+            val trackColor = ringTrackColor()
             val fillColor = MaterialTheme.colorScheme.primary
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val stroke = 5.dp.toPx()
-                // Track: full neutral ring.
+            Canvas(modifier = Modifier.size(56.dp).align(Alignment.TopCenter)) {
+                val stroke = 3.5.dp.toPx()
+                // Track: full light-grey ring.
                 drawArc(
                     color = trackColor,
                     startAngle = -90f,
@@ -1174,29 +1221,42 @@ private fun StatusCell(
                 }
             }
             if (value != null) {
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-            } else {
+                Box(
+                    modifier = Modifier.size(56.dp).align(Alignment.TopCenter),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = value,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = if (value.length > 2) 22.sp else 28.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                }
+                // Chip below the number, centre on the ring's bottom
+                // edge (bottom of this 65 dp box): half inside the
+                // ring, half out, like the reference.
                 Icon(
                     painter = painterResource(iconRes),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).size(18.dp),
                 )
+            } else {
+                Box(
+                    modifier = Modifier.size(56.dp).align(Alignment.TopCenter),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
             }
-        }
-        if (value != null) {
-            Spacer(Modifier.height(4.dp))
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(20.dp),
-            )
         }
         Spacer(Modifier.height(2.dp))
         Text(

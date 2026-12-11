@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.vibelocal.app.core.LeaderboardEntry
 import com.vibelocal.app.ui.theme.chartColors
+import com.vibelocal.app.ui.theme.hairlineColor
 import kotlin.math.max
 
 /**
@@ -33,11 +34,12 @@ fun ParetoChart(entries: List<LeaderboardEntry>, modifier: Modifier = Modifier) 
         else computeSkyline(points).map { it.id }.toSet()
 
     // Achromatic chart palette (§3.2): frontier ring + points in chart1,
-    // frontier line in chart3; grid lines use the theme outline.
+    // frontier line in chart3; grid lines use the decorative hairline,
+    // never the input `outline`.
     val charts = chartColors()
     val accent = charts[0]
     val cyan = charts[2]
-    val grid = MaterialTheme.colorScheme.outline
+    val grid = hairlineColor()
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     Canvas(
