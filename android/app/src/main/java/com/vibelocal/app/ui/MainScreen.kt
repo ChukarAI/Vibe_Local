@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,6 +58,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
@@ -64,6 +66,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -121,6 +124,7 @@ import com.vibelocal.app.ui.settings.SettingsViewModel
 import com.vibelocal.app.ui.skills.SkillsScreen
 import com.vibelocal.app.ui.skills.SkillsViewModel
 import com.vibelocal.app.ui.theme.hairlineColor
+import com.vibelocal.app.ui.theme.ringArcColor
 import com.vibelocal.app.ui.theme.ringTrackColor
 import com.vibelocal.app.ui.theme.sidebarBackground
 import com.vibelocal.app.ui.theme.sidebarForeground
@@ -691,10 +695,7 @@ private fun DrawerContent(
                 }
             }
             item(key = "status_strip") {
-                LiveStatusStrip(
-                    state = monitorState,
-                    modifier = Modifier.padding(vertical = 12.dp),
-                )
+                LiveStatusStrip(state = monitorState)
                 HorizontalDivider(color = hairlineColor())
             }
             // Kimi-style plain rows: icon + label, no card, no
@@ -1045,61 +1046,90 @@ private fun DrawerContent(
  * Ring scales: CPU / RAM / battery are 0–100 %; temperature maps
  * 15–45 °C to 0–1 (a battery at 25–40 °C sits mid-ring; the source
  * is the battery temperature sensor, EXTRA_TEMPERATURE — the SoC
- * die temperature has no public API). The fill arc uses the theme
- * accent (`primary`: a deep shade in light so it reads on white,
- * a light shade in dark so it reads on #121212); the track stays
- * neutral grey. Temperature shows in the unit from Settings →
+ * die temperature has no public API). The arc is the reference's dark
+ * monochrome (#2D2D2D light / #D2D2D2 dark), NOT the theme accent —
+ * the user rejected the purple accent arc; the track stays neutral
+ * grey. Temperature shows in the unit from Settings →
  * Interface (Celsius by default); the ring fraction always uses
  * the Celsius value.
  *
  * Spacing: equal cells, each weight(1f) with centred content, so
- * the gaps between cells are identical.
+ * the gaps between cells are identical. The ring diameter adapts to
+ * the cell count (see [LiveStatusStrip]): 63.0 dp with four cells,
+ * 50.4 dp with five (NPU present) — same proportions, scaled down.
  */
 @Composable
 private fun LiveStatusStrip(state: MonitorUiState, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        if (state.cpuPercent != null) {
+    // How many cells are showing: CPU only when a reading exists, NPU
+    // only when one is detected — normally 4, 5 with an NPU.
+    val cellCount = (if (state.cpuPercent != null) 1 else 0) + 3 +
+        (if (state.npuLabel != null) 1 else 0)
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        // The ring diameter adapts to the cell count, so five cells fit
+        // in the same strip width by getting proportionally smaller.
+        // The drawer content is 296 dp wide (320 dp sheet minus the
+        // LazyColumn's 12 dp horizontal padding); each cell keeps the
+        // reference's 8.7% side margins, so D = cellWidth / 1.174.
+        // Four cells: 63.0 dp; five cells (NPU present): 50.4 dp.
+        // Every other size in the cell is a proportion of D (see
+        // StatusCell), so the whole strip scales down together.
+        val ringDiameter = maxWidth / cellCount / 1.174f
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                // The reference's own canvas margins, as % of D:
+                // 9.9% above the ring, 7.4% below the icon/label.
+                .padding(
+                    top = ringDiameter * 0.099f,
+                    bottom = ringDiameter * 0.074f,
+                ),
+        ) {
+            if (state.cpuPercent != null) {
+                StatusCell(
+                    iconRes = R.drawable.ic_keyline_cpu,
+                    label = stringResource(R.string.strip_cpu_app),
+                    value = "%.0f".format(state.cpuPercent),
+                    fraction = state.cpuPercent / 100.0,
+                    ringDiameter = ringDiameter,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             StatusCell(
-                iconRes = R.drawable.ic_keyline_cpu,
-                label = stringResource(R.string.strip_cpu_app),
-                value = "%.0f".format(state.cpuPercent),
-                fraction = state.cpuPercent / 100.0,
+                iconRes = R.drawable.ic_keyline_circuit_board,
+                label = stringResource(R.string.strip_ram),
+                value = "%.0f".format(state.ramPercent),
+                fraction = state.ramPercent / 100.0,
+                ringDiameter = ringDiameter,
                 modifier = Modifier.weight(1f),
             )
-        }
-        StatusCell(
-            iconRes = R.drawable.ic_keyline_circuit_board,
-            label = stringResource(R.string.strip_ram),
-            value = "%.0f".format(state.ramPercent),
-            fraction = state.ramPercent / 100.0,
-            modifier = Modifier.weight(1f),
-        )
-        StatusCell(
-            iconRes = R.drawable.ic_keyline_battery_medium,
-            label = stringResource(R.string.strip_battery),
-            value = state.batteryPercent?.toString(),
-            fraction = (state.batteryPercent ?: 0) / 100.0,
-            modifier = Modifier.weight(1f),
-        )
-        StatusCell(
-            iconRes = R.drawable.ic_keyline_thermometer,
-            label = stringResource(R.string.strip_temp),
-            value = state.batteryTempCelsius?.let {
-                "%.0f".format(state.temperatureUnit.convert(it))
-            },
-            fraction = ((state.batteryTempCelsius ?: 15.0) - 15.0) / 30.0,
-            modifier = Modifier.weight(1f),
-        )
-        if (state.npuLabel != null) {
             StatusCell(
-                iconRes = R.drawable.ic_keyline_brain,
-                label = stringResource(R.string.strip_npu),
-                value = null,
-                fraction = 0.0,
+                iconRes = R.drawable.ic_keyline_battery_medium,
+                label = stringResource(R.string.strip_battery),
+                value = state.batteryPercent?.toString(),
+                fraction = (state.batteryPercent ?: 0) / 100.0,
+                ringDiameter = ringDiameter,
                 modifier = Modifier.weight(1f),
             )
+            StatusCell(
+                iconRes = R.drawable.ic_keyline_thermometer,
+                label = stringResource(R.string.strip_temp),
+                value = state.batteryTempCelsius?.let {
+                    "%.0f".format(state.temperatureUnit.convert(it))
+                },
+                fraction = ((state.batteryTempCelsius ?: 15.0) - 15.0) / 30.0,
+                ringDiameter = ringDiameter,
+                modifier = Modifier.weight(1f),
+            )
+            if (state.npuLabel != null) {
+                StatusCell(
+                    iconRes = R.drawable.ic_keyline_brain,
+                    label = stringResource(R.string.strip_npu),
+                    value = null,
+                    fraction = 0.0,
+                    ringDiameter = ringDiameter,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }
@@ -1153,29 +1183,53 @@ private fun DrawerPlainRow(
 
 /**
  * One strip cell, measured from the ring reference image
- * (`1000058082_3_gp81.jpg`) the user approved:
- * - Ring 56 dp; arc stroke 3.5 dp (reference: 61 px on a 963 px
- *   ring = 6.3% of the diameter), track the light-grey full circle
- *   (#CCCCCC light / #333333 dark), fill the theme accent with round
- *   end caps. The old 5 dp stroke on a #737373 track read as a thick
- *   grey ring — that was the audit aliasing the input outline into
- *   `surfaceContainerHighest`, not the design.
- * - Number: very bold, cap height ~37% of the ring diameter (the
- *   reference "65" is 353 px tall on a 963 px ring), so 28 sp
- *   ExtraBold, centred in the ring. Three digits ("100") drop to
- *   22 sp so they stay inside the ring.
- * - Icon: the reference chip sits BELOW the number INSIDE the ring's
- *   lower area, its centre on the ring's bottom edge — half in, half
- *   out (18 dp: 32% of the diameter). It is not a row under the ring.
- *   The NPU cell has no number: its icon stays centred in the ring.
- * - Label under the icon, labelSmall onSurfaceVariant (5.53:1 on the
- *   #F2F2F2 drawer, measured — it passes; its "faint" read came from
- *   the heavy rings and divider around it, now thinned).
- * Colour question, NOT changed here: the reference arc is dark
- * neutral (#2D2D2D, monochrome dark-on-white) while the built arc
- * uses the theme accent (purple in the user's screenshot). The form
- * now matches the reference; the arc colour stays accent until the
- * user confirms he wants the dark arc instead.
+ * (`1000058082_3_gp81.jpg`) the user approved — and from his own
+ * construction notes: he built it in Illustrator as a 300 px outer
+ * ring with its bottom cut by a 200 px ring. The JPG is a 3.2x export
+ * (ring Ø 960.7 px, fitted circle residual 0.2 px), so every value
+ * below is the measured JPG value ÷ 3.2 ÷ 300, as % of the diameter:
+ *
+ * - Ring: outer D; arc stroke 60 px = 6.25% of D; arc #2D2D2D, track
+ *   #C1C1C1 (median of the grey segment; the token keeps #CCCCCC,
+ *   inside JPEG noise). The bottom is CUT: a 70° gap centred on the
+ *   bottom (54°..124°) where the icon sits — the track is a 290° arc,
+ *   not a full circle, and the fill never draws into the gap.
+ * - Fill: the dark arc starts at the gap's left edge (124°) and
+ *   sweeps clockwise by the value (65% = 234°, measured 226° — he
+ *   drew it by eye). At 100% it fills the whole 290° of visible ring.
+ *   The old from-the-top fill put the grey track on the wrong side
+ *   (left instead of lower-right) — that is fixed here.
+ * - Number: cap height 354 px = 36.9% of D, width 378 px = 39.3%;
+ *   each digit is 182×352 px, a condensed heavy face (aspect 0.52,
+ *   stem 7.5% of D). Poppins ExtraBold at the same cap height is
+ *   58% of D wide, so the text is condensed with scaleX 0.675 to
+ *   match the reference width; weight Bold, whose stem (8.5% of D)
+ *   is closer to the reference 7.5% than ExtraBold (9.7%). The number
+ *   is centred in the ring (its cap-height centre sits ~1.6% above
+ *   the ring centre in the reference; plain centring reproduces that
+ *   because digits have no descenders). One size for 1–3 digits:
+ *   condensed "100" is 55% of D wide and still fits inside the ring.
+ * - Icon: the chip is 341×342 px = 35.5% of D, its centre on the
+ *   ring's bottom edge (1.75% above it), its top pins reaching 19.5%
+ *   of D up inside the ring; the number-to-icon gap is 13.7% of D,
+ *   which falls out of the centring + straddle automatically. The
+ *   keyline glyphs fill 20/24 of their viewport, so the Icon size is
+ *   35.5 / (20/24) = 42.6% of D. The NPU cell has no number: its icon
+ *   stays centred in the ring.
+ * - Margins: the reference canvas leaves 8.7% of D at the sides,
+ *   9.9% above, 7.4% below — the cell side padding is 8.7% of D
+ *   (inter-ring gap 17.4%), the strip padding 9.9% / 7.4%, and the
+ *   icon-to-label gap 6% of D. The label is labelSmall, unchanged.
+ *
+ * Colours, settled: the arc is the reference's dark monochrome
+ * (#2D2D2D light, exact inversion #D2D2D2 dark), the track light
+ * grey (#CCCCCC / #333333), number and icon onSurface (dark on
+ * light, light on dark). The theme-accent arc is gone — the user
+ * said the purple was not good.
+ *
+ * Sizes adapt: every value above is a proportion of [ringDiameter],
+ * which [LiveStatusStrip] derives from the cell count (63.0 dp with
+ * four cells, 50.4 dp with five).
  */
 @Composable
 private fun StatusCell(
@@ -1183,82 +1237,102 @@ private fun StatusCell(
     label: String,
     value: String?,
     fraction: Double,
+    ringDiameter: Dp,
     modifier: Modifier = Modifier,
 ) {
+    // All sizes are proportions of the ring diameter (see the KDoc).
+    val stroke = ringDiameter * 0.0625f
+    // Keyline glyph 20/24 of the viewport; glyph 35.5% of D.
+    val iconSize = ringDiameter * 0.426f
+    // Poppins ExtraBold cap height is 0.755 em; cap 36.9% of D.
+    val numberSize = (ringDiameter.value * 0.489f).sp
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // 65 dp tall: the 56 dp ring on top, and the icon's lower half
-        // (9 dp) below it — the icon straddles the ring's bottom edge.
+        // The ring, plus the icon's lower half below it — the icon's
+        // centre sits on the ring's bottom edge.
         Box(
-            modifier = Modifier.size(width = 56.dp, height = 65.dp),
+            modifier = Modifier.size(
+                width = ringDiameter,
+                height = ringDiameter + iconSize / 2,
+            ),
         ) {
             // Hoisted out of the Canvas scope: colorScheme is a
             // composable read and is not available inside drawArc.
             val trackColor = ringTrackColor()
-            val fillColor = MaterialTheme.colorScheme.primary
-            Canvas(modifier = Modifier.size(56.dp).align(Alignment.TopCenter)) {
-                val stroke = 3.5.dp.toPx()
-                // Track: full light-grey ring.
+            val fillColor = ringArcColor()
+            Canvas(modifier = Modifier.size(ringDiameter).align(Alignment.TopCenter)) {
+                val strokePx = stroke.toPx()
+                // Track: the light-grey ring, cut at the bottom where
+                // the icon sits — 290° from the gap's left edge (124°)
+                // to its right edge (54°), not a full circle.
                 drawArc(
                     color = trackColor,
-                    startAngle = -90f,
-                    sweepAngle = 360f,
+                    startAngle = 124f,
+                    sweepAngle = 290f,
                     useCenter = false,
-                    style = Stroke(width = stroke),
+                    style = Stroke(width = strokePx),
                 )
-                // Fill: the theme accent, from the top clockwise,
-                // rounded ends like the reference image.
+                // Fill: the dark arc, from the gap's left edge (124°)
+                // clockwise by the value, round ends like the
+                // reference; capped at 290° so it never draws into
+                // the bottom gap.
                 if (fraction > 0.0) {
                     drawArc(
                         color = fillColor,
-                        startAngle = -90f,
-                        sweepAngle = (fraction * 360.0).toFloat().coerceIn(0f, 360f),
+                        startAngle = 124f,
+                        sweepAngle = (fraction * 360.0).toFloat().coerceIn(0f, 290f),
                         useCenter = false,
-                        style = Stroke(width = stroke, cap = StrokeCap.Round),
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round),
                     )
                 }
             }
             if (value != null) {
                 Box(
-                    modifier = Modifier.size(56.dp).align(Alignment.TopCenter),
+                    modifier = Modifier.size(ringDiameter).align(Alignment.TopCenter),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = value,
                         style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = if (value.length > 2) 22.sp else 28.sp,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = numberSize,
+                            fontWeight = FontWeight.Bold,
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
+                        // The reference digits are a condensed heavy
+                        // face (width 39.3% of D at cap 36.9%); Poppins
+                        // at the same cap height is 58% wide, so it is
+                        // condensed to the reference width. The scale
+                        // is visual only — layout stays centred.
+                        modifier = Modifier.graphicsLayer(scaleX = 0.675f),
                     )
                 }
                 // Chip below the number, centre on the ring's bottom
-                // edge (bottom of this 65 dp box): half inside the
-                // ring, half out, like the reference.
+                // edge: half inside the ring, half out, like the
+                // reference.
                 Icon(
                     painter = painterResource(iconRes),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.align(Alignment.BottomCenter).size(18.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).size(iconSize),
                 )
             } else {
                 Box(
-                    modifier = Modifier.size(56.dp).align(Alignment.TopCenter),
+                    modifier = Modifier.size(ringDiameter).align(Alignment.TopCenter),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painter = painterResource(iconRes),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(ringDiameter * 0.429f),
                     )
                 }
             }
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(ringDiameter * 0.06f))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,

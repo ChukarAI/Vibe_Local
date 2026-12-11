@@ -80,6 +80,13 @@ val RefHairlineLight = Color(0xFFE5E5E5)
  * into `surfaceContainerHighest`.
  */
 val RefRingTrackLight = Color(0xFFCCCCCC)
+/**
+ * Status-ring arc, light. Measured from the ring reference image
+ * (the dark arc over the light-grey track): #2D2D2D — dark monochrome,
+ * not the theme accent. The user rejected the purple accent arc, so
+ * the arc follows the reference.
+ */
+val RefRingArcLight = Color(0xFF2D2D2D)
 /** Custom `--app-primary` token: oklch(0.55 0 0). */
 val RefAppPrimaryLight = Color(0xFF717171)
 
@@ -119,6 +126,10 @@ val RefHairlineDark = Color.White.copy(alpha = 0.14f)
  * light grey ring against #121212 / #1B1B1B — the dark equivalent of
  * [RefRingTrackLight]. */
 val RefRingTrackDark = RefMutedDark
+/** Status-ring arc, dark: the exact inversion of [RefRingArcLight]
+ * (255 − 45 = 210), so the arc reads on #121212 the way the dark arc
+ * reads on white. */
+val RefRingArcDark = Color(0xFFD2D2D2)
 val RefRingDark = Color(0xFFA4A4A4)
 /** Custom `--app-primary` token: oklch(0.62 0 0). */
 val RefAppPrimaryDark = Color(0xFF868686)

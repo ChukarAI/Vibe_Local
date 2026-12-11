@@ -49,6 +49,12 @@ fun hairlineColor(): Color =
 fun ringTrackColor(): Color =
     if (LocalVibeDark.current) RefRingTrackDark else RefRingTrackLight
 
+/** Status-ring arc colour: the reference's dark monochrome arc, not
+ * the theme accent. Light #2D2D2D, dark its exact inversion #D2D2D2. */
+@Composable
+fun ringArcColor(): Color =
+    if (LocalVibeDark.current) RefRingArcDark else RefRingArcLight
+
 /** Drawer (sidebar) tokens (§3.2). */
 @Composable
 fun sidebarBackground(): Color =
