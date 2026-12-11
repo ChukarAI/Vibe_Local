@@ -65,7 +65,7 @@ data class SettingsUiState(
     val folderError: String? = null,
     val themeMode: ThemeMode = ThemeMode.AUTO,
     /** App accent colour (Settings → Interface → Appearance). */
-    val accentColor: AccentColor = AccentColor.YELLOW,
+    val accentColor: AccentColor = AccentColor.PEACH,
     /** Temperature display unit (Settings → Interface). */
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     val appVersion: String = "?",

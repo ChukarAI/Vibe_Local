@@ -928,14 +928,13 @@
     <string name="font_size_medium">Medium</string>
     <string name="font_size_large">Large</string>
     <string name="font_size_extra_large">Extra large</string>
-    <string name="accent_yellow">Yellow</string>
-    <string name="accent_blue">Blue</string>
-    <string name="accent_red">Red</string>
-    <string name="accent_green">Green</string>
+    <string name="accent_ice">Ice blue</string>
+    <string name="accent_black">Black</string>
+    <string name="accent_beige">Beige</string>
+    <string name="accent_sky">Sky blue</string>
+    <string name="accent_lavender">Lavender</string>
     <string name="accent_pink">Pink</string>
-    <string name="accent_grey">Grey</string>
-    <string name="accent_orange">Orange</string>
-    <string name="accent_purple">Purple</string>
+    <string name="accent_peach">Peach</string>
 
     <!-- Temperature unit -->
     <string name="settings_temp_unit_title">Temperature unit</string>
@@ -1046,6 +1045,8 @@
     <!-- Navigation drawer -->
     <string name="drawer_new_chat">New chat</string>
     <string name="drawer_temporary_chat">Temporary chat</string>
+    <string name="drawer_workspace">Workspace</string>
+    <string name="drawer_new_workspace">New workspace</string>
     <string name="drawer_chat_history">Chat history</string>
     <string name="drawer_done">Done</string>
     <string name="drawer_select">Select</string>

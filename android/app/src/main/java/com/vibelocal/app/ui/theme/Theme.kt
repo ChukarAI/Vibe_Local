@@ -33,6 +33,22 @@ fun statusWarningColor(): Color =
 fun chartColors(): List<Color> =
     if (LocalVibeDark.current) RefChartsDark else RefChartsLight
 
+/** Decorative hairline colour (1 dp, barely-there): top-bar circles,
+ * model pill, cards, dividers, chart grid. Light #E5E5E5, dark white
+ * 14% — the parity spec's `--border`, measured from the Kimi
+ * reference. Never use it for a text-input boundary: that is what
+ * `outline` (#737373 / white 38%) is for. */
+@Composable
+fun hairlineColor(): Color =
+    if (LocalVibeDark.current) RefHairlineDark else RefHairlineLight
+
+/** Status-ring track colour: the light-grey full circle under the
+ * fill arc. Light #CCCCCC, dark #333333 — measured from the ring
+ * reference image (~#C6C6C6). */
+@Composable
+fun ringTrackColor(): Color =
+    if (LocalVibeDark.current) RefRingTrackDark else RefRingTrackLight
+
 /** Drawer (sidebar) tokens (§3.2). */
 @Composable
 fun sidebarBackground(): Color =
@@ -40,14 +56,14 @@ fun sidebarBackground(): Color =
 
 /**
  * Switch colours with a readable OFF state. The Material 3 defaults
- * fail in this theme: outline == surfaceContainerHighest (#E5E5E5 in
- * light; white 14% vs #333333 in dark), so the default unchecked thumb
- * (outline) is invisible against the unchecked track — the Hub "Only
- * show models that fit" toggle read as a bare grey pill with no thumb
- * at all. The unchecked thumb is onSurfaceVariant instead (#737373 on
- * #E5E5E5 = 4.74:1 light; #B7B7B7 on #333333 = 9.34:1 dark). Checked
- * colours are the defaults — clearly visible in both themes — and are
- * left alone. Every Switch in the app uses this.
+ * fail in this theme: the unchecked track is surfaceContainerHighest
+ * (#E5E5E5 in light; #333333 in dark) and the default unchecked thumb
+ * is `outline`, which reads against the track only by luck — the Hub
+ * "Only show models that fit" toggle read as a bare grey pill with no
+ * thumb at all. The unchecked thumb is onSurfaceVariant instead
+ * (#737373 on #E5E5E5 = 4.74:1 light; #B7B7B7 on #333333 = 9.34:1
+ * dark). Checked colours are the defaults — clearly visible in both
+ * themes — and are left alone. Every Switch in the app uses this.
  */
 @Composable
 fun vibeSwitchColors(): SwitchColors = SwitchDefaults.colors(
@@ -106,7 +122,14 @@ private val RefLightScheme = lightColorScheme(
     surfaceContainerLow = RefCardLight,
     surfaceContainer = RefSecondaryLight,
     surfaceContainerHigh = RefSecondaryLight,
-    surfaceContainerHighest = RefBorderLight,
+    // Highest container step: the spec's #E5E5E5. This slot was
+    // aliased to the input outline (#737373) by the UI audit round,
+    // which turned every surface that uses it mid-grey in light —
+    // code blocks, attachment thumbs, the context track, the composer
+    // circles (dark grey discs), the ring track and the drawer search
+    // pill (unreadable, 1.31:1). Restored 2026-12-11; the input
+    // boundary stays on `outline` and is unaffected.
+    surfaceContainerHighest = RefHairlineLight,
     outline = RefBorderLight,
     outlineVariant = RefSecondaryLight,
     scrim = Color.Black,
@@ -156,7 +179,7 @@ private val RefDarkScheme = darkColorScheme(
 @Composable
 fun VibeLocalTheme(
     themeMode: ThemeMode = ThemeMode.AUTO,
-    accent: AccentColor = AccentColor.YELLOW,
+    accent: AccentColor = AccentColor.PEACH,
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()

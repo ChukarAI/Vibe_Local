@@ -3,36 +3,55 @@ package com.vibelocal.app.data
 import androidx.compose.ui.graphics.Color
 
 /**
- * App accent colour (Settings → Interface → Appearance). YELLOW is
+ * App accent colour (Settings → Interface → Appearance). PEACH is
  * the default. One accent drives the app accent (`primary`), the
  * user chat bubble (`primaryContainer`), the strip ring arcs and the
  * selected-state rings — the logo and brand marks stay as they are.
  *
- * Each accent carries three shades, all verified by WCAG contrast
- * computation (see the ratios below; every text pair is ≥ 4.5:1):
- * - [bubble]: the filled user-bubble colour, both themes. Text on it
- *   is always near-black [onBubble].
- * - [primaryLight] / [onPrimaryLight]: the foreground accent in the
- *   light theme — a deeper shade so it stays visible on the white
- *   background (the vivid bubble colour fails there: yellow is 1.6:1
- *   on white, green 2.3:1). Used for `primary` in light: icons, the
- *   strip ring arcs, button backgrounds.
- * - [primaryDark] / [onPrimaryDark]: the foreground accent in the
- *   dark theme — a lighter shade so it stays visible on #121212.
- *   Used for `primary` in dark.
+ * The palette is taken from the Muse app's Appearance page
+ * (measured from the reference screenshot 2026-12-11 — no yellow,
+ * no saturated brights anywhere in the theme): seven soft pastels
+ * in the Muse dots-row order, character dot excluded (we have no
+ * avatar). The dots show the bubble colour; the selected dot gets a
+ * thin ring in a slightly deeper shade of itself ([ring]) with a
+ * white gap — no checkmark.
  *
- * Verified ratios (bubble+text / light primary+white / dark primary+text):
- * - YELLOW 13.02 / 4.92 / 15.02 — bubble #FDCC02 is the logo yellow.
- * - BLUE 5.38 / 6.70 / 7.79
- * - RED 5.26 / 6.47 / 7.16
- * - GREEN 8.69 / 5.02 / 11.36
- * - PINK 5.61 / 6.04 / 7.48
- * - GREY 7.80 / 7.56 / 7.80
- * - ORANGE 7.06 / 5.18 / 8.75
- * - PURPLE 5.00 / 6.98 / 7.49
- * Light primaries are also ≥ 4.9:1 against the white background and
- * dark primaries ≥ 6.7:1 against #121212, so accent icons and ring
- * arcs stay visible in both themes for every colour.
+ * Each accent carries four shades, all verified by WCAG contrast
+ * computation (see the ratios below; every text pair is ≥ 4.5:1):
+ * - [bubble]: the filled user-bubble colour, both themes — the
+ *   measured Muse pastel. Text on it is [onBubble] (near-black,
+ *   white for BLACK).
+ * - [primaryLight] / [onPrimaryLight]: the foreground accent in the
+ *   light theme — the pastel darkened (same hue) until it reads
+ *   ≥ 5.0:1 on white, so icons, ring arcs and filled buttons stay
+ *   visible. Used for `primary` in light. These are deep shades,
+ *   not brights: they exist only where contrast demands them.
+ * - [primaryDark] / [onPrimaryDark]: the foreground accent in the
+ *   dark theme — the pastel itself (already light enough on
+ *   #121212), except BLACK, whose dark primary is #E5E5E5. Used
+ *   for `primary` in dark.
+ * - [ring]: the selected-dot ring — the bubble darkened slightly
+ *   (same hue), so the ring reads as the same colour, deeper.
+ *
+ * Verified ratios (bubble+text / light primary+white / dark primary+#121212):
+ * - ICE 15.25 / 5.08 / 14.43
+ * - BLACK 20.12 / 21.00 / 14.87 — text is white on the black bubble.
+ *   Known tradeoff: in the dark theme the black bubble's SHAPE is
+ *   barely distinguishable from the #121212 background (1.2:1);
+ *   its text still reads 20.12:1. Any near-black has this in dark.
+ * - BEIGE 14.48 / 5.05 / 13.70
+ * - SKY 13.79 / 5.06 / 13.05
+ * - LAVENDER 12.60 / 5.04 / 11.92
+ * - PINK 12.46 / 5.03 / 11.79
+ * - PEACH 14.96 / 5.06 / 14.16
+ * Worst text pair overall is 5.03:1 (PINK light primary on white).
+ * Light primaries are also ≥ 5.0:1 against white and dark primaries
+ * ≥ 11.8:1 against #121212, so accent icons and ring arcs stay
+ * visible in both themes for every colour.
+ *
+ * Migration: the old saturated set (YELLOW/BLUE/RED/GREEN/GREY/
+ * ORANGE/PURPLE) is gone. A stored old name fails `valueOf` and
+ * [AppPrefs] falls back to PEACH — no crash, no stale accent.
  */
 enum class AccentColor(
     val bubble: Color,
@@ -41,69 +60,69 @@ enum class AccentColor(
     val onPrimaryLight: Color,
     val primaryDark: Color,
     val onPrimaryDark: Color,
+    val ring: Color,
 ) {
-    YELLOW(
-        bubble = Color(0xFFFDCC02),
+    ICE(
+        bubble = Color(0xFFCBE5FE),
         onBubble = Color(0xFF0A0A0A),
-        primaryLight = Color(0xFFA16207),
+        primaryLight = Color(0xFF046DD3),
         onPrimaryLight = Color(0xFFFFFFFF),
-        primaryDark = Color(0xFFFDE047),
+        primaryDark = Color(0xFFCBE5FE),
         onPrimaryDark = Color(0xFF0A0A0A),
+        ring = Color(0xFFA8D3FD),
     ),
-    BLUE(
-        bubble = Color(0xFF3B82F6),
-        onBubble = Color(0xFF0A0A0A),
-        primaryLight = Color(0xFF1D4ED8),
+    BLACK(
+        bubble = Color(0xFF000000),
+        onBubble = Color(0xFFFAFAFA),
+        primaryLight = Color(0xFF000000),
         onPrimaryLight = Color(0xFFFFFFFF),
-        primaryDark = Color(0xFF60A5FA),
+        primaryDark = Color(0xFFE5E5E5),
         onPrimaryDark = Color(0xFF0A0A0A),
+        ring = Color(0xFF000000),
     ),
-    RED(
-        bubble = Color(0xFFEF4444),
+    BEIGE(
+        bubble = Color(0xFFE4DBD2),
         onBubble = Color(0xFF0A0A0A),
-        primaryLight = Color(0xFFB91C1C),
+        primaryLight = Color(0xFF846A4F),
         onPrimaryLight = Color(0xFFFFFFFF),
-        primaryDark = Color(0xFFF87171),
+        primaryDark = Color(0xFFE4DBD2),
         onPrimaryDark = Color(0xFF0A0A0A),
+        ring = Color(0xFFD7C9BC),
     ),
-    GREEN(
-        bubble = Color(0xFF22C55E),
+    SKY(
+        bubble = Color(0xFFB9DBFE),
         onBubble = Color(0xFF0A0A0A),
-        primaryLight = Color(0xFF15803D),
+        primaryLight = Color(0xFF036CD9),
         onPrimaryLight = Color(0xFFFFFFFF),
-        primaryDark = Color(0xFF4ADE80),
+        primaryDark = Color(0xFFB9DBFE),
         onPrimaryDark = Color(0xFF0A0A0A),
+        ring = Color(0xFF96C9FD),
+    ),
+    LAVENDER(
+        bubble = Color(0xFFDBC6F1),
+        onBubble = Color(0xFF0A0A0A),
+        primaryLight = Color(0xFF8F4DD3),
+        onPrimaryLight = Color(0xFFFFFFFF),
+        primaryDark = Color(0xFFDBC6F1),
+        onPrimaryDark = Color(0xFF0A0A0A),
+        ring = Color(0xFFC9A9EA),
     ),
     PINK(
-        bubble = Color(0xFFEC4899),
+        bubble = Color(0xFFFCBADE),
         onBubble = Color(0xFF0A0A0A),
-        primaryLight = Color(0xFFBE185D),
+        primaryLight = Color(0xFFD60979),
         onPrimaryLight = Color(0xFFFFFFFF),
-        primaryDark = Color(0xFFF472B6),
+        primaryDark = Color(0xFFFCBADE),
         onPrimaryDark = Color(0xFF0A0A0A),
+        ring = Color(0xFFFB98CE),
     ),
-    GREY(
-        bubble = Color(0xFF9CA3AF),
+    PEACH(
+        bubble = Color(0xFFFFD9B8),
         onBubble = Color(0xFF0A0A0A),
-        primaryLight = Color(0xFF4B5563),
+        primaryLight = Color(0xFFB35300),
         onPrimaryLight = Color(0xFFFFFFFF),
-        primaryDark = Color(0xFF9CA3AF),
+        primaryDark = Color(0xFFFFD9B8),
         onPrimaryDark = Color(0xFF0A0A0A),
-    ),
-    ORANGE(
-        bubble = Color(0xFFF97316),
-        onBubble = Color(0xFF0A0A0A),
-        primaryLight = Color(0xFFC2410C),
-        onPrimaryLight = Color(0xFFFFFFFF),
-        primaryDark = Color(0xFFFB923C),
-        onPrimaryDark = Color(0xFF0A0A0A),
-    ),
-    PURPLE(
-        bubble = Color(0xFFA855F7),
-        onBubble = Color(0xFF0A0A0A),
-        primaryLight = Color(0xFF7E22CE),
-        onPrimaryLight = Color(0xFFFFFFFF),
-        primaryDark = Color(0xFFC084FC),
-        onPrimaryDark = Color(0xFF0A0A0A),
+        ring = Color(0xFFFFC694),
     ),
 }

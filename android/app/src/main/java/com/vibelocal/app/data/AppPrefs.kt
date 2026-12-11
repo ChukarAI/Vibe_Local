@@ -128,12 +128,14 @@ class AppPrefs(context: Context) {
         set(value) = sp.edit().putString(KEY_THEME_MODE, value.name).apply()
 
     /** App accent colour (Settings → Interface → Appearance).
-     * YELLOW is the default. Drives the app accent (`primary`) and
-     * the user chat bubble (`primaryContainer`); the yellow-bird
-     * logo and brand marks stay as they are. */
+     * PEACH is the default (the Muse palette's selected colour).
+     * Drives the app accent (`primary`) and the user chat bubble
+     * (`primaryContainer`); the yellow-bird logo and brand marks
+     * stay as they are. A stored name from the retired saturated
+     * set fails `valueOf` and falls back to PEACH. */
     var accentColor: AccentColor
-        get() = runCatching { AccentColor.valueOf(sp.getString(KEY_ACCENT_COLOR, null) ?: "YELLOW") }
-            .getOrDefault(AccentColor.YELLOW)
+        get() = runCatching { AccentColor.valueOf(sp.getString(KEY_ACCENT_COLOR, null) ?: "PEACH") }
+            .getOrDefault(AccentColor.PEACH)
         set(value) = sp.edit().putString(KEY_ACCENT_COLOR, value.name).apply()
 
     /** Temperature display unit (Settings → Interface). Celsius is

@@ -50,16 +50,36 @@ val RefAccentForegroundLight = Color(0xFF171717)
 val RefDestructiveLight = Color(0xFFE40016)
 val RefDestructiveForegroundLight = Color(0xFFFFFFFF)
 /**
- * Border / outline, light. The parity spec's #E5E5E5 is 1.26:1
- * against white — invisible as a text-field boundary (WCAG 1.4.11
- * needs 3:1 for input boundaries), so the UI audit round reuses the
- * old muted value #737373: 4.74:1 on white, 4.35:1 on #F5F5F5.
- * Dividers keep their own fainter token (outlineVariant #F5F5F5) and
- * are unaffected.
+ * Border / outline, light. This token is the TEXT-INPUT boundary
+ * only (WCAG 1.4.11 needs 3:1 for input boundaries): the parity
+ * spec's #E5E5E5 is 1.26:1 against white, so the UI audit round
+ * reuses the old muted value #737373 here: 4.74:1 on white, 4.35:1
+ * on #F5F5F5. It must NOT be used for decorative borders — the
+ * audit's mistake was wiring this one token into every border in
+ * the app, which turned the top bar, cards and dividers heavy dark
+ * grey (user complaint 2026-12-11). Decorative lines use
+ * [RefHairlineLight] instead; surfaces use `surfaceContainerHighest`.
  */
 val RefBorderLight = Color(0xFF737373)
 val RefInputLight = Color(0xFFE5E5E5)
 val RefRingLight = Color(0xFFA1A1A1)
+/**
+ * Decorative hairline, light. The parity spec's `--border` #E5E5E5,
+ * measured from the Kimi reference screenshot (pill/circle edges
+ * #E5E5E5, darkest anti-aliased edge pixel #DBDBDB): a barely-there
+ * 1 dp line, 1.26:1 on white — deliberately below the input-boundary
+ * rule, because these lines decorate, they do not bound a field.
+ * Kimi pairs the hairline with a soft 2 dp shadow, not a darker line.
+ */
+val RefHairlineLight = Color(0xFFE5E5E5)
+/**
+ * Status-ring track, light. Measured from the ring reference image
+ * (the light-grey full circle under the dark arc): ~#C6C6C6, i.e.
+ * clearly visible against white but far lighter than the old
+ * #737373 track the audit produced by aliasing the input outline
+ * into `surfaceContainerHighest`.
+ */
+val RefRingTrackLight = Color(0xFFCCCCCC)
 /** Custom `--app-primary` token: oklch(0.55 0 0). */
 val RefAppPrimaryLight = Color(0xFF717171)
 
@@ -81,15 +101,24 @@ val RefAccentForegroundDark = Color(0xFFFAFAFA)
 /** oklch(0.704 0.191 22.216), gamut-mapped. */
 val RefDestructiveDark = Color(0xFFFF6568)
 val RefDestructiveForegroundDark = Color(0xFF171717)
-/** Dark `--border` / `--sidebar-border`: white at 38% over the surface.
- * The spec's 14% is 1.51:1 against #171717 — invisible as a text-field
- * boundary (WCAG 1.4.11 needs 3:1); 38% measures 3.57:1 on #171717,
- * 3.57:1 on #121212, 3.43:1 on #262626 and 3.24:1 on #333333, so the
- * outline stays visible on every dark surface. Dividers keep their
- * own fainter token (outlineVariant, white 10%) and are unaffected. */
+/** Dark `--border`: white at 38% over the surface. This token is the
+ * TEXT-INPUT boundary only (see [RefBorderLight]): the spec's 14% is
+ * 1.51:1 against #171717 — invisible as a text-field boundary (WCAG
+ * 1.4.11 needs 3:1); 38% measures 3.57:1 on #171717, 3.57:1 on
+ * #121212, 3.43:1 on #262626 and 3.24:1 on #333333, so the outline
+ * stays visible on every dark surface. Decorative lines use
+ * [RefHairlineDark] instead. */
 val RefBorderDark = Color.White.copy(alpha = 0.38f)
 /** Dark `--input`: white at 18% over the surface. */
 val RefInputDark = Color.White.copy(alpha = 0.18f)
+/** Decorative hairline, dark: the spec's `--border`, white at 14%
+ * over the surface (~#333333 on #121212) — the Kimi-light equivalent
+ * for dark, a barely-there 1 dp line. */
+val RefHairlineDark = Color.White.copy(alpha = 0.14f)
+/** Status-ring track, dark: the muted-container step #333333, a
+ * light grey ring against #121212 / #1B1B1B — the dark equivalent of
+ * [RefRingTrackLight]. */
+val RefRingTrackDark = RefMutedDark
 val RefRingDark = Color(0xFFA4A4A4)
 /** Custom `--app-primary` token: oklch(0.62 0 0). */
 val RefAppPrimaryDark = Color(0xFF868686)
