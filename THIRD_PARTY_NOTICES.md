@@ -147,18 +147,18 @@ SOFTWARE.
 - `x`
 - `zap`
 
-## Inter
+## Poppins
 
-The body and display typefaces (`android/app/src/main/res/font/inter_variable.ttf`)
-are the Inter variable font (`Inter[opsz,wght].ttf`, wght 100–900, opsz 14–32),
-downloaded from the google/fonts repository (`ofl/inter`) on 2026-12-08. No
-modification was made to the file.
+The body and display typefaces (`android/app/src/main/res/font/poppins_*.ttf`)
+are the Poppins static fonts (`Poppins-<Weight>.ttf`, Thin 100 … Black 900),
+downloaded from the google/fonts repository (`ofl/poppins`) on 2026-12-11. No
+modification was made to the files.
 
-Inter is distributed under the SIL Open Font License, Version 1.1, reproduced
+Poppins is distributed under the SIL Open Font License, Version 1.1, reproduced
 in full below:
 
 ```
-Copyright (c) 2020, Rasmus Andersson <https://rsms.me/inter/>
+Copyright 2020 The Poppins Project Authors (https://github.com/itfoundry/Poppins)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

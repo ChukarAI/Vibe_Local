@@ -62,12 +62,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -84,6 +81,7 @@ import com.vibelocal.app.ui.common.CircleIconButton
 import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.PalColorDot
 import com.vibelocal.app.ui.common.SectionCard
+import com.vibelocal.app.ui.theme.PoppinsBody
 
 
 /**
@@ -412,26 +410,11 @@ private fun PalChip(pal: Pal, onClear: () -> Unit, modifier: Modifier = Modifier
 
 /**
  * Home empty state (redesign): the centered greeting only. The type
- * is the app's headlineMedium scale (24sp) in Inter Light: the
- * bundled `inter_variable.ttf` is a variable font whose wght axis
- * spans 100–900, so Light (300) is a real face in the file, not a
- * synthesis — it is registered here because the shared Type.kt
- * families only register Normal and heavier. No mascot, no Upgrade
- * Plan pill, no suggested-prompt chips — the pal's prompts stay in
- * the pal itself.
+ * is the app's headlineMedium scale (24sp) in Poppins Light (300),
+ * a real static face in the bundled Poppins family. No mascot, no
+ * Upgrade Plan pill, no suggested-prompt chips — the pal's prompts
+ * stay in the pal itself.
  */
-@OptIn(ExperimentalTextApi::class)
-private val InterLightDisplay = FontFamily(
-    Font(
-        resId = R.font.inter_variable,
-        weight = FontWeight.Light,
-        variationSettings = FontVariation.Settings(
-            FontVariation.weight(FontWeight.Light.weight),
-            FontVariation.Setting("opsz", 32f),
-        ),
-    ),
-)
-
 @Composable
 private fun HomeGreeting(modifier: Modifier = Modifier) {
     Column(
@@ -442,7 +425,7 @@ private fun HomeGreeting(modifier: Modifier = Modifier) {
         Text(
             text = stringResource(R.string.chat_home_greeting),
             style = MaterialTheme.typography.headlineMedium.copy(
-                fontFamily = InterLightDisplay,
+                fontFamily = PoppinsBody,
                 fontWeight = FontWeight.Light,
             ),
             textAlign = TextAlign.Center,
