@@ -75,6 +75,21 @@ class AppPrefs(context: Context) {
         get() = sp.getInt(KEY_DEFAULT_CTX, DEFAULT_CTX).coerceIn(512, 131072)
         set(value) = sp.edit().putInt(KEY_DEFAULT_CTX, value.coerceIn(512, 131072)).apply()
 
+    /** Default backend override for a fresh model load (blank = engine default). */
+    var defaultBackendOverride: String
+        get() = sp.getString(KEY_DEFAULT_BACKEND, "") ?: ""
+        set(value) = sp.edit().putString(KEY_DEFAULT_BACKEND, value).apply()
+
+    /** Default vision projector path, null = none. */
+    var defaultMmprojPath: String?
+        get() = sp.getString(KEY_DEFAULT_MMPROJ, null)?.takeIf { it.isNotBlank() }
+        set(value) = sp.edit().putString(KEY_DEFAULT_MMPROJ, value).apply()
+
+    /** Default embedding mode for a fresh model load. */
+    var defaultEmbedding: Boolean
+        get() = sp.getBoolean(KEY_DEFAULT_EMBEDDING, false)
+        set(value) = sp.edit().putBoolean(KEY_DEFAULT_EMBEDDING, value).apply()
+
     /** Show the live RAM chip in the chat header. */
     var showMemoryUsage: Boolean
         get() = sp.getBoolean(KEY_SHOW_MEMORY_USAGE, false)
@@ -212,6 +227,9 @@ class AppPrefs(context: Context) {
         private const val KEY_HF_TOKEN = "hf_token"
         private const val KEY_DEFAULT_NGL = "default_ngl"
         private const val KEY_DEFAULT_CTX = "default_ctx"
+        private const val KEY_DEFAULT_BACKEND = "default_backend_override"
+        private const val KEY_DEFAULT_MMPROJ = "default_mmproj_path"
+        private const val KEY_DEFAULT_EMBEDDING = "default_embedding"
         private const val KEY_SHOW_MEMORY_USAGE = "show_memory_usage"
         private const val KEY_DRAFT_MODEL = "draft_model_path"
         private const val KEY_GENERATION_PRESET = "generation_preset_json"

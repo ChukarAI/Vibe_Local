@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
-import com.vibelocal.app.ui.common.ScreenTopBar
+import com.vibelocal.app.ui.common.BackTopBar
 import com.vibelocal.app.ui.theme.statusWarningColor
 import com.vibelocal.app.ui.theme.vibeSwitchColors
 
@@ -39,7 +39,7 @@ import com.vibelocal.app.ui.theme.vibeSwitchColors
 @Composable
 fun LogsScreen(
     onShareText: (String) -> Unit,
-    onOpenDrawer: () -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: LogsViewModel = viewModel(factory = LogsViewModel.Factory),
 ) {
@@ -47,9 +47,9 @@ fun LogsScreen(
     Column(
         modifier = modifier.fillMaxSize().padding(12.dp),
     ) {
-        ScreenTopBar(
+        BackTopBar(
             title = stringResource(R.string.logs_title),
-            onOpenDrawer = onOpenDrawer,
+            onBack = onBack,
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,

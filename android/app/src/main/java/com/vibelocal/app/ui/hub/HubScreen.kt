@@ -68,7 +68,7 @@ import com.vibelocal.app.data.HfSort
 import com.vibelocal.app.ui.common.ChipLabel
 import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.ExternalLinkRow
-import com.vibelocal.app.ui.common.ScreenTopBar
+import com.vibelocal.app.ui.common.BackTopBar
 import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.ui.onboarding.MOBILE_CATALOG_ANDROID
 import com.vibelocal.app.ui.onboarding.MobileCatalogEntry
@@ -112,7 +112,7 @@ import com.vibelocal.app.ui.theme.vibeSwitchColors
 @Composable
 fun HubScreen(
     onNavigateChat: () -> Unit,
-    onOpenDrawer: () -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ModelsViewModel = viewModel(factory = ModelsViewModel.Factory),
 ) {
@@ -183,9 +183,9 @@ fun HubScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            ScreenTopBar(
+            BackTopBar(
                 title = stringResource(R.string.hub_title),
-                onOpenDrawer = onOpenDrawer,
+                onBack = onBack,
             )
             Text(
                 text = stringResource(R.string.hub_subtitle),

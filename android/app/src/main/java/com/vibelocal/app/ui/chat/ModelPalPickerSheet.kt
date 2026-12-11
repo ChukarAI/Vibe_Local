@@ -17,7 +17,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -25,39 +24,32 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vibelocal.app.R
-import com.vibelocal.app.data.Pal
+import com.vibelocal.app.data.DataDirManager
 import com.vibelocal.app.ui.theme.statusOkColor
-import com.vibelocal.app.ui.theme.vibeSwitchColors
+import com.vibelocal.app.ui.theme.statusWarningColor
 
 
 /**
- * Bottom sheet to pick what the chat uses: a model (Models tab) or an
- * assistant (Pals tab). Assistants steer the chat with a system prompt and
- * can carry a default model.
- *
- * It also holds what used to sit on the chat page itself: the model
- * status line (loaded model / backend / engine), the LAN indicator,
- * load / unload, the strip-think toggle, and the generation and model
- * settings rows — the chat top bar has no ⋮ menu any more.
+ * Bottom sheet to pick what the chat uses: a model. It also holds what
+ * used to sit on the chat page itself: the model status line (loaded
+ * model / backend / engine), the LAN indicator, and load / unload —
+ * the chat top bar has no ⋮ menu any more. Assistants, the think
+ * toggle, and generation / model settings live in Settings now.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModelPalPickerSheet(
     state: ChatUiState,
-    pals: List<Pal>,
     lanEnabled: Boolean,
     lanPort: Int,
     onSelectModel: (String) -> Unit,
-    onSelectPal: (Pal?) -> Unit,
     onLoadModel: () -> Unit,
     onUnloadModel: () -> Unit,
-    onToggleStripThink: () -> Unit,
-    onOpenGenerationSettings: () -> Unit,
-    onOpenModelSettings: () -> Unit,
-    onManagePals: () -> Unit,
     onManageModels: () -> Unit,
+    onAllowAccess: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -121,17 +113,6 @@ fun ModelPalPickerSheet(
                     Spacer(Modifier.weight(1f))
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.chat_strip_think),
-                    modifier = Modifier.weight(1f),
-                )
-                Switch(
-                    checked = state.stripThink,
-                    onCheckedChange = { onToggleStripThink() },
-                    colors = vibeSwitchColors(),
-                )
-            }
 
             Spacer(Modifier.height(4.dp))
             Text(
@@ -140,6 +121,54 @@ fun ModelPalPickerSheet(
             )
             if (state.models.isEmpty()) {
                 Text(stringResource(R.string.picker_no_models))
+                // Which folder was actually read — without this, a model
+                // dropped into the shared folder while all-files access
+                // is still off looks like a silent miss: the list was
+                // read from the app-private folder instead.
+                state.modelsFolder?.let { folder ->
+                    Text(
+                        text = folder.displayPath,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val statusRes = when (folder.state) {
+                        DataDirManager.ModelsFolderState.IN_USE -> R.string.models_folder_in_use
+                        DataDirManager.ModelsFolderState.PERMISSION_NEEDED -> R.string.models_folder_permission_needed
+                        DataDirManager.ModelsFolderState.UNAVAILABLE -> R.string.models_folder_unavailable
+                    }
+                    val statusColor = when (folder.state) {
+                        DataDirManager.ModelsFolderState.IN_USE -> MaterialTheme.colorScheme.primary
+                        DataDirManager.ModelsFolderState.PERMISSION_NEEDED -> statusWarningColor()
+                        DataDirManager.ModelsFolderState.UNAVAILABLE -> MaterialTheme.colorScheme.error
+                    }
+                    Text(
+                        text = stringResource(statusRes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = statusColor,
+                    )
+                    when (folder.state) {
+                        DataDirManager.ModelsFolderState.PERMISSION_NEEDED -> {
+                            Text(
+                                text = stringResource(R.string.models_folder_permission_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Button(onClick = onAllowAccess) {
+                                Text(stringResource(R.string.models_folder_allow))
+                            }
+                        }
+                        DataDirManager.ModelsFolderState.UNAVAILABLE -> {
+                            Text(
+                                text = stringResource(R.string.models_folder_unavailable_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        DataDirManager.ModelsFolderState.IN_USE -> Unit
+                    }
+                }
             } else {
                 state.models.forEach { model ->
                     Row(modifier = Modifier.fillMaxWidth()) {
@@ -160,48 +189,6 @@ fun ModelPalPickerSheet(
             }
             TextButton(onClick = onManageModels) {
                 Text(stringResource(R.string.picker_manage_models))
-            }
-
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.picker_pals_title),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            if (pals.isEmpty()) {
-                Text(stringResource(R.string.picker_no_pals))
-            } else {
-                pals.forEach { pal ->
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        FilledTonalButton(
-                            onClick = { onSelectPal(pal) },
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(
-                                text = if (pal.id == state.activePal?.id) {
-                                    "✓ ${pal.name}"
-                                } else {
-                                    pal.name
-                                },
-                            )
-                        }
-                    }
-                }
-                if (state.activePal != null) {
-                    TextButton(onClick = { onSelectPal(null) }) {
-                        Text(stringResource(R.string.picker_no_pal))
-                    }
-                }
-            }
-            TextButton(onClick = onManagePals) {
-                Text(stringResource(R.string.picker_manage_pals))
-            }
-            // Settings (moved here from the chat ⋮ menu, which no
-            // longer exists): generation first, then model settings.
-            TextButton(onClick = onOpenGenerationSettings) {
-                Text(stringResource(R.string.chat_menu_generation))
-            }
-            TextButton(onClick = onOpenModelSettings) {
-                Text(stringResource(R.string.chat_menu_model_settings))
             }
             Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.common_close))

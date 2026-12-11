@@ -31,7 +31,7 @@ import com.vibelocal.app.R
 import com.vibelocal.app.data.ConnectorServer
 import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.InfoBanner
-import com.vibelocal.app.ui.common.ScreenTopBar
+import com.vibelocal.app.ui.common.BackTopBar
 import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.ui.theme.vibeSwitchColors
 
@@ -44,7 +44,7 @@ import com.vibelocal.app.ui.theme.vibeSwitchColors
  */
 @Composable
 fun ConnectorsScreen(
-    onOpenDrawer: () -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ConnectorsViewModel = viewModel(factory = ConnectorsViewModel.Factory),
 ) {
@@ -54,9 +54,9 @@ fun ConnectorsScreen(
     var deleting by remember { mutableStateOf<ConnectorServer?>(null) }
 
     Column(modifier = modifier.fillMaxSize().padding(12.dp)) {
-        ScreenTopBar(
+        BackTopBar(
             title = stringResource(R.string.connectors_title),
-            onOpenDrawer = onOpenDrawer,
+            onBack = onBack,
         )
         Text(
             text = stringResource(R.string.connectors_body),

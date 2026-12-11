@@ -28,7 +28,7 @@ import com.vibelocal.app.R
 import com.vibelocal.app.ui.common.ChipLabel
 import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.InfoBanner
-import com.vibelocal.app.ui.common.ScreenTopBar
+import com.vibelocal.app.ui.common.BackTopBar
 import com.vibelocal.app.ui.common.SectionCard
 
 /**
@@ -39,7 +39,7 @@ import com.vibelocal.app.ui.common.SectionCard
  */
 @Composable
 fun LaunchScreen(
-    onOpenDrawer: () -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: LaunchViewModel = viewModel(factory = LaunchViewModel.Factory),
 ) {
@@ -52,9 +52,9 @@ fun LaunchScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            ScreenTopBar(
+            BackTopBar(
                 title = stringResource(R.string.launch_title),
-                onOpenDrawer = onOpenDrawer,
+                onBack = onBack,
             )
             Text(
                 text = stringResource(R.string.launch_body),

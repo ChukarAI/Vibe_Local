@@ -41,7 +41,7 @@ import com.vibelocal.app.data.DownloadController
 import com.vibelocal.app.data.InterruptedDownload
 import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.KeyValueRow
-import com.vibelocal.app.ui.common.ScreenTopBar
+import com.vibelocal.app.ui.common.BackTopBar
 import com.vibelocal.app.ui.common.SectionCard
 
 /**
@@ -55,7 +55,7 @@ import com.vibelocal.app.ui.common.SectionCard
 @OptIn(ExperimentalLayoutApi::class)
 fun DownloadsScreen(
     onNavigateChat: () -> Unit,
-    onOpenDrawer: () -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: DownloadsViewModel = viewModel(factory = DownloadsViewModel.Factory),
 ) {
@@ -87,9 +87,9 @@ fun DownloadsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            ScreenTopBar(
+            BackTopBar(
                 title = stringResource(R.string.downloads_title),
-                onOpenDrawer = onOpenDrawer,
+                onBack = onBack,
             )
         }
 

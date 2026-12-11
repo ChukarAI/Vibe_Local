@@ -216,37 +216,10 @@ fun PalColorDot(colorHex: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * Top bar for a top-level (drawer) destination: hamburger + title.
- * Every screen reachable from the drawer shows this, so the user can
- * always get back to the drawer without the system gesture (the About
- * screen had no top bar at all — its only way back was the system
- * back — and the same was true of every other destination except Chat).
- */
-@Composable
-fun ScreenTopBar(title: String, onOpenDrawer: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onOpenDrawer) {
-            Icon(
-                painter = painterResource(R.drawable.ic_keyline_panel_left),
-                contentDescription = stringResource(R.string.chat_open_menu),
-                tint = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-/**
- * Top bar for a detail screen: back arrow + title. The back action
- * returns to the previous destination (tracked by MainScreen), or to
- * Chat when there is none.
+ * Top bar for a destination with a way back: back arrow + title.
+ * Top-level drawer destinations pass back-to-Chat; a detail screen
+ * passes back-to-its-parent. The drawer itself stays reachable by
+ * edge swipe from any destination.
  */
 @Composable
 fun BackTopBar(title: String, onBack: () -> Unit, modifier: Modifier = Modifier) {

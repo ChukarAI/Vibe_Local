@@ -27,6 +27,9 @@ data class SettingsUiState(
     val defaultNgl: Int = 0,
     val defaultCtx: Int = AppPrefs.DEFAULT_CTX,
     val draftModelPath: String? = null,
+    val defaultBackendOverride: String = "",
+    val defaultMmprojPath: String? = null,
+    val defaultEmbedding: Boolean = false,
     val models: List<ModelFile> = emptyList(),
     val generationPreset: GenerationSettings = GenerationSettings.DEFAULT,
     val stripThink: Boolean = true,
@@ -68,6 +71,9 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             defaultNgl = container.prefs.defaultNgl,
             defaultCtx = container.prefs.defaultCtx,
             draftModelPath = container.prefs.draftModelPath,
+            defaultBackendOverride = container.prefs.defaultBackendOverride,
+            defaultMmprojPath = container.prefs.defaultMmprojPath,
+            defaultEmbedding = container.prefs.defaultEmbedding,
             generationPreset = GenerationSettings.fromJsonString(container.prefs.generationPresetJson),
             stripThink = container.prefs.stripThink,
             hfToken = container.prefs.hfToken,
@@ -146,6 +152,9 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 defaultNgl = container.prefs.defaultNgl,
                 defaultCtx = container.prefs.defaultCtx,
                 draftModelPath = container.prefs.draftModelPath,
+                defaultBackendOverride = container.prefs.defaultBackendOverride,
+                defaultMmprojPath = container.prefs.defaultMmprojPath,
+                defaultEmbedding = container.prefs.defaultEmbedding,
                 generationPreset = GenerationSettings.fromJsonString(container.prefs.generationPresetJson),
                 stripThink = container.prefs.stripThink,
                 hfToken = container.prefs.hfToken,
@@ -274,6 +283,21 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun setDraftModel(path: String?) {
         container.prefs.draftModelPath = path
         _state.update { it.copy(draftModelPath = path) }
+    }
+
+    fun setDefaultBackendOverride(value: String) {
+        container.prefs.defaultBackendOverride = value
+        _state.update { it.copy(defaultBackendOverride = value) }
+    }
+
+    fun setDefaultMmprojPath(path: String?) {
+        container.prefs.defaultMmprojPath = path
+        _state.update { it.copy(defaultMmprojPath = path) }
+    }
+
+    fun setDefaultEmbedding(value: Boolean) {
+        container.prefs.defaultEmbedding = value
+        _state.update { it.copy(defaultEmbedding = value) }
     }
 
     // ------------------------------------------------------------- generation

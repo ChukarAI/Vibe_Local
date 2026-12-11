@@ -17,6 +17,7 @@ import com.vibelocal.app.core.ServerStatus
 import com.vibelocal.app.data.ChatHistoryStore
 import com.vibelocal.app.data.ChatSession
 import com.vibelocal.app.data.ChatSessionMeta
+import com.vibelocal.app.data.DataDirManager
 import com.vibelocal.app.data.GenerationSettings
 import com.vibelocal.app.data.Pal
 import com.vibelocal.app.util.imageToDataUrl
@@ -41,6 +42,8 @@ data class ChatUiState(
     val stripThink: Boolean = true,
     val status: ServerStatus? = null,
     val models: List<ModelFile> = emptyList(),
+    /** Where the models list above was read from — shown in the picker sheet when it is empty. */
+    val modelsFolder: DataDirManager.ModelsFolderInfo? = null,
     val selectedPath: String? = null,
     val backendOverride: String = "",
     val ngl: Int = 0,
@@ -87,6 +90,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             idleTimeoutSecs = container.prefs.idleTimeoutSecs,
             ngl = container.prefs.defaultNgl,
             ctx = container.prefs.defaultCtx,
+            backendOverride = container.prefs.defaultBackendOverride,
+            mmprojPath = container.prefs.defaultMmprojPath,
+            embedding = container.prefs.defaultEmbedding,
             draftModelPath = container.prefs.draftModelPath,
             generation = GenerationSettings.fromJsonString(container.prefs.generationPresetJson),
             showMemoryUsage = container.prefs.showMemoryUsage,
@@ -147,10 +153,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     fun refreshModels() {
         val models = container.repository.listModels()
+        val folder = container.dataDirs.modelsFolderInfo()
         _state.update {
             val selected = it.selectedPath?.takeIf { p -> models.any { m -> m.path == p } }
                 ?: models.firstOrNull()?.path
-            it.copy(models = models, selectedPath = selected)
+            it.copy(models = models, selectedPath = selected, modelsFolder = folder)
         }
     }
 
@@ -167,6 +174,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 stripThink = container.prefs.stripThink,
                 ngl = container.prefs.defaultNgl,
                 ctx = container.prefs.defaultCtx,
+                backendOverride = container.prefs.defaultBackendOverride,
+                mmprojPath = container.prefs.defaultMmprojPath,
+                embedding = container.prefs.defaultEmbedding,
                 draftModelPath = container.prefs.draftModelPath,
                 showMemoryUsage = container.prefs.showMemoryUsage,
             )

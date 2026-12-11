@@ -17,7 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
 import com.vibelocal.app.ui.common.KeyValueRow
-import com.vibelocal.app.ui.common.ScreenTopBar
+import com.vibelocal.app.ui.common.BackTopBar
 import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.util.formatBytes
 
@@ -32,7 +32,7 @@ import com.vibelocal.app.util.formatBytes
  */
 @Composable
 fun SystemMonitorScreen(
-    onOpenDrawer: () -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SystemMonitorViewModel = viewModel(factory = SystemMonitorViewModel.Factory),
 ) {
@@ -46,9 +46,9 @@ fun SystemMonitorScreen(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ScreenTopBar(
+        BackTopBar(
             title = stringResource(R.string.monitor_title),
-            onOpenDrawer = onOpenDrawer,
+            onBack = onBack,
         )
         SectionCard(
             title = stringResource(R.string.monitor_device_title),

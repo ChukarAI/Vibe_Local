@@ -46,7 +46,7 @@ import com.vibelocal.app.R
 import com.vibelocal.app.data.Project
 import com.vibelocal.app.data.ProjectFile
 import com.vibelocal.app.ui.common.EmptyHint
-import com.vibelocal.app.ui.common.ScreenTopBar
+import com.vibelocal.app.ui.common.BackTopBar
 import com.vibelocal.app.ui.common.SectionCard
 
 /**
@@ -67,7 +67,7 @@ import com.vibelocal.app.ui.common.SectionCard
 @Composable
 fun ProjectsScreen(
     onOpenThread: (String) -> Unit,
-    onOpenDrawer: () -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ProjectsViewModel = viewModel(factory = ProjectsViewModel.Factory),
     openProjectId: String? = null,
@@ -90,9 +90,9 @@ fun ProjectsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                ScreenTopBar(
+                BackTopBar(
                     title = stringResource(R.string.projects_title),
-                    onOpenDrawer = onOpenDrawer,
+                    onBack = onBack,
                 )
                 Text(
                     text = stringResource(R.string.projects_body),

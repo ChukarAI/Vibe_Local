@@ -283,6 +283,69 @@ fun ProvidersPage(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.model_settings_backend),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = state.defaultBackendOverride,
+                        onValueChange = viewModel::setDefaultBackendOverride,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(0.5f),
+                    )
+                }
+                var mmprojExpanded by remember { mutableStateOf(false) }
+                val mmprojFiles = remember(state.models) {
+                    state.models.filter { it.name.contains("mmproj", ignoreCase = true) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.model_settings_mmproj),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Box {
+                        TextButton(onClick = { mmprojExpanded = true }) {
+                            Text(
+                                state.models.firstOrNull { it.path == state.defaultMmprojPath }?.name
+                                    ?: stringResource(R.string.model_settings_mmproj_none),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = mmprojExpanded,
+                            onDismissRequest = { mmprojExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.model_settings_mmproj_none)) },
+                                onClick = { mmprojExpanded = false; viewModel.setDefaultMmprojPath(null) },
+                            )
+                            mmprojFiles.forEach { file ->
+                                DropdownMenuItem(
+                                    text = { Text(file.name) },
+                                    onClick = { mmprojExpanded = false; viewModel.setDefaultMmprojPath(file.path) },
+                                )
+                            }
+                        }
+                    }
+                }
+                if (mmprojFiles.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.model_settings_mmproj_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.model_settings_embedding),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = state.defaultEmbedding,
+                        onCheckedChange = viewModel::setDefaultEmbedding,
+                        colors = vibeSwitchColors(),
+                    )
+                }
             }
         }
         item {

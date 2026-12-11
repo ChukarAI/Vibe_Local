@@ -1,5 +1,9 @@
 package com.vibelocal.app.ui.chat
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -83,7 +87,7 @@ import com.vibelocal.app.ui.common.SectionCard
  * composer. The top bar holds the drawer button and the voice-output
  * button in bordered circles around the centered model-picker pill —
  * there is no ⋮ menu on this screen: generation and model settings
- * live in the model picker sheet, and rename / duplicate / export /
+ * live in Settings, and rename / duplicate / export /
  * delete live in the Chats long-press menu. Image attach (up to 5)
  * sends the images as content parts to a vision-capable model (mmproj
  * loaded); without one the engine answers from text only.
@@ -93,7 +97,6 @@ import com.vibelocal.app.ui.common.SectionCard
 fun ChatScreen(
     onOpenDrawer: () -> Unit,
     onNavigateModels: () -> Unit,
-    onNavigatePals: () -> Unit,
     onNavigateSettings: () -> Unit,
     onShareText: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -105,8 +108,6 @@ fun ChatScreen(
     val context = LocalContext.current
 
     var pickerSheet by remember { mutableStateOf(false) }
-    var settingsSheet by remember { mutableStateOf(false) }
-    var modelSettingsSheet by remember { mutableStateOf(false) }
     var editingIndex by remember { mutableStateOf<Int?>(null) }
     // Typed text survives rotation (remember would lose it).
     var editingText by rememberSaveable { mutableStateOf("") }
@@ -115,6 +116,13 @@ fun ChatScreen(
     // Re-read prefs changed on other screens (Settings, Models) each time
     // this screen is shown; the ViewModel otherwise holds init-time values.
     LaunchedEffect(Unit) { viewModel.refreshPrefs() }
+
+    // A .gguf dropped into the models folder while the app runs only
+    // shows up when the list is re-read — the picker sheet used to open
+    // on the stale init-time list.
+    LaunchedEffect(pickerSheet) {
+        if (pickerSheet) viewModel.refreshModels()
+    }
 
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(maxItems = 5),
@@ -139,9 +147,9 @@ fun ChatScreen(
         // Home top bar (redesign): hamburger left and speaker right,
         // each in a bordered circle, with the model-picker pill centred
         // between them. The pill shows the loaded model, the selected
-        // model, or "Select Model", and opens the model+pal picker
-        // sheet — which also holds the model status, load/unload, the
-        // think toggle, and generation / model settings. The session
+        // model, or "Select Model", and opens the model picker
+        // sheet — which also holds the model status and load/unload.
+        // The session
         // title no longer sits here: the session is named in the
         // drawer history and renamed from the Chats long-press menu.
         Row(
@@ -313,67 +321,35 @@ fun ChatScreen(
     if (pickerSheet) {
         ModelPalPickerSheet(
             state = state,
-            pals = state.pals,
             lanEnabled = lanState.enabled,
             lanPort = lanState.port,
             onSelectModel = { path ->
                 viewModel.selectModel(path)
                 pickerSheet = false
             },
-            onSelectPal = { pal ->
-                viewModel.setPal(pal)
-                pickerSheet = false
-            },
             onLoadModel = viewModel::loadSelected,
             onUnloadModel = viewModel::unload,
-            onToggleStripThink = viewModel::toggleStripThink,
-            onOpenGenerationSettings = { pickerSheet = false; settingsSheet = true },
-            onOpenModelSettings = { pickerSheet = false; modelSettingsSheet = true },
-            onManagePals = {
-                pickerSheet = false
-                onNavigatePals()
-            },
             onManageModels = {
                 pickerSheet = false
                 onNavigateModels()
             },
+            onAllowAccess = { openAllFilesSettings(context) },
             onDismiss = { pickerSheet = false },
         )
     }
+}
 
-    if (modelSettingsSheet) {
-        ModelSettingsSheet(
-            ngl = state.ngl,
-            ctx = state.ctx,
-            backendOverride = state.backendOverride,
-            mmprojPath = state.mmprojPath,
-            embedding = state.embedding,
-            models = state.models,
-            onApply = { ngl, ctx, backend, mmproj, embedding ->
-                viewModel.setNgl(ngl)
-                viewModel.setCtx(ctx)
-                viewModel.setBackendOverride(backend)
-                viewModel.setMmproj(mmproj)
-                viewModel.setEmbedding(embedding)
-                modelSettingsSheet = false
-            },
-            onDismiss = { modelSettingsSheet = false },
-        )
-    }
-
-    if (settingsSheet) {
-        GenerationSettingsSheet(
-            initial = state.generation,
-            onApply = { settings ->
-                viewModel.updateGeneration(settings)
-                settingsSheet = false
-            },
-            onSavePreset = { settings ->
-                viewModel.saveGenerationPreset(settings)
-                settingsSheet = false
-            },
-            onDismiss = { settingsSheet = false },
-        )
+/** Opens system Settings at this app's all-files-access page. Twin of the same helper in HubScreen.kt — keep both in step. */
+private fun openAllFilesSettings(context: Context) {
+    val specific = Intent(
+        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+        Uri.parse("package:${context.packageName}"),
+    )
+    val opened = runCatching { context.startActivity(specific) }.isSuccess
+    if (!opened) {
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+        }
     }
 }
 
@@ -468,7 +444,7 @@ private fun CircleIconButton(
 
 /**
  * Model picker pill (home redesign): the loaded model, the selected
- * model, or "Select Model". Taps open the existing model+pal picker
+ * model, or "Select Model". Taps open the existing model picker
  * sheet. The label truncates with an ellipsis; the full name is in
  * the sheet. 44 dp tall (11 dp padding + 22 sp line-height), so the
  * touch target holds.

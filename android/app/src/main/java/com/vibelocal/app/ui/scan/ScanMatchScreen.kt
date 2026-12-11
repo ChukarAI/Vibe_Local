@@ -41,14 +41,14 @@ import com.vibelocal.app.data.DownloadController
 import com.vibelocal.app.ui.common.ChipLabel
 import com.vibelocal.app.ui.common.ErrorBanner
 import com.vibelocal.app.ui.common.KeyValueRow
-import com.vibelocal.app.ui.common.ScreenTopBar
+import com.vibelocal.app.ui.common.BackTopBar
 import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.ui.common.WarningBanner
 import com.vibelocal.app.util.formatBytes
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ScanMatchScreen(vm: ScanViewModel, onOpenDrawer: () -> Unit) {
+fun ScanMatchScreen(vm: ScanViewModel, onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val downloads by vm.downloads.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -67,9 +67,9 @@ fun ScanMatchScreen(vm: ScanViewModel, onOpenDrawer: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            ScreenTopBar(
+            BackTopBar(
                 title = stringResource(R.string.tab_scan),
-                onOpenDrawer = onOpenDrawer,
+                onBack = onBack,
             )
         }
         item {

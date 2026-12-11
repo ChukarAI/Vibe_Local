@@ -44,20 +44,20 @@ import com.vibelocal.app.ui.common.ChipLabel
 import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.ErrorBanner
 import com.vibelocal.app.ui.common.KeyValueRow
-import com.vibelocal.app.ui.common.ScreenTopBar
+import com.vibelocal.app.ui.common.BackTopBar
 import com.vibelocal.app.ui.common.SectionCard
 
 @Composable
-fun LeaderboardScreen(vm: LeaderboardViewModel, onOpenDrawer: () -> Unit) {
+fun LeaderboardScreen(vm: LeaderboardViewModel, onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val entries = vm.thisDeviceEntries()
     val remoteEntries = vm.remoteEntries()
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ScreenTopBar(
+        BackTopBar(
             title = stringResource(R.string.tab_leaderboard),
-            onOpenDrawer = onOpenDrawer,
+            onBack = onBack,
             modifier = Modifier.padding(horizontal = 12.dp),
         )
         // Real device only (HF-1.2): no profile picker. The header names
