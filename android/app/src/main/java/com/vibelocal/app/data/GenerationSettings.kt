@@ -16,7 +16,17 @@ import org.json.JSONObject
  * (it truncates its deterministic reply) and ignores the rest — it
  * cannot sample. `includeThinkingInContext` is a UI-level flag, not a
  * server field, so it is not part of [toSamplingJson].
- */
+ *
+ * `thinkHarder` is also UI-level, translated by [forSend] into a
+ * `maxTokens` override — never sent as its own field. The engine
+ * default generation budget is 1024 tokens (JNI `parse_chat_sampling`:
+ * absent `max_tokens` means 1024); a reasoning model spends that
+ * budget on its `<think>` blocks first, so a bigger budget is the
+ * only honest client-side "think harder" lever llama-server honors —
+ * there is no thinking-effort parameter in the server API. ON means
+ * at least 4096 tokens: thinking models get 4x room to reason before
+ * the reply is cut off, other models simply get longer, more complete
+ * answers. OFF (auto, the default) leaves the budget at 1024. */
 data class GenerationSettings(
     /** 0.0..2.0, null = default. */
     val temperature: Float? = null,
@@ -38,6 +48,9 @@ data class GenerationSettings(
     val presencePenalty: Float? = null,
     /** Keep the model's thinking blocks in context. */
     val includeThinkingInContext: Boolean = false,
+    /** "Think harder": OFF = engine default budget (1024 tokens);
+     * ON = [THINK_HARDER_MAX_TOKENS]. See the class KDoc. */
+    val thinkHarder: Boolean = false,
 ) {
     fun toJson(): JSONObject {
         val o = JSONObject()
@@ -51,6 +64,7 @@ data class GenerationSettings(
         frequencyPenalty?.let { o.put("frequency_penalty", it.toDouble()) }
         presencePenalty?.let { o.put("presence_penalty", it.toDouble()) }
         o.put("include_thinking", includeThinkingInContext)
+        o.put("think_harder", thinkHarder)
         return o
     }
 
@@ -73,7 +87,20 @@ data class GenerationSettings(
         return o
     }
 
+    /** The settings actually sent to the engine: when "think harder"
+     * is on, the generation token budget becomes at least
+     * [THINK_HARDER_MAX_TOKENS] (an explicitly larger session budget
+     * is kept); otherwise the session's own `maxTokens` (or the engine
+     * default 1024 when null) stands. The `thinkHarder` flag itself
+     * is never sent — the server has no such field. */
+    fun forSend(): GenerationSettings =
+        if (thinkHarder) copy(maxTokens = maxOf(maxTokens ?: 0, THINK_HARDER_MAX_TOKENS)) else this
+
     companion object {
+        /** Generation token budget while "think harder" is on: 4x the
+         * engine default of 1024, inside the JNI 1..=8192 range. */
+        const val THINK_HARDER_MAX_TOKENS = 4096
+
         /**
          * The app's generation defaults: the reference's verified built-in
          * assistant parameters (parity spec §2.2, `useAssistant.ts:61-66`):
@@ -102,6 +129,7 @@ data class GenerationSettings(
                 frequencyPenalty = if (o.isNull("frequency_penalty")) null else o.optDouble("frequency_penalty").toFloat().takeIf { !it.isNaN() },
                 presencePenalty = if (o.isNull("presence_penalty")) null else o.optDouble("presence_penalty").toFloat().takeIf { !it.isNaN() },
                 includeThinkingInContext = o.optBoolean("include_thinking", false),
+                thinkHarder = o.optBoolean("think_harder", false),
             )
         }
 

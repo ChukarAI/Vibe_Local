@@ -80,7 +80,22 @@ data class ChatUiState(
     val availMb: Long? = null,
     /** Show the live RAM chip in the chat header (Settings toggle). */
     val showMemoryUsage: Boolean = false,
-)
+) {
+    /**
+     * Name shown to the user for the loaded model: the clean name of
+     * the loaded file when it is in the models list, else the basename
+     * of the path the engine reports. The engine's `loaded_model` is
+     * a full filesystem path — it must never be shown raw as the model
+     * name. Null when nothing is loaded.
+     */
+    val loadedDisplayName: String?
+        get() {
+            val loaded = status?.loadedModel ?: return null
+            return models.firstOrNull { it.path == loaded }?.name
+                ?: loaded.substringAfterLast('/').takeIf { it.isNotEmpty() }
+                ?: loaded
+        }
+}
 
 class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
@@ -204,14 +219,17 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val images = _state.value.attachedImages
         // Reply gate (spec §2.2): with no model loaded the engine can
         // only answer with an error, so hold the message instead — it
-        // is saved, and the gate card offers a model. The message is
-        // sent when a model loads (see loadSelected). The status is
+        // is saved. When a model is already selected, load it: the held
+        // message is sent when it loads (see loadSelected) and the gate
+        // card shows "Loading model…". Only with nothing selected does
+        // the gate card ask the user to pick a model. The status is
         // polled every 5 s; while it is still null we do not know, so
         // the send goes through and the engine answers honestly.
         val status = _state.value.status
         if (status != null && status.loadedModel == null) {
             _state.update { it.copy(messages = history, replyGate = true) }
             persistCurrent()
+            if (_state.value.selectedPath != null) loadSelected()
             return
         }
         sendInternal(history, images)
@@ -236,7 +254,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 // the global switch decides.
                 val stripThink = _state.value.stripThink &&
                     !_state.value.generation.includeThinkingInContext
-                val result = container.repository.chatJson(payload, stripThink, _state.value.generation)
+                val result = container.repository.chatJson(payload, stripThink, _state.value.generation.forSend())
                 container.idleTimer.touch()
                 result.fold(
                     onSuccess = { content ->
@@ -702,6 +720,19 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     /** Applies generation settings to the current session (and persists). */
     fun updateGeneration(settings: GenerationSettings) {
         _state.update { it.copy(generation = settings) }
+        persistCurrent()
+    }
+
+    /**
+     * "Think harder" for this chat only: ON gives the model up to
+     * [GenerationSettings.THINK_HARDER_MAX_TOKENS] tokens per reply
+     * (default 1024) — see [GenerationSettings.forSend]. Session-only:
+     * the default preset is untouched, so a new chat starts in auto
+     * (OFF). Persisted with the session like the other generation
+     * settings.
+     */
+    fun setThinkHarder(enabled: Boolean) {
+        _state.update { it.copy(generation = it.generation.copy(thinkHarder = enabled)) }
         persistCurrent()
     }
 

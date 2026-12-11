@@ -161,7 +161,7 @@ fun ChatScreen(
                 contentDescription = stringResource(R.string.chat_open_menu),
                 onClick = onOpenDrawer,
             )
-            val loadedName = state.status?.loadedModel
+            val loadedName = state.loadedDisplayName
             val selectedName = state.models.firstOrNull { it.path == state.selectedPath }?.name
             ModelPill(
                 label = loadedName ?: selectedName ?: stringResource(R.string.chat_select_model),
@@ -275,14 +275,27 @@ fun ChatScreen(
         }
 
         // Reply gate (spec §2.2): the last message was held because no
-        // model was loaded. Picking a model here selects it; Load in the
-        // model card above then sends the held message.
+        // model was loaded. With a model selected the send auto-loads
+        // it, so the card shows the loading state; only with nothing
+        // selected does it ask the user to pick a model.
         if (state.replyGate) {
-            SectionCard(title = stringResource(R.string.chat_gate_title)) {
-                Text(stringResource(R.string.chat_gate_body))
-                Spacer(Modifier.height(8.dp))
-                Button(onClick = { pickerSheet = true }) {
-                    Text(stringResource(R.string.chat_gate_pick))
+            SectionCard(
+                title = stringResource(
+                    if (state.loadingModel) R.string.chat_loading_model else R.string.chat_gate_title,
+                ),
+            ) {
+                if (state.loadingModel) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.chat_gate_loading_body))
+                    }
+                } else {
+                    Text(stringResource(R.string.chat_gate_body))
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = { pickerSheet = true }) {
+                        Text(stringResource(R.string.chat_gate_pick))
+                    }
                 }
             }
         }
@@ -329,6 +342,7 @@ fun ChatScreen(
             },
             onLoadModel = viewModel::loadSelected,
             onUnloadModel = viewModel::unload,
+            onToggleThinkHarder = viewModel::setThinkHarder,
             onManageModels = {
                 pickerSheet = false
                 onNavigateModels()

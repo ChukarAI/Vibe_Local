@@ -17,6 +17,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -30,14 +31,17 @@ import com.vibelocal.app.R
 import com.vibelocal.app.data.DataDirManager
 import com.vibelocal.app.ui.theme.statusOkColor
 import com.vibelocal.app.ui.theme.statusWarningColor
+import com.vibelocal.app.ui.theme.vibeSwitchColors
 
 
 /**
- * Bottom sheet to pick what the chat uses: a model. It also holds what
- * used to sit on the chat page itself: the model status line (loaded
- * model / backend / engine), the LAN indicator, and load / unload —
- * the chat top bar has no ⋮ menu any more. Assistants, the think
- * toggle, and generation / model settings live in Settings now.
+ * Bottom sheet to pick what the chat uses: a model, plus the one
+ * first-glance mode — "Think harder". It also holds what used to sit
+ * on the chat page itself: the model status line (loaded model /
+ * backend / engine), the LAN indicator, and load / unload — the chat
+ * top bar has no ⋮ menu any more. Assistants, strip-think, and the
+ * generation / model settings live in Settings now; no context limit,
+ * temperature, or thinking-level control is shown here on purpose.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,6 +52,7 @@ fun ModelPalPickerSheet(
     onSelectModel: (String) -> Unit,
     onLoadModel: () -> Unit,
     onUnloadModel: () -> Unit,
+    onToggleThinkHarder: (Boolean) -> Unit,
     onManageModels: () -> Unit,
     onAllowAccess: () -> Unit,
     onDismiss: () -> Unit,
@@ -75,7 +80,7 @@ fun ModelPalPickerSheet(
             Text(
                 text = stringResource(
                     R.string.chat_status_line,
-                    status?.loadedModel ?: stringResource(R.string.chat_no_model_loaded),
+                    state.loadedDisplayName ?: stringResource(R.string.chat_no_model_loaded),
                     status?.backend ?: stringResource(R.string.common_not_available),
                     status?.engine ?: stringResource(R.string.common_not_available),
                 ),
@@ -101,7 +106,7 @@ fun ModelPalPickerSheet(
                 if (status?.loadedModel != null) {
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = stringResource(R.string.chat_loaded, status.loadedModel),
+                        text = stringResource(R.string.chat_loaded, state.loadedDisplayName),
                         style = MaterialTheme.typography.bodySmall,
                         color = statusOkColor(),
                         modifier = Modifier.weight(1f),
@@ -112,6 +117,27 @@ fun ModelPalPickerSheet(
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
+            }
+
+            // "Think harder": the one first-glance mode. It is real, not
+            // a label — ON raises the per-reply token budget from the
+            // engine default 1024 to 4096 (see GenerationSettings),
+            // which thinking models spend reasoning first. Per chat;
+            // a new chat starts in auto (off).
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.picker_think_harder))
+                    Text(
+                        text = stringResource(R.string.picker_think_harder_sub),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = state.generation.thinkHarder,
+                    onCheckedChange = onToggleThinkHarder,
+                    colors = vibeSwitchColors(),
+                )
             }
 
             Spacer(Modifier.height(4.dp))

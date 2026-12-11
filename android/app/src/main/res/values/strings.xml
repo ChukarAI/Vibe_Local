@@ -341,6 +341,7 @@
     <string name="chat_temporary_desc">Start a temporary conversation that won\'t be saved to your chat history.</string>
     <string name="chat_gate_title">Pick a model to start chatting</string>
     <string name="chat_gate_body">Your message is saved. Pick a model and it will be sent.</string>
+    <string name="chat_gate_loading_body">Your message is saved. It will be sent when the model loads.</string>
     <string name="chat_gate_pick">Pick a model</string>
     <string name="chat_rename_title">Rename chat</string>
     <string name="chat_export_title">Export chat</string>
@@ -391,6 +392,8 @@
     <string name="picker_models_title">Models</string>
     <string name="picker_no_models">No models downloaded yet.</string>
     <string name="picker_manage_models">Manage models…</string>
+    <string name="picker_think_harder">Think harder</string>
+    <string name="picker_think_harder_sub">Up to 4096 tokens per reply instead of 1024 — thinking models spend the extra tokens reasoning first.</string>
     <string name="picker_pals_title">Assistants</string>
     <string name="picker_no_pals">No assistants yet.</string>
     <string name="picker_no_pal">No assistant</string>

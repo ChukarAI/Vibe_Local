@@ -77,7 +77,9 @@ fun LaunchScreen(
                 Text(
                     text = stringResource(
                         R.string.launch_current_model,
-                        state.loadedModel ?: stringResource(R.string.chat_none_loaded),
+                        // The engine reports a full path; show the name.
+                        state.loadedModel?.substringAfterLast('/')?.takeIf { it.isNotEmpty() }
+                            ?: stringResource(R.string.chat_none_loaded),
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

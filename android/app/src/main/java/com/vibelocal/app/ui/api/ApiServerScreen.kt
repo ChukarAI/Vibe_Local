@@ -143,7 +143,9 @@ private fun ApiOverview(
                 KeyValueRow(stringResource(R.string.api_status), statusText)
                 KeyValueRow(
                     stringResource(R.string.api_loaded_model),
-                    status?.loadedModel ?: stringResource(R.string.chat_none_loaded),
+                    // The engine reports a full path; show the name.
+                    status?.loadedModel?.substringAfterLast('/')?.takeIf { it.isNotEmpty() }
+                        ?: stringResource(R.string.chat_none_loaded),
                 )
                 KeyValueRow(
                     stringResource(R.string.api_decision_model),
@@ -453,7 +455,8 @@ private fun ApiCurrentModel(state: ApiServerUiState, modifier: Modifier = Modifi
                 )
             } else {
                 SectionCard(title = stringResource(R.string.api_loaded_model)) {
-                    Text(loaded)
+                    // The engine reports a full path; show the name.
+                    Text(loaded.substringAfterLast('/').ifEmpty { loaded })
                 }
             }
         }
