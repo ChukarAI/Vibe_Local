@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -37,6 +38,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,6 +46,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -265,10 +269,31 @@ fun ChatScreen(
             }
             if (state.sending) {
                 item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.chat_thinking))
+                    // The "Thinking…" indicator sits in an assistant-side
+                    // bubble, like a message that has not arrived yet.
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(
+                                    RoundedCornerShape(
+                                        topStart = 16.dp,
+                                        topEnd = 16.dp,
+                                        bottomStart = 4.dp,
+                                        bottomEnd = 16.dp,
+                                    ),
+                                )
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.chat_thinking))
+                            }
+                        }
                     }
                 }
             }
@@ -483,6 +508,14 @@ private fun ModelPill(label: String, onClick: () -> Unit, modifier: Modifier = M
     }
 }
 
+/**
+ * One message as a Telegram-style bubble: the user's own messages on
+ * the right (primary container), Vibe Local's on the left (surface
+ * container). No "You"/"Assistant" labels — the side and the colour
+ * say whose turn it is. Errors keep their own colour (error
+ * container) plus the small "Error" label, so they stay visibly
+ * distinct without dumping raw text.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
@@ -500,39 +533,82 @@ private fun MessageBubble(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val isUser = message.role == ChatRoles.USER
-    val label = when {
-        message.isError -> stringResource(R.string.chat_role_error)
-        isUser -> stringResource(R.string.chat_role_you)
-        else -> stringResource(R.string.chat_role_assistant)
-    }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(
-                onClick = {},
-                onLongClick = { if (!isEditing) menuExpanded = true },
-            ),
-    ) {
-        Column {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (message.isError) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+
+    // Editing stays full-width: the bubble would cramp the editor.
+    if (isEditing) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = editingText,
+                onValueChange = onEditingTextChange,
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 6,
             )
-            if (isEditing) {
-                OutlinedTextField(
-                    value = editingText,
-                    onValueChange = onEditingTextChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    maxLines = 6,
-                )
-                Row {
-                    TextButton(onClick = onEditSave) { Text(stringResource(R.string.common_save)) }
-                    TextButton(onClick = onEditCancel) { Text(stringResource(R.string.common_cancel)) }
+            Row {
+                TextButton(onClick = onEditSave) { Text(stringResource(R.string.common_save)) }
+                TextButton(onClick = onEditCancel) { Text(stringResource(R.string.common_cancel)) }
+            }
+        }
+        return
+    }
+
+    val bubbleColor = when {
+        message.isError -> MaterialTheme.colorScheme.errorContainer
+        isUser -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val contentColor = when {
+        message.isError -> MaterialTheme.colorScheme.onErrorContainer
+        isUser -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val bubbleShape = RoundedCornerShape(
+        topStart = 16.dp,
+        topEnd = 16.dp,
+        bottomStart = if (isUser) 16.dp else 4.dp,
+        bottomEnd = if (isUser) 4.dp else 16.dp,
+    )
+    // The outer Box anchors the long-press menu to the bubble.
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
+        ) {
+            Column(modifier = Modifier.widthIn(max = 320.dp)) {
+                if (message.isError) {
+                    Text(
+                        text = stringResource(R.string.chat_role_error),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
+                    )
                 }
-            } else {
-                MessageContent(text = message.content, onShareText = onShareText)
+                // Errors get a red hairline as well as their own colour:
+                // errorContainer is white in light mode (== background),
+                // so colour alone would not mark the bubble.
+                Box(
+                    modifier = Modifier
+                        .clip(bubbleShape)
+                        .background(bubbleColor)
+                        .then(
+                            if (message.isError) {
+                                Modifier.border(
+                                    BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                                    bubbleShape,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = { menuExpanded = true },
+                        )
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    CompositionLocalProvider(LocalContentColor provides contentColor) {
+                        MessageContent(text = message.content, onShareText = onShareText)
+                    }
+                }
             }
         }
         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {

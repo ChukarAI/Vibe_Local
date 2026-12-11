@@ -1,6 +1,7 @@
 package com.vibelocal.app.ui.chat
 
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -266,8 +267,23 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         persistCurrent()
                     },
                     onFailure = { e ->
-                        appendError(e.message ?: container.appContext.getString(R.string.common_unknown_error))
-                        persistCurrent()
+                        val raw = e.message.orEmpty()
+                        if (raw.contains("no model loaded")) {
+                            // The model went away between the status poll
+                            // and the send (idle unload): hold the turn and
+                            // reload instead of showing the engine's raw
+                            // error. The held message sends when the load
+                            // succeeds (see loadSelected); with nothing
+                            // selected the gate card asks to pick a model.
+                            Log.w("ChatViewModel", "send hit unloaded model; auto-loading", e)
+                            _state.update { it.copy(replyGate = true) }
+                            persistCurrent()
+                            if (_state.value.selectedPath != null) loadSelected()
+                        } else {
+                            Log.w("ChatViewModel", "chat failed: $raw", e)
+                            appendError(friendlyChatError(e))
+                            persistCurrent()
+                        }
                     },
                 )
             } catch (e: CancellationException) {
@@ -364,6 +380,22 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     private fun appendError(message: String) {
         _state.update {
             it.copy(messages = it.messages + ChatMessage(ChatRoles.ASSISTANT, message, isError = true))
+        }
+    }
+
+    /**
+     * One short line for a failed turn. The engine's error text is a
+     * nested blob (its anyhow chain joined with ": ", URL included) —
+     * it must never reach the chat; the raw text is in logcat instead.
+     */
+    private fun friendlyChatError(e: Throwable): String {
+        val raw = e.message.orEmpty()
+        return if (raw.contains("timed out", ignoreCase = true) ||
+            raw.contains("timeout", ignoreCase = true)
+        ) {
+            container.appContext.getString(R.string.chat_error_timeout)
+        } else {
+            container.appContext.getString(R.string.chat_error_send_failed)
         }
     }
 

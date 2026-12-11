@@ -364,6 +364,8 @@
     <string name="chat_input_hint">Ask me anything...</string>
     <string name="chat_stop">Stop</string>
     <string name="chat_interrupted">Interrupted.</string>
+    <string name="chat_error_timeout">The model took too long to answer. Try sending again.</string>
+    <string name="chat_error_send_failed">Couldn\'t get a reply. Try sending again.</string>
     <string name="chat_home_greeting">Hi, what\'s in your mind today?</string>
     <string name="chat_select_model">Select Model</string>
     <string name="chat_voice_input">Voice input</string>
@@ -862,7 +864,7 @@
     <string name="settings_hf_token">Access token (optional)</string>
     <string name="settings_hf_hint">Unlocks gated models in the model browser. Stored only on this device, sent only to huggingface.co.</string>
     <string name="settings_idle_title">Idle auto-unload</string>
-    <string name="settings_idle_body">Unload the model after %1$d min idle</string>
+    <string name="settings_idle_body">Unload the model after %1$d min with the app in the background</string>
     <string name="settings_remote_title">Remote model host</string>
     <string name="settings_remote_hint">Used only when the native engine is unavailable. The same host is configured from Models → Add remote model.</string>
     <string name="settings_api_title">Local API server</string>

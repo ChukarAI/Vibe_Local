@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +62,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.AppContainer
@@ -202,6 +206,23 @@ fun MainScreen() {
 
     // First run: one welcome screen, then never again.
     var showOnboarding by rememberSaveable { mutableStateOf(!container.prefs.onboardingDone) }
+
+    // Idle auto-unload only counts while the app is in the background:
+    // the model stays loaded while the app is open, and unloads after
+    // the configured idle time once it is left alone. ON_START also
+    // fires on first composition (harmless: nothing is loaded yet).
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> container.idleTimer.onAppForegrounded()
+                Lifecycle.Event.ON_STOP -> container.idleTimer.onAppBackgrounded()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // Back closes the drawer instead of leaving the app.
     BackHandler(enabled = drawerState.isOpen) {
