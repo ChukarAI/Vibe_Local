@@ -1,6 +1,7 @@
 package com.vibelocal.app.ui.chat
 import androidx.compose.material3.MaterialTheme
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -24,10 +25,19 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.vibelocal.app.R
+import com.vibelocal.app.core.parseModelDisplayName
+import com.vibelocal.app.core.splitQuantHeadTail
 import com.vibelocal.app.data.DataDirManager
 import com.vibelocal.app.ui.theme.statusOkColor
 import com.vibelocal.app.ui.theme.statusWarningColor
@@ -197,20 +207,12 @@ fun ModelPalPickerSheet(
                 }
             } else {
                 state.models.forEach { model ->
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        FilledTonalButton(
-                            onClick = { onSelectModel(model.path) },
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(
-                                text = if (model.path == state.selectedPath) {
-                                    "✓ ${model.name}"
-                                } else {
-                                    model.name
-                                },
-                            )
-                        }
-                    }
+                    ModelPickerRow(
+                        modelName = model.name,
+                        maker = state.makers[model.path],
+                        selected = model.path == state.selectedPath,
+                        onClick = { onSelectModel(model.path) },
+                    )
                 }
             }
             TextButton(onClick = onManageModels) {
@@ -218,6 +220,99 @@ fun ModelPalPickerSheet(
             }
             Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.common_close))
+            }
+        }
+    }
+}
+
+/**
+ * One model in the picker: the short name on top, and underneath the
+ * size and quant (`1.7B · Q4_K_M`) — the quant's tail (`_K_M`) is
+ * fainter and smaller than its head (`Q4`). The maker (`LiquidAI`)
+ * leads the detail line when the GGUF `general.organization`
+ * metadata knows it; when it is unknown the line is omitted, never
+ * invented. A filename with no size or quant token shows its bare
+ * stem as the short name and no detail line. The selected model
+ * carries the check mark.
+ */
+@Composable
+private fun ModelPickerRow(
+    modelName: String,
+    maker: String?,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val parsed = parseModelDisplayName(modelName)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+    ) {
+        if (selected) {
+            Icon(
+                painter = painterResource(R.drawable.ic_keyline_check),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(12.dp))
+        } else {
+            Spacer(Modifier.width(32.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = parsed.short,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val detail = modelDetailLine(maker, parsed.size, parsed.quant)
+            if (detail != null) {
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** Detail line for a picker row, or null when nothing is known. */
+private fun modelDetailLine(
+    maker: String?,
+    size: String?,
+    quant: String?,
+): AnnotatedString? {
+    if (maker == null && size == null && quant == null) return null
+    return buildAnnotatedString {
+        var first = true
+        fun separator() {
+            if (!first) append(" · ")
+            first = false
+        }
+        maker?.let {
+            separator()
+            append(it)
+        }
+        size?.let {
+            separator()
+            append(it)
+        }
+        quant?.let {
+            separator()
+            val (head, tail) = splitQuantHeadTail(it)
+            append(head)
+            // The tail is smaller, not fainter: dropping its colour
+            // would push it below 4.5:1 on the light theme.
+            tail?.let { t ->
+                withStyle(SpanStyle(fontSize = 11.sp)) { append(t) }
             }
         }
     }

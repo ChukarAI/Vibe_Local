@@ -1,11 +1,14 @@
 package com.vibelocal.app.ui.chat
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -13,6 +16,10 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -42,10 +49,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -67,8 +73,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
@@ -103,9 +112,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
 import com.vibelocal.app.core.ChatMessage
 import com.vibelocal.app.core.ChatRoles
+import com.vibelocal.app.core.shortModelName
 import com.vibelocal.app.data.AvatarSize
 import com.vibelocal.app.data.ChatFontSize
 import com.vibelocal.app.data.Pal
+import com.vibelocal.app.data.format
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -119,6 +130,13 @@ import com.vibelocal.app.ui.common.PalColorDot
 import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.ui.theme.PoppinsBody
 
+
+/** Warn at 40 °C — below the native governor's 42 °C throttle and
+ * 45 °C pause, so the warning arrives while work still continues. */
+private const val TEMP_WARN_CELSIUS = 40.0
+
+/** Clear the warning below 39 °C (hysteresis: no flicker at 40 °C). */
+private const val TEMP_WARN_CLEAR_CELSIUS = 39.0
 
 /**
  * Chat: the message list, the centered greeting, and the single-pill
@@ -144,6 +162,7 @@ fun ChatScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lanState by viewModel.lanState.collectAsStateWithLifecycle()
     val speaking by viewModel.speaking.collectAsStateWithLifecycle()
+    val thermal by viewModel.thermalState.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
 
@@ -167,7 +186,79 @@ fun ChatScreen(
     // shows up when the list is re-read — the picker sheet used to open
     // on the stale init-time list.
     LaunchedEffect(pickerSheet) {
-        if (pickerSheet) viewModel.refreshModels()
+        if (pickerSheet) {
+            viewModel.refreshModels()
+            viewModel.refreshModelMakers()
+        }
+    }
+
+    // Temperature warning: shown at >= 40 °C, cleared below 39 °C
+    // (hysteresis, so it does not flicker at the threshold) — before
+    // the native governor throttles at 42 °C and pauses at 45 °C.
+    // It warns only; it never blocks sending.
+    var tempWarnVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(thermal.effectiveCelsius) {
+        val temp = thermal.effectiveCelsius
+        tempWarnVisible = when {
+            temp == null -> false
+            temp >= TEMP_WARN_CELSIUS -> true
+            temp < TEMP_WARN_CLEAR_CELSIUS -> false
+            else -> tempWarnVisible
+        }
+    }
+    val showTempWarning = state.tempWarningEnabled && tempWarnVisible
+    var tempDialog by remember { mutableStateOf(false) }
+
+    // Reply: the quoted message, shown as a chip above the composer
+    // and prepended to the next send as a `> quote` block (the same
+    // quoted-block pattern text-file attachments use). The engine
+    // payload has no reply-reference field, so the quote rides in
+    // the message text the model sees.
+    var replyQuote by rememberSaveable { mutableStateOf<String?>(null) }
+    val composerFocus = remember { FocusRequester() }
+    LaunchedEffect(replyQuote) {
+        if (replyQuote != null) composerFocus.requestFocus()
+    }
+
+    // Voice input (mic): the Android system speech recogniser — real
+    // transcription, its result lands in the composer. The local
+    // whisper.cpp engine is not wired yet (see the Voice page), so
+    // the mic does not pretend a local model is listening.
+    val sttLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        val heard = result.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()?.trim().orEmpty()
+        if (heard.isNotEmpty()) {
+            input = if (input.isBlank()) heard else "$input $heard"
+        }
+    }
+    fun startVoiceInput() {
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            Toast.makeText(
+                context,
+                R.string.chat_voice_input_unavailable,
+                Toast.LENGTH_SHORT,
+            ).show()
+            return
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+            putExtra(RecognizerIntent.EXTRA_PROMPT, context.getString(R.string.chat_voice_input_prompt))
+        }
+        runCatching { sttLauncher.launch(intent) }.onFailure {
+            Toast.makeText(
+                context,
+                R.string.chat_voice_input_unavailable,
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
     }
 
     val photoPicker = rememberLauncherForActivityResult(
@@ -316,12 +407,20 @@ fun ChatScreen(
             // More (⋯): the chat-level actions live in its sheet —
             // read aloud, auto-read, export, share, context limit.
             // The old speaker button's read-aloud is the sheet's
-            // "Text to voice" row; nothing is lost.
-            CircleIconButton(
-                iconRes = R.drawable.ic_keyline_more_horizontal,
-                contentDescription = stringResource(R.string.chat_more),
-                onClick = { moreMenu = true },
-            )
+            // "Text to voice" row; nothing is lost. Under it, when
+            // the device is warm, the red thermometer: a warning
+            // only, never a block — tapping it explains what is hot.
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CircleIconButton(
+                    iconRes = R.drawable.ic_keyline_more_horizontal,
+                    contentDescription = stringResource(R.string.chat_more),
+                    onClick = { moreMenu = true },
+                )
+                if (showTempWarning) {
+                    Spacer(Modifier.height(8.dp))
+                    TempWarningButton(onClick = { tempDialog = true })
+                }
+            }
         }
 
         // Temporary chat (spec §2.2): the transcript is never saved. The
@@ -415,6 +514,8 @@ fun ChatScreen(
                         editingIndex = index
                         editingText = message.content
                     },
+                    onReply = { replyQuote = message.content },
+                    onBranch = { viewModel.branchFrom(index) },
                     onDelete = { viewModel.deleteMessage(index) },
                     onShareText = onShareText,
                 )
@@ -477,6 +578,16 @@ fun ChatScreen(
             }
         }
 
+        // Reply chip: the quoted message, dismissed with the X or
+        // sent with the next message (prepended as a `> quote` block).
+        replyQuote?.let { quote ->
+            ReplyChip(
+                quote = quote,
+                onDismiss = { replyQuote = null },
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            )
+        }
+
         Composer(
             input = input,
             onInputChange = { input = it },
@@ -488,6 +599,7 @@ fun ChatScreen(
             onRemoveVideo = viewModel::removeVideo,
             onRemoveTextFile = viewModel::removeTextFile,
             fontScale = fontScale,
+            focusRequester = composerFocus,
             onSend = {
                 // Videos are shown, never sent: sending stays blocked
                 // while one is attached, with the reason on screen.
@@ -499,18 +611,16 @@ fun ChatScreen(
                     ).show()
                     return@Composer
                 }
-                viewModel.send(input)
+                val text = replyQuote?.let { quote ->
+                    "> " + quote.trim().replace("\n", "\n> ") + "\n\n" + input
+                } ?: input
+                viewModel.send(text)
                 input = ""
+                replyQuote = null
             },
             onStop = viewModel::stop,
             onAttach = { attachPanel = true },
-            onVoiceInput = {
-                Toast.makeText(
-                    context,
-                    R.string.chat_voice_input_unavailable,
-                    Toast.LENGTH_SHORT,
-                ).show()
-            },
+            onVoiceInput = { startVoiceInput() },
         )
     }
 
@@ -571,6 +681,42 @@ fun ChatScreen(
             onShare = {
                 moreMenu = false
                 scope.launch { onShareText(viewModel.exportCurrentMarkdown()) }
+            },
+        )
+    }
+
+    if (tempDialog) {
+        // What the red thermometer means: the chip temperature in
+        // the user's unit, what is hot (SoC, not battery), and the
+        // two governor lines above this warning — with the explicit
+        // note that nothing is blocked. "Turn off" disables the
+        // warning in Settings → General.
+        val tempText = thermal.effectiveCelsius?.let { state.temperatureUnit.format(it) }
+            ?: stringResource(R.string.chat_temp_warning_unknown)
+        AlertDialog(
+            onDismissRequest = { tempDialog = false },
+            icon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_thermometer),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(24.dp),
+                )
+            },
+            title = { Text(stringResource(R.string.chat_temp_warning_title)) },
+            text = { Text(stringResource(R.string.chat_temp_warning_body, tempText)) },
+            confirmButton = {
+                TextButton(onClick = { tempDialog = false }) {
+                    Text(stringResource(R.string.common_got_it))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    viewModel.setTempWarningEnabled(false)
+                    tempDialog = false
+                }) {
+                    Text(stringResource(R.string.chat_temp_warning_turn_off))
+                }
             },
         )
     }
@@ -759,10 +905,12 @@ private fun MessageBubble(
     onCopy: () -> Unit,
     onRegenerate: () -> Unit,
     onEdit: () -> Unit,
+    onReply: () -> Unit,
+    onBranch: () -> Unit,
     onDelete: () -> Unit,
     onShareText: (String) -> Unit,
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
+    var actionsSheet by remember { mutableStateOf(false) }
     val isUser = message.role == ChatRoles.USER
 
     // Editing stays full-width: the bubble would cramp the editor.
@@ -838,7 +986,7 @@ private fun MessageBubble(
                         )
                         .combinedClickable(
                             onClick = onToggleDetails,
-                            onLongClick = { menuExpanded = true },
+                            onLongClick = { actionsSheet = true },
                         )
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
@@ -867,26 +1015,23 @@ private fun MessageBubble(
                 }
             }
         }
-        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.chat_msg_copy)) },
-                onClick = { menuExpanded = false; onCopy() },
-            )
-            if (!isUser && !message.isError) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.chat_msg_regenerate)) },
-                    onClick = { menuExpanded = false; onRegenerate() },
-                )
-            }
-            if (isUser) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.chat_msg_edit)) },
-                    onClick = { menuExpanded = false; onEdit() },
-                )
-            }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.chat_msg_delete)) },
-                onClick = { menuExpanded = false; onDelete() },
+        // Long-press actions, in the same bottom-sheet style as the
+        // more (⋯) menu and the + panel (same card, same rows, same
+        // shadows): Reply, Copy, Edit (user) / Regenerate
+        // (assistant), Branch, Delete. Copy and Delete were the old
+        // menu; Reply and Branch are new; Edit and Regenerate move
+        // here from the old menu unchanged.
+        if (actionsSheet) {
+            MessageActionsSheet(
+                isUser = isUser,
+                isError = message.isError,
+                onDismiss = { actionsSheet = false },
+                onReply = { actionsSheet = false; onReply() },
+                onCopy = { actionsSheet = false; onCopy() },
+                onEdit = { actionsSheet = false; onEdit() },
+                onRegenerate = { actionsSheet = false; onRegenerate() },
+                onBranch = { actionsSheet = false; onBranch() },
+                onDelete = { actionsSheet = false; onDelete() },
             )
         }
     }
@@ -910,7 +1055,7 @@ private fun messageDetailsLine(message: ChatMessage): String {
     }
     val parts = mutableListOf<String>()
     message.createdAtMs?.let { parts += dateFormat.format(Date(it)) }
-    message.modelName?.let { parts += it }
+    message.modelName?.let { parts += shortModelName(it) }
     if (message.role == ChatRoles.ASSISTANT) {
         message.tokensPerSec?.takeIf { it > 0.0 }?.let {
             parts += stringResource(R.string.chat_details_speed, it)
@@ -948,6 +1093,168 @@ private fun messageDetailsLine(message: ChatMessage): String {
  * stays "1.12" (one decimal would lose it). */
 private fun formatSamplingNumber(value: Double): String =
     String.format(Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')
+
+/**
+ * The temperature warning button: a red thermometer in the same
+ * 44 dp bordered circle as the menu button, sitting under the ⋯
+ * button at the top-right. The icon pulses gently (alpha only, no
+ * layout work, and only composed while the warning is visible, so
+ * nothing animates at rest); the red colour is the static cue, so
+ * the warning still reads with motion off.
+ */
+@Composable
+private fun TempWarningButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val pulse = rememberInfiniteTransition(label = "temp-warning")
+    val alpha by pulse.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.55f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "temp-warning-alpha",
+    )
+    Surface(
+        onClick = onClick,
+        modifier = modifier.size(44.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painter = painterResource(R.drawable.ic_keyline_thermometer),
+                contentDescription = stringResource(R.string.chat_temp_warning_desc),
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(22.dp).alpha(alpha),
+            )
+        }
+    }
+}
+
+/** The reply chip above the composer: the quoted message (two lines
+ * max) with an X to drop it. The quote is prepended to the next send
+ * as a `> quote` block; the chip only marks what will be quoted. */
+@Composable
+private fun ReplyChip(
+    quote: String,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_keyline_message_square),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = quote.trim().replace("\n", " "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            Surface(
+                onClick = onDismiss,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.size(28.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_keyline_x),
+                        contentDescription = stringResource(R.string.chat_reply_cancel),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The long-press message actions, in the same bottom-sheet style as
+ * the more (⋯) menu and the + panel (same card, same rows, same
+ * shadows). Rows: Reply, Copy, Edit (user messages) / Regenerate
+ * (assistant replies), Branch, Delete (red). Nothing here is a dead
+ * row — every action does something real.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MessageActionsSheet(
+    isUser: Boolean,
+    isError: Boolean,
+    onDismiss: () -> Unit,
+    onReply: () -> Unit,
+    onCopy: () -> Unit,
+    onEdit: () -> Unit,
+    onRegenerate: () -> Unit,
+    onBranch: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.chat_msg_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            AttachmentPanelRow(
+                R.drawable.ic_keyline_message_square,
+                R.string.chat_msg_reply,
+                onReply,
+            )
+            AttachmentPanelRow(R.drawable.ic_keyline_copy, R.string.chat_msg_copy, onCopy)
+            if (isUser) {
+                AttachmentPanelRow(
+                    R.drawable.ic_keyline_pen_line,
+                    R.string.chat_msg_edit,
+                    onEdit,
+                )
+            }
+            if (!isUser && !isError) {
+                AttachmentPanelRow(
+                    R.drawable.ic_keyline_refresh_cw,
+                    R.string.chat_msg_regenerate,
+                    onRegenerate,
+                )
+            }
+            AttachmentPanelRow(
+                R.drawable.ic_keyline_git_branch,
+                R.string.chat_msg_branch,
+                onBranch,
+            )
+            AttachmentPanelRow(
+                R.drawable.ic_keyline_bin,
+                R.string.chat_msg_delete,
+                onDelete,
+                contentColor = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
 
 /** The assistant avatar: our yellow-bird mark in a circle. The logo
  * vector is a yellow field with the bird, so clipping it to a circle
@@ -1270,8 +1577,11 @@ private fun splitCodeFences(text: String): List<Pair<Boolean, String>> {
  * Enter inserts a newline; the message is sent only via the send
  * button. The send button is an up arrow on the theme accent
  * (primary); the mic stays next to it as before. Voice input (mic):
- * no engine yet — an honest toast, never a dead button or a fake
- * working state.
+ * the Android system speech recogniser, its result lands in the
+ * composer — real transcription, never a dead button or a fake
+ * working state. The local whisper.cpp engine is not wired yet (see
+ * the Voice page), so the mic does not pretend a local model is
+ * listening.
  */
 @Composable
 private fun Composer(
@@ -1285,6 +1595,7 @@ private fun Composer(
     onRemoveVideo: (Int) -> Unit,
     onRemoveTextFile: (Int) -> Unit,
     fontScale: Float,
+    focusRequester: FocusRequester? = null,
     onSend: () -> Unit,
     onStop: () -> Unit,
     onAttach: () -> Unit,
@@ -1330,7 +1641,8 @@ private fun Composer(
                 TextField(
                     value = input,
                     onValueChange = onInputChange,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth()
+                        .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier),
                     placeholder = { Text(stringResource(R.string.chat_input_hint)) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                     minLines = 3,
@@ -1400,7 +1712,8 @@ private fun Composer(
                 TextField(
                     value = input,
                     onValueChange = onInputChange,
-                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
+                        .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier),
                     placeholder = { Text(stringResource(R.string.chat_input_hint)) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                     maxLines = 5,
@@ -1672,6 +1985,7 @@ private fun AttachmentPanelRow(
     iconRes: Int,
     labelRes: Int,
     onClick: () -> Unit,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1683,11 +1997,15 @@ private fun AttachmentPanelRow(
         Icon(
             painter = painterResource(iconRes),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurface,
+            tint = contentColor,
             modifier = Modifier.size(24.dp),
         )
         Spacer(Modifier.width(16.dp))
-        Text(text = stringResource(labelRes), style = MaterialTheme.typography.bodyLarge)
+        Text(
+            text = stringResource(labelRes),
+            style = MaterialTheme.typography.bodyLarge,
+            color = contentColor,
+        )
     }
 }
 

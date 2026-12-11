@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
+import com.vibelocal.app.core.shortModelName
 import com.vibelocal.app.ui.common.ChipLabel
 import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.InfoBanner
@@ -77,8 +78,9 @@ fun LaunchScreen(
                 Text(
                     text = stringResource(
                         R.string.launch_current_model,
-                        // The engine reports a full path; show the name.
-                        state.loadedModel?.substringAfterLast('/')?.takeIf { it.isNotEmpty() }
+                        // The engine reports a full path; show the
+                        // short name, never the path or full filename.
+                        state.loadedModel?.let { shortModelName(it) }
                             ?: stringResource(R.string.chat_none_loaded),
                     ),
                     style = MaterialTheme.typography.bodySmall,

@@ -135,6 +135,23 @@ fun GeneralPage(state: SettingsUiState, viewModel: SettingsViewModel) {
             }
         }
         item {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_temp_warning_title)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.settings_temp_warning_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = state.tempWarningEnabled,
+                        onCheckedChange = viewModel::setTempWarningEnabled,
+                        colors = vibeSwitchColors(),
+                    )
+                }
+            }
+        }
+        item {
             SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_idle_title)) {
                 Text(stringResource(R.string.settings_idle_body, state.idleTimeoutSecs / 60))
                 Slider(
@@ -592,7 +609,8 @@ fun AttachmentsPage(state: SettingsUiState, viewModel: SettingsViewModel) {
 // ------------------------------------------------------------------- Voice
 
 /**
- * Voice: manage local text-to-speech models.
+ * Voice: manage local text-to-speech models and speech-to-text
+ * models.
  *
  * The format is Piper VITS (.onnx + .onnx.json), discovered in the
  * models folder's `voice/` subfolder. The selected model is stored
@@ -600,13 +618,20 @@ fun AttachmentsPage(state: SettingsUiState, viewModel: SettingsViewModel) {
  * wired yet, so read-aloud today uses the Android system voice and
  * this page says so instead of pretending the Piper model is
  * speaking. See VoiceReader for the exact gap.
+ *
+ * Voice input (the mic) is the mirror image: Whisper GGML `.bin`
+ * models in `voice/stt/`, selected here and stored for the local
+ * whisper.cpp engine, which is NOT wired yet either — the mic
+ * meanwhile uses the Android system speech recogniser, real
+ * transcription, and this page says so.
  */
 @Composable
 fun VoicePage(state: SettingsUiState, viewModel: SettingsViewModel) {
-    // A .onnx dropped into voice/ while the app runs only shows up
-    // when the list is re-read.
+    // A .onnx dropped into voice/ (or a .bin into voice/stt/) while
+    // the app runs only shows up when the list is re-read.
     androidx.compose.runtime.LaunchedEffect(Unit) {
         viewModel.refreshVoiceModels()
+        viewModel.refreshSttModels()
     }
 
     LazyColumn(
@@ -668,6 +693,63 @@ fun VoicePage(state: SettingsUiState, viewModel: SettingsViewModel) {
                             },
                             selected = state.activeVoiceModelPath == model.path,
                             onSelect = { viewModel.setActiveVoiceModel(model.path) },
+                        )
+                    }
+                }
+            }
+        }
+        item {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_voice_stt_engine_title)) {
+                Text(
+                    text = stringResource(R.string.settings_voice_stt_engine_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        item {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_voice_stt_title)) {
+                Text(
+                    text = stringResource(R.string.settings_voice_stt_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.settings_voice_models_folder, state.sttFolderDisplay),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                if (state.sttModels.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.settings_voice_stt_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.settings_voice_stt_empty_body,
+                            state.sttFolderDisplay,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    // "No speech-to-text model": the mic uses the
+                    // system recogniser, and the local engine (when
+                    // it lands) has nothing to load.
+                    VoiceModelRow(
+                        name = stringResource(R.string.settings_voice_stt_none),
+                        subtitle = stringResource(R.string.settings_voice_stt_none_body),
+                        selected = state.activeSttModelPath == null,
+                        onSelect = { viewModel.setActiveSttModel(null) },
+                    )
+                    for (model in state.sttModels) {
+                        VoiceModelRow(
+                            name = model.name,
+                            subtitle = stringResource(R.string.settings_voice_ready),
+                            selected = state.activeSttModelPath == model.path,
+                            onSelect = { viewModel.setActiveSttModel(model.path) },
                         )
                     }
                 }

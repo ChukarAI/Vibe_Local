@@ -34,6 +34,7 @@ import android.widget.Toast
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
+import com.vibelocal.app.core.shortModelName
 import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.KeyValueRow
@@ -455,8 +456,9 @@ private fun ApiCurrentModel(state: ApiServerUiState, modifier: Modifier = Modifi
                 )
             } else {
                 SectionCard(title = stringResource(R.string.api_loaded_model)) {
-                    // The engine reports a full path; show the name.
-                    Text(loaded.substringAfterLast('/').ifEmpty { loaded })
+                    // The engine reports a full path; show the short
+                    // name, never the path or full filename.
+                    Text(shortModelName(loaded))
                 }
             }
         }

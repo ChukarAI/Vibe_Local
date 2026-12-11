@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -97,6 +98,15 @@ internal fun ChatHistoryThreadRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            // A branched chat shows the branch icon next to its name.
+            if (session.branchedFrom != null) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_git_branch),
+                    contentDescription = stringResource(R.string.drawer_branched),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
         DropdownMenu(
             expanded = menuExpanded,

@@ -16,6 +16,8 @@ import com.vibelocal.app.core.ChatRoles
 import com.vibelocal.app.core.LanWorkerController
 import com.vibelocal.app.core.ModelFile
 import com.vibelocal.app.core.ServerStatus
+import com.vibelocal.app.core.ThermalGovernor
+import com.vibelocal.app.core.shortModelName
 import com.vibelocal.app.data.AvatarSize
 import com.vibelocal.app.data.ChatFontSize
 import com.vibelocal.app.data.ChatHistoryStore
@@ -24,6 +26,7 @@ import com.vibelocal.app.data.ChatSessionMeta
 import com.vibelocal.app.data.DataDirManager
 import com.vibelocal.app.data.GenerationSettings
 import com.vibelocal.app.data.Pal
+import com.vibelocal.app.data.TemperatureUnit
 import com.vibelocal.app.util.imageToDataUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -59,6 +62,13 @@ data class ChatUiState(
     val stripThink: Boolean = true,
     val status: ServerStatus? = null,
     val models: List<ModelFile> = emptyList(),
+    /**
+     * Maker names from the GGUF `general.organization` metadata, keyed
+     * by model path. Loaded lazily when the picker sheet opens; a
+     * path missing here means the maker is unknown (never invented)
+     * or the native engine is unavailable.
+     */
+    val makers: Map<String, String?> = emptyMap(),
     /** Where the models list above was read from — shown in the picker sheet when it is empty. */
     val modelsFolder: DataDirManager.ModelsFolderInfo? = null,
     val selectedPath: String? = null,
@@ -111,19 +121,25 @@ data class ChatUiState(
     val avatarSize: AvatarSize = AvatarSize.MEDIUM,
     /** Chat font size in sp (Settings → Appearance). */
     val chatFontSizeSp: Float = ChatFontSize.MEDIUM.bodySp,
+    /** Temperature warning in chat (Settings → General, default ON). */
+    val tempWarningEnabled: Boolean = true,
+    /** Temperature display unit (Settings → Interface). */
+    val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
 ) {
     /**
-     * Name shown to the user for the loaded model: the clean name of
-     * the loaded file when it is in the models list, else the basename
-     * of the path the engine reports. The engine's `loaded_model` is
-     * a full filesystem path — it must never be shown raw as the model
-     * name. Null when nothing is loaded.
+     * Short name shown to the user for the loaded model: the short
+     * name of the loaded file when it is in the models list, else the
+     * short name of the basename of the path the engine reports. The
+     * engine's `loaded_model` is a full filesystem path — it must
+     * never be shown raw as the model name. Null when nothing is loaded.
      */
     val loadedDisplayName: String?
         get() {
             val loaded = status?.loadedModel ?: return null
             return models.firstOrNull { it.path == loaded }?.name
+                ?.let(::shortModelName)
                 ?: loaded.substringAfterLast('/').takeIf { it.isNotEmpty() }
+                    ?.let(::shortModelName)
                 ?: loaded
         }
 }
@@ -144,6 +160,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             showMemoryUsage = container.prefs.showMemoryUsage,
             avatarSize = container.prefs.avatarSize,
             chatFontSizeSp = container.prefs.chatFontSizeSp,
+            tempWarningEnabled = container.prefs.tempWarningEnabled,
+            temperatureUnit = container.prefs.temperatureUnit,
         ),
     )
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
@@ -154,6 +172,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     /** Whether a reply is being read aloud right now. */
     val speaking: StateFlow<Boolean> = container.voiceReader.speaking
+
+    /** Live thermal state (5 s poll): the temperature warning reads it. */
+    val thermalState: StateFlow<ThermalGovernor.ThermalState> = container.thermalGovernor.state
 
     private var sendJob: Job? = null
 
@@ -227,6 +248,34 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /**
+     * Maker names for the picker sheet, from each file's GGUF
+     * `general.organization` metadata via the native inspector. A
+     * model whose file has no maker (or cannot be inspected — native
+     * engine unavailable, SAF-only path) simply stays absent from
+     * the map, and the sheet omits the maker line rather than
+     * inventing one. Only the header is read, so this stays fast.
+     */
+    fun refreshModelMakers() {
+        val models = _state.value.models
+        if (models.isEmpty()) return
+        viewModelScope.launch {
+            val makers = mutableMapOf<String, String?>()
+            for (model in models) {
+                val org = container.repository.inspectGguf(model.path)
+                    .getOrNull()
+                    ?.let { json ->
+                        json.optString("organization").takeIf { it.isNotBlank() }
+                            ?: json.optJSONObject("kv")
+                                ?.optString("general.organization")
+                                ?.takeIf { it.isNotBlank() }
+                    }
+                if (org != null) makers[model.path] = org
+            }
+            _state.update { it.copy(makers = makers) }
+        }
+    }
+
+    /**
      * Re-reads the settings another screen may have changed (strip-think,
      * model defaults, draft model, RAM chip). Called when the chat screen
      * comes into view; this ViewModel otherwise holds the values it read
@@ -247,8 +296,16 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 voiceAutoRead = container.prefs.voiceAutoRead,
                 avatarSize = container.prefs.avatarSize,
                 chatFontSizeSp = container.prefs.chatFontSizeSp,
+                tempWarningEnabled = container.prefs.tempWarningEnabled,
+                temperatureUnit = container.prefs.temperatureUnit,
             )
         }
+    }
+
+    /** Temperature warning toggle (Settings → General). */
+    fun setTempWarningEnabled(value: Boolean) {
+        container.prefs.tempWarningEnabled = value
+        _state.update { it.copy(tempWarningEnabled = value) }
     }
 
     private suspend fun refreshStatus() {
@@ -972,6 +1029,48 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             val session = container.chatHistory.load(id) ?: return@launch
             container.chatHistory.save(session.copy(archived = false))
             refreshSessions()
+        }
+    }
+
+    /**
+     * Branches the current chat from the message at [index]: a new
+     * session carrying the history up to and including that message,
+     * marked with [ChatSession.branchedFrom] so the drawer shows the
+     * branch icon. The original chat is untouched. The branch starts
+     * unpinned with the same pal/system prompt/generation settings,
+     * so the next reply continues from exactly that point.
+     */
+    fun branchFrom(index: Int) {
+        val s = _state.value
+        if (index !in s.messages.indices || s.sending) return
+        val currentId = s.currentSessionId ?: return
+        val branchMessages = s.messages.subList(0, index + 1).filter { !it.isError }
+        val now = System.currentTimeMillis()
+        // An unnamed chat branches under its derived title, not
+        // "New chat (branch)" — the same derivation persistCurrent
+        // uses for the original.
+        val baseTitle =
+            if (s.sessionTitle == container.appContext.getString(R.string.chat_new)) {
+                ChatHistoryStore.deriveTitle(branchMessages)
+            } else {
+                s.sessionTitle
+            }
+        val branch = ChatSession(
+            id = container.chatHistory.newId(),
+            title = "$baseTitle (branch)",
+            createdAtMs = now,
+            updatedAtMs = now,
+            pinned = false,
+            branchedFrom = currentId,
+            palId = s.activePal?.id,
+            systemPrompt = s.systemPrompt,
+            generation = s.generation,
+            messages = branchMessages,
+        )
+        viewModelScope.launch {
+            container.chatHistory.save(branch)
+            refreshSessions()
+            openSession(branch.id)
         }
     }
 

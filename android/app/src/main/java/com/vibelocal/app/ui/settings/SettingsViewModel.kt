@@ -19,6 +19,7 @@ import com.vibelocal.app.data.AvatarSize
 import com.vibelocal.app.data.ChatFontSize
 import com.vibelocal.app.data.DataDirManager
 import com.vibelocal.app.data.GenerationSettings
+import com.vibelocal.app.data.SttModel
 import com.vibelocal.app.data.TemperatureUnit
 import com.vibelocal.app.data.ThemeMode
 import com.vibelocal.app.data.VoiceModel
@@ -79,6 +80,14 @@ data class SettingsUiState(
     val voiceAutoRead: Boolean = false,
     /** Display path of the `voice/` subfolder. */
     val voiceFolderDisplay: String = "",
+    /** Whisper GGML models found in the models folder's `voice/stt/` subfolder. */
+    val sttModels: List<SttModel> = emptyList(),
+    /** Selected speech-to-text model path (null = none). */
+    val activeSttModelPath: String? = null,
+    /** Display path of the `voice/stt/` subfolder. */
+    val sttFolderDisplay: String = "",
+    /** Temperature warning in chat (Settings → General, default ON). */
+    val tempWarningEnabled: Boolean = true,
     /** Assistant avatar size (Settings → Appearance). */
     val avatarSize: AvatarSize = AvatarSize.MEDIUM,
     /** Chat font size in sp (Settings → Appearance). */
@@ -125,6 +134,10 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             activeVoiceModelPath = container.prefs.activeVoiceModelPath,
             voiceAutoRead = container.prefs.voiceAutoRead,
             voiceFolderDisplay = container.dataDirs.categoryDisplayPath(DataDirManager.ModelCategory.VOICE),
+            sttModels = container.dataDirs.listSttModels(),
+            activeSttModelPath = container.prefs.activeSttModelPath,
+            sttFolderDisplay = container.dataDirs.sttDisplayPath(),
+            tempWarningEnabled = container.prefs.tempWarningEnabled,
             avatarSize = container.prefs.avatarSize,
             chatFontSizeSp = container.prefs.chatFontSizeSp,
         ),
@@ -252,6 +265,23 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun setActiveVoiceModel(path: String?) {
         container.prefs.activeVoiceModelPath = path
         _state.update { it.copy(activeVoiceModelPath = path) }
+    }
+
+    /** Re-reads the STT models (a .bin dropped into voice/stt/ appears). */
+    fun refreshSttModels() {
+        _state.update { it.copy(sttModels = container.dataDirs.listSttModels()) }
+    }
+
+    /** Selects the speech-to-text model the local engine will use when it lands. */
+    fun setActiveSttModel(path: String?) {
+        container.prefs.activeSttModelPath = path
+        _state.update { it.copy(activeSttModelPath = path) }
+    }
+
+    /** Temperature warning in chat (Settings → General). */
+    fun setTempWarningEnabled(value: Boolean) {
+        container.prefs.tempWarningEnabled = value
+        _state.update { it.copy(tempWarningEnabled = value) }
     }
 
     /** Read each assistant reply aloud automatically when it arrives. */
