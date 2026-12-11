@@ -86,6 +86,10 @@ pub struct GgufInfo {
     pub metadata_kv_count: u64,
     pub architecture: String,
     pub name: String,
+    /// Maker from `general.organization` (e.g. "LiquidAI"), when the
+    /// file carries it. None when the key is absent — the UI shows no
+    /// maker then, never an invented one.
+    pub organization: Option<String>,
     pub quant: String,
     pub file_type: Option<u32>,
     pub context_length: Option<u64>,
@@ -308,6 +312,10 @@ pub fn parse_reader<R: Read>(read: R) -> anyhow::Result<GgufInfo> {
         .and_then(GgufValue::as_str)
         .unwrap_or("")
         .to_string();
+    let organization = kv
+        .get("general.organization")
+        .and_then(GgufValue::as_str)
+        .map(|s| s.to_string());
     let file_type = get("general.file_type").map(|v| v as u32);
     let quant = file_type
         .map(file_type_to_quant)
@@ -362,6 +370,7 @@ pub fn parse_reader<R: Read>(read: R) -> anyhow::Result<GgufInfo> {
         metadata_kv_count,
         architecture,
         name,
+        organization,
         quant,
         file_type,
         context_length,
@@ -431,6 +440,12 @@ mod tests {
                 let mut v = (s.len() as u64).to_le_bytes().to_vec();
                 v.extend_from_slice(s);
                 ("general.name", 8, v)
+            },
+            {
+                let s = b"LiquidAI";
+                let mut v = (s.len() as u64).to_le_bytes().to_vec();
+                v.extend_from_slice(s);
+                ("general.organization", 8, v)
             },
             ("general.file_type", 4, 15u32.to_le_bytes().to_vec()), // Q4_K_M
             ("qwen2.context_length", 4, 32768u32.to_le_bytes().to_vec()),
@@ -514,6 +529,7 @@ mod tests {
         assert_eq!(info.tensor_count, 2);
         assert_eq!(info.architecture, "qwen2");
         assert_eq!(info.name, "Test Model");
+        assert_eq!(info.organization.as_deref(), Some("LiquidAI"));
         assert_eq!(info.quant, "Q4_K_M");
         assert_eq!(info.context_length, Some(32768));
         assert_eq!(info.block_count, Some(28));
