@@ -1425,6 +1425,11 @@ private fun AccentColorRow(
     ) {
         for (color in AccentColor.entries) {
             val isSelected = color == selected
+            // accentName is @Composable (stringResource), so it cannot
+            // run inside the semantics {} lambda — resolve it here, in
+            // the FlowRow's composable content, and pass the plain
+            // string in.
+            val description = accentName(color)
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -1447,7 +1452,7 @@ private fun AccentColorRow(
                         onClick = { onSelect(color) },
                         role = Role.RadioButton,
                     )
-                    .semantics { contentDescription = accentName(color) },
+                    .semantics { contentDescription = description },
             ) {
                 if (isSelected) {
                     Icon(
