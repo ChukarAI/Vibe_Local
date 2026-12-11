@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -39,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -1024,6 +1026,7 @@ fun InterfacePage(
  *   reply with a trailing `[react:<emoji>]` marker; missing or
  *   malformed markers never show a reaction).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReactionSection(state: SettingsUiState, viewModel: SettingsViewModel) {
     SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_reactions_title)) {
@@ -1350,7 +1353,7 @@ private fun FontSizeSlider(
             val snapped = value.roundToInt().coerceIn(stops.indices)
             onPreview(stops[snapped].bodySp)
         },
-        valueRange = 0f to (stops.size - 1).toFloat(),
+        valueRange = 0f..(stops.size - 1).toFloat(),
         steps = stops.size - 2,
         onValueChangeFinished = { onSettled(ChatFontSize.nearest(bodySp).bodySp) },
     )

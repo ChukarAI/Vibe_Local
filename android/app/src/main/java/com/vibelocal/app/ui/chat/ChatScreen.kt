@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.infiniteRepeatable
@@ -27,6 +28,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -101,10 +103,13 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -283,7 +288,7 @@ fun ChatScreen(
     // payload has no reply-reference field, so the quote rides in the
     // message text the model sees; the reference is also stored on the
     // sent message so its bubble can render the header + quote card.
-    var replyTarget by rememberSaveable(saver = replyReferenceSaver) {
+    var replyTarget by rememberSaveable(stateSaver = replyReferenceSaver) {
         mutableStateOf<ReplyReference?>(null)
     }
     val composerFocus = remember { FocusRequester() }
@@ -1092,6 +1097,11 @@ private fun MessageBubble(
     val swipeEdgeGuardPx = with(density) { 40.dp.toPx() }
     var bubbleWindowX by remember { mutableFloatStateOf(Float.NaN) }
     val swipeOffset = remember { Animatable(0f) }
+    // Animatable.snapTo/animateTo are suspending member calls, which the
+    // pointer-input restricted scope forbids — the gesture detector runs
+    // them on the bubble's coroutine scope instead (same frame, same
+    // values; only the call site moves).
+    val gestureScope = rememberCoroutineScope()
     val currentOnReply by rememberUpdatedState(onReply)
     // Bubble form — the grouped-bubble rule (see the doc comment):
     // - the meeting corner (top, facing the previous same-side bubble)
@@ -1275,7 +1285,7 @@ private fun MessageBubble(
                                         tracker.addPosition(change.uptimeMillis, change.position)
                                         offset = (offset + change.positionChange().x)
                                             .coerceIn(0f, swipeTriggerPx)
-                                        swipeOffset.snapTo(offset)
+                                        gestureScope.launch { swipeOffset.snapTo(offset) }
                                         change.consume()
                                     }
                                     val velocity = tracker.calculateVelocity().x
@@ -1284,10 +1294,12 @@ private fun MessageBubble(
                                     ) {
                                         currentOnReply()
                                     }
-                                    swipeOffset.animateTo(
-                                        0f,
-                                        spring(stiffness = Spring.StiffnessMediumLow),
-                                    )
+                                    gestureScope.launch {
+                                        swipeOffset.animateTo(
+                                            0f,
+                                            spring(stiffness = Spring.StiffnessMediumLow),
+                                        )
+                                    }
                                 }
                             }
                             .onGloballyPositioned { bubbleWindowX = it.positionInWindow().x }
@@ -1692,7 +1704,6 @@ private fun ReplyChip(
  * row — every action does something real.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable
 /**
  * Quick-reaction row (Telegram-style pill): the 7 fixed emoji in
  * [quickRowOrder] plus a "+" that opens the full picker. Tapping an
@@ -1783,6 +1794,7 @@ private fun QuickReactionRow(
  * the raw character, and the UI promises nothing about whether the
  * model understands it.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EmojiPickerSheet(
     skinTone: Int,
@@ -1840,6 +1852,8 @@ private fun EmojiPickerSheet(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 private fun MessageActionsSheet(
     isUser: Boolean,
     isError: Boolean,
@@ -2700,6 +2714,7 @@ private fun AttachmentPanelRow(
  * horizontal fill bar with the numbers underneath. Nothing here is a
  * dead row — every action does something real.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MoreMenu(
     speaking: Boolean,

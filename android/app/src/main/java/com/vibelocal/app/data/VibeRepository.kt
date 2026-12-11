@@ -4,6 +4,7 @@ import android.content.Context
 import com.vibelocal.app.R
 import com.vibelocal.app.core.BridgeResult
 import com.vibelocal.app.core.ChatMessage
+import com.vibelocal.app.core.ChatReplyStats
 import com.vibelocal.app.core.HardwareInfo
 import com.vibelocal.app.core.LeaderboardData
 import com.vibelocal.app.core.ModelFile
@@ -14,6 +15,7 @@ import com.vibelocal.app.core.ServerStatus
 import com.vibelocal.app.core.VibeBenchResult
 import com.vibelocal.app.core.buildMessagesArray
 import com.vibelocal.app.core.extractChatContent
+import com.vibelocal.app.core.parseChatReply
 import com.vibelocal.app.util.DeviceProfile
 import com.vibelocal.app.util.NetUtils
 import kotlinx.coroutines.Dispatchers

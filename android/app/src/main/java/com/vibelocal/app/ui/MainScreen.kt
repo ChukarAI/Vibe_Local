@@ -76,6 +76,8 @@ import com.vibelocal.app.VibeLocalApp
 import com.vibelocal.app.core.ThermalGovernor
 import com.vibelocal.app.data.ChatSessionMeta
 import com.vibelocal.app.data.TemperatureUnit
+import com.vibelocal.app.data.convert
+import com.vibelocal.app.data.format
 import com.vibelocal.app.ui.api.ApiServerScreen
 import com.vibelocal.app.ui.api.ApiServerViewModel
 import com.vibelocal.app.ui.chat.ChatScreen
