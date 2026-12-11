@@ -33,13 +33,31 @@ val RefPrimaryForegroundLight = Color(0xFFFAFAFA)
 val RefSecondaryLight = Color(0xFFF5F5F5)
 val RefSecondaryForegroundLight = Color(0xFF171717)
 val RefMutedLight = Color(0xFFF5F5F5)
-val RefMutedForegroundLight = Color(0xFF737373)
+/**
+ * Muted foreground, light. The parity spec's #737373 fails 4.5:1 on
+ * the container surfaces muted text actually sits on (4.35:1 on
+ * #F5F5F5 surfaceContainerHigh — bottom sheets, assistant bubbles —
+ * 3.76:1 on #E5E5E5 surfaceContainerHighest), so the UI audit round
+ * darkened it to #616161: 6.19:1 on white, 5.68:1 on #F5F5F5,
+ * 4.92:1 on #E5E5E5. Still visibly muted against onSurface #0A0A0A.
+ * The dark token #B7B7B7 already passes everywhere (worst 6.30:1
+ * on #333333) and is unchanged.
+ */
+val RefMutedForegroundLight = Color(0xFF616161)
 val RefAccentLight = Color(0xFFF5F5F5)
 val RefAccentForegroundLight = Color(0xFF171717)
 /** oklch(0.577 0.245 27.325), gamut-mapped. */
 val RefDestructiveLight = Color(0xFFE40016)
 val RefDestructiveForegroundLight = Color(0xFFFFFFFF)
-val RefBorderLight = Color(0xFFE5E5E5)
+/**
+ * Border / outline, light. The parity spec's #E5E5E5 is 1.26:1
+ * against white — invisible as a text-field boundary (WCAG 1.4.11
+ * needs 3:1 for input boundaries), so the UI audit round reuses the
+ * old muted value #737373: 4.74:1 on white, 4.35:1 on #F5F5F5.
+ * Dividers keep their own fainter token (outlineVariant #F5F5F5) and
+ * are unaffected.
+ */
+val RefBorderLight = Color(0xFF737373)
 val RefInputLight = Color(0xFFE5E5E5)
 val RefRingLight = Color(0xFFA1A1A1)
 /** Custom `--app-primary` token: oklch(0.55 0 0). */
@@ -63,8 +81,13 @@ val RefAccentForegroundDark = Color(0xFFFAFAFA)
 /** oklch(0.704 0.191 22.216), gamut-mapped. */
 val RefDestructiveDark = Color(0xFFFF6568)
 val RefDestructiveForegroundDark = Color(0xFF171717)
-/** Dark `--border` / `--sidebar-border`: white at 14% over the surface. */
-val RefBorderDark = Color.White.copy(alpha = 0.14f)
+/** Dark `--border` / `--sidebar-border`: white at 38% over the surface.
+ * The spec's 14% is 1.51:1 against #171717 — invisible as a text-field
+ * boundary (WCAG 1.4.11 needs 3:1); 38% measures 3.57:1 on #171717,
+ * 3.57:1 on #121212, 3.43:1 on #262626 and 3.24:1 on #333333, so the
+ * outline stays visible on every dark surface. Dividers keep their
+ * own fainter token (outlineVariant, white 10%) and are unaffected. */
+val RefBorderDark = Color.White.copy(alpha = 0.38f)
 /** Dark `--input`: white at 18% over the surface. */
 val RefInputDark = Color.White.copy(alpha = 0.18f)
 val RefRingDark = Color(0xFFA4A4A4)
@@ -115,6 +138,17 @@ val StatusOkLight = Color(0xFF15803D)
 val StatusOkDark = Color(0xFF4ADE80)
 val StatusWarningLight = Color(0xFF92400E)
 val StatusWarningDark = Color(0xFFFBBF24)
+
+// ------------------------------------------------- grid shard identity
+/** Categorical shard colours (Grid node identity, not the theme).
+ * The old violet entry is replaced by pink — the six banned hexes
+ * appear nowhere. Data-series colours, like the chart palette above:
+ * they identify nodes, never UI chrome, so they live here as named
+ * tokens instead of hex literals in the screen. */
+val ShardPalette = listOf(
+    Color(0xFFDB2777), Color(0xFF22D3EE), Color(0xFF3DDC97), Color(0xFFFFB454),
+    Color(0xFFF472B6), Color(0xFF60A5FA), Color(0xFFFF5470), Color(0xFFA3E635),
+)
 
 // ------------------------------------------------------------ brand
 /** Vibe Local brand yellow — logo / brand moments only, never a button. */

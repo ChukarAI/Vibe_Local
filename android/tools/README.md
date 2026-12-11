@@ -3,7 +3,7 @@
 Converter: `convert-keyline.py` (stdlib only, Python 3).
 
 ```sh
-# From the Vibe_Local repo root; converts all 108 spec icons:
+# From the Vibe_Local repo root; converts all 119 spec icons:
 python3 android/tools/convert-keyline.py
 
 # Convert a subset, or print the name mapping:
@@ -20,7 +20,7 @@ become underscores (`message-square` -> `ic_keyline_message_square.xml`).
 - `path d` is copied verbatim into `android:pathData`; every path is
   validated token by token (command set, argument counts) before writing.
 - `circle`/`rect`/`line`/`polyline`/`polygon` are rewritten as equivalent
-  path data (the current 108 icons use only `<path>`, but the mapping is
+  path data (the current 119 icons use only `<path>`, but the mapping is
   implemented and tested by the same code path). Anything else is a hard
   error: the script never silently drops a subpath.
 - Stroke is preserved: width 2, round caps, round joins. A source file
@@ -69,12 +69,12 @@ GAP resolutions, exactly as the spec directs:
 
 Both members of the spec's "or" pairs are converted: `send` +
 `send-horizontal`, `square` + `circle-stop`, `list-sort` +
-`arrow-up-down`. Full list: `convert-keyline.py --list` (108 names).
+`arrow-up-down`. Full list: `convert-keyline.py --list` (119 names).
 
 ## Verification
 
 ```sh
-python3 android/tools/convert-keyline.py   # 108/108, exits non-zero on any failure
+python3 android/tools/convert-keyline.py   # 119/119, exits non-zero on any failure
 ~/Android/Sdk/build-tools/34.0.0/aapt2 compile -o /tmp/vdout.zip \
     android/app/src/main/res/drawable/ic_keyline_*.xml
 ```

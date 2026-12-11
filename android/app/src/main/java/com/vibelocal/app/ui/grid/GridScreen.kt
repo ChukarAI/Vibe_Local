@@ -53,16 +53,11 @@ import com.vibelocal.app.ui.common.ErrorBanner
 import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.BackTopBar
 import com.vibelocal.app.ui.common.SectionCard
+import com.vibelocal.app.ui.theme.LocalVibeDark
+import com.vibelocal.app.ui.theme.ShardPalette
 import com.vibelocal.app.ui.theme.chartColors
 import com.vibelocal.app.ui.theme.statusOkColor
 import com.vibelocal.app.ui.theme.statusWarningColor
-
-// Categorical shard colours (node identity, not the theme). The old violet
-// entry is replaced by pink — the six banned hexes appear nowhere.
-private val shardPalette = listOf(
-    Color(0xFFDB2777), Color(0xFF22D3EE), Color(0xFF3DDC97), Color(0xFFFFB454),
-    Color(0xFFF472B6), Color(0xFF60A5FA), Color(0xFFFF5470), Color(0xFFA3E635),
-)
 
 @Composable
 fun GridScreen(vm: GridViewModel, onBack: () -> Unit) {
@@ -197,7 +192,7 @@ private fun WorkerCard(state: GridUiState, vm: GridViewModel) {
                 FilterChip(
                     selected = label in state.capabilities,
                     onClick = { vm.toggleCapability(label) },
-                    label = { Text(label, fontSize = 11.sp) },
+                    label = { Text(label, fontSize = 12.sp) },
                 )
             }
         }
@@ -283,10 +278,22 @@ private fun FleetCard(state: GridUiState) {
 
 @Composable
 private fun GuardBadge(text: String, color: Color) {
+    // The text sits on a 14% tint of itself. In the light theme the
+    // tinted background pulls the full-strength colour below 4.5:1
+    // (error 3.78, muted 3.98, ok 4.14, yellow primary 4.09), so the
+    // text is darkened 15% toward black there — worst pair 4.93:1.
+    // Dark pairs pass as-is (worst 4.56:1) and are left alone.
+    // 12 sp Medium: the old 10 sp sat below the app's 12 sp UI floor.
+    val textColor = if (LocalVibeDark.current) {
+        color
+    } else {
+        Color(color.red * 0.85f, color.green * 0.85f, color.blue * 0.85f)
+    }
     Text(
         text,
-        fontSize = 10.sp,
-        color = color,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        color = textColor,
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
             .background(color.copy(alpha = 0.14f))
@@ -345,7 +352,7 @@ private fun PlannerCard(state: GridUiState, vm: GridViewModel) {
             val colorOf = remember(plan) {
                 val map = mutableMapOf<String, Color>()
                 plan.shards.forEach { s ->
-                    map.getOrPut(s.nodeId) { shardPalette[map.size % shardPalette.size] }
+                    map.getOrPut(s.nodeId) { ShardPalette[map.size % ShardPalette.size] }
                 }
                 map
             }
@@ -377,7 +384,7 @@ private fun PlannerCard(state: GridUiState, vm: GridViewModel) {
                         Text(s.nodeName, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
                         Text(
                             "experts ${s.expertStart}..${s.expertEnd} · ${s.sizeMb.toInt()} MB",
-                            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     GuardBadge(
@@ -431,7 +438,7 @@ private fun JobsCard(state: GridUiState, vm: GridViewModel) {
         state.jobs.forEach { j ->
             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${j.id} · ${j.kind}${if (j.replicate) " ×2" else ""}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text("${j.id} · ${j.kind}${if (j.replicate) " ×2" else ""}", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.width(8.dp))
                     GuardBadge(
                         j.status,
@@ -452,7 +459,7 @@ private fun JobsCard(state: GridUiState, vm: GridViewModel) {
                         (if (j.etaSeconds > 0) " · ETA ${j.etaSeconds}s" else "") +
                         (if (j.waiting.isNotEmpty()) " · ${j.waiting}" else "") +
                         (if (j.error.isNotEmpty()) " · ${j.error}" else ""),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (j.status == "queued" || j.status == "running") {

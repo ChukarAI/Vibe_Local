@@ -1958,13 +1958,16 @@ private fun AttachmentThumb(
                 contentAlignment = Alignment.Center,
                 content = content,
             )
+            // Remove target is 28 dp (WCAG 2.5.8 needs 24 dp minimum;
+            // the old 20 dp circle failed it) with a 16 dp glyph — the
+            // keyline sheet forbids scaling a 24-grid icon below 16 dp.
             Surface(
                 onClick = onRemove,
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surface,
                 shadowElevation = 2.dp,
                 modifier = Modifier
-                    .size(20.dp)
+                    .size(28.dp)
                     .align(Alignment.TopEnd)
                     .offset(x = 4.dp, y = (-4).dp),
             ) {
@@ -1973,14 +1976,14 @@ private fun AttachmentThumb(
                         painter = painterResource(R.drawable.ic_keyline_x),
                         contentDescription = stringResource(R.string.chat_remove_attachment),
                         tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(12.dp),
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
         }
         Text(
             text = label,
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

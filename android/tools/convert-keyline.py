@@ -63,7 +63,7 @@ Colour decision (verified against the app's Compose Icon usage, not guessed):
   sites for selected/unselected states: the attribute does not pick up
   NavigationBarItem's LocalContentColor.
 
-Filled dots: 18 of the 108 icons contain a ``fill="currentColor"`` /
+Filled dots: 20 of the 119 icons contain a ``fill="currentColor"`` /
 ``stroke="none"`` path (the set's dot ladder: a sub-1px dot cannot be a
 2px stroke, so small dots are drawn filled). Those paths become
 ``android:fillColor`` paths with no stroke attributes; ``fill-rule="evenodd"``
@@ -82,13 +82,15 @@ exactly as the spec directs):
   "or" alternatives named in the spec are converted as well, because the
   spec lists both as verified: send + send-horizontal, square + circle-stop,
   list-sort + arrow-up-down.
-The full converted set is ICONS below (117 names: the 108-name spec set,
+The full converted set is ICONS below (119 names: the 108-name spec set,
 + chevron-right added in Wave C Job 2 for settings navigation rows,
 + bluetooth + circuit-board added in Wave J for the System Monitor,
 + menu + volume-x added in the Wave M follow-up for the chat top bar,
 + arrow-up + camera + video added in the Voice round for the composer's
-send button and the attachment panel — same Keyline stroke source,
-same style lock). The spec's inventory counts
+send button and the attachment panel — same Keyline stroke source, same
+style lock — + more-horizontal added in the UI audit round (the drawable
+existed and ChatScreen used it, but the name was never listed here, so
+the inventory count was wrong). The spec's inventory counts
 every name once; this script is the record of which names that is.
 """
 
@@ -113,7 +115,7 @@ ICONS = sorted(
     folder-tree gauge git-branch globe grid-2x2 hard-drive history image image-plus info
     key key-round keyboard list list-filter list-nested list-sort
     loader-circle maximize menu message message-sparkles message-square
-    message-square-plus mic mic-off monitor moon more-vertical package
+    message-square-plus mic mic-off monitor moon more-horizontal more-vertical package
     panel-left paperclip pause pen pen-line pin play plug plug-zap plus
     puzzle refresh-cw rocket rotate-ccw router scan scan-search search send
     send-horizontal server server-off settings share shield shield-alert

@@ -142,7 +142,7 @@ fun AppLogList(
                 text = line,
                 color = color,
                 fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
