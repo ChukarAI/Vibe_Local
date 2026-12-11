@@ -67,6 +67,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -158,7 +160,9 @@ import com.vibelocal.app.ui.common.CircleIconButton
 import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.PalColorDot
 import com.vibelocal.app.ui.common.SectionCard
+import com.vibelocal.app.ui.common.VibeDropdownMenu
 import com.vibelocal.app.ui.theme.PoppinsBody
+import com.vibelocal.app.ui.theme.hairlineColor
 
 
 /** Warn at 40 °C — below the native governor's 42 °C throttle and
@@ -345,7 +349,7 @@ fun ChatScreen(
 
     // Attachment panel (Camera / Photos / Videos / Files): the + button
     // opens the panel first, never a picker directly.
-    var attachPanel by remember { mutableStateOf(false) }
+    var attachMenu by remember { mutableStateOf(false) }
     // More (⋯) menu: the chat-level actions sheet.
     var moreMenu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -480,21 +484,56 @@ fun ChatScreen(
                 onClick = { pickerSheet = true },
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             )
-            // More (⋯): the chat-level actions live in its sheet —
-            // read aloud, auto-read, export, share, context limit.
-            // The old speaker button's read-aloud is the sheet's
-            // "Text to voice" row; nothing is lost. Under it, when
-            // the device is warm, the red thermometer: a warning
-            // only, never a block — tapping it explains what is hot.
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                CircleIconButton(
-                    iconRes = R.drawable.ic_keyline_more_horizontal,
-                    contentDescription = stringResource(R.string.chat_more),
-                    onClick = { moreMenu = true },
-                )
-                if (showTempWarning) {
-                    Spacer(Modifier.height(8.dp))
-                    TempWarningButton(onClick = { tempDialog = true })
+            // More (⋯): the chat-level actions live in its dropdown —
+            // a small floating card anchored to this button (photo 2),
+            // not a bottom sheet. Under it, when the device is warm,
+            // the red thermometer: a warning only, never a block —
+            // tapping it explains what is hot.
+            Box {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircleIconButton(
+                        iconRes = R.drawable.ic_keyline_more_horizontal,
+                        contentDescription = stringResource(R.string.chat_more),
+                        onClick = { moreMenu = true },
+                    )
+                    if (showTempWarning) {
+                        Spacer(Modifier.height(8.dp))
+                        TempWarningButton(onClick = { tempDialog = true })
+                    }
+                }
+                if (moreMenu) {
+                    MoreMenu(
+                        speaking = speaking,
+                        autoRead = state.voiceAutoRead,
+                        modelName = state.loadedDisplayName,
+                        contextLimit = state.status?.contextTokens,
+                        contextUsed = state.messages
+                            .lastOrNull { it.role == ChatRoles.ASSISTANT && !it.isError }
+                            ?.promptTokens,
+                        onDismiss = { moreMenu = false },
+                        onReadAloud = {
+                            if (!viewModel.toggleReadAloud()) {
+                                Toast.makeText(
+                                    context,
+                                    R.string.chat_voice_nothing_to_read,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        },
+                        onToggleAutoRead = { viewModel.setVoiceAutoRead(!state.voiceAutoRead) },
+                        onExport = {
+                            moreMenu = false
+                            scope.launch {
+                                val md = viewModel.exportCurrentMarkdown()
+                                pendingExportMarkdown = md
+                                exportFileLauncher.launch(exportFileName(state.sessionTitle))
+                            }
+                        },
+                        onShare = {
+                            moreMenu = false
+                            scope.launch { onShareText(viewModel.exportCurrentMarkdown()) }
+                        },
+                    )
                 }
             }
         }
@@ -720,69 +759,30 @@ fun ChatScreen(
                 replyTarget = null
             },
             onStop = viewModel::stop,
-            onAttach = { attachPanel = true },
-            onVoiceInput = { startVoiceInput() },
-        )
-    }
-
-    if (attachPanel) {
-        AttachmentPanel(
-            onDismiss = { attachPanel = false },
+            onAttach = { attachMenu = true },
+            attachMenu = attachMenu,
+            onAttachMenuDismiss = { attachMenu = false },
             onCamera = {
-                attachPanel = false
+                attachMenu = false
                 cameraPermission.launch(android.Manifest.permission.CAMERA)
             },
             onPhotos = {
-                attachPanel = false
+                attachMenu = false
                 photoPicker.launch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                 )
             },
             onVideos = {
-                attachPanel = false
+                attachMenu = false
                 videoPicker.launch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly),
                 )
             },
             onFiles = {
-                attachPanel = false
+                attachMenu = false
                 filePicker.launch(arrayOf("image/*", "text/*"))
             },
-        )
-    }
-
-    if (moreMenu) {
-        MoreMenu(
-            speaking = speaking,
-            autoRead = state.voiceAutoRead,
-            modelName = state.loadedDisplayName,
-            contextLimit = state.status?.contextTokens,
-            contextUsed = state.messages
-                .lastOrNull { it.role == ChatRoles.ASSISTANT && !it.isError }
-                ?.promptTokens,
-            onDismiss = { moreMenu = false },
-            onReadAloud = {
-                if (!viewModel.toggleReadAloud()) {
-                    Toast.makeText(
-                        context,
-                        R.string.chat_voice_nothing_to_read,
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                }
-            },
-            onToggleAutoRead = { viewModel.setVoiceAutoRead(!state.voiceAutoRead) },
-            onExport = {
-                moreMenu = false
-                scope.launch {
-                    val md = viewModel.exportCurrentMarkdown()
-                    pendingExportMarkdown = md
-                    exportFileLauncher.launch(exportFileName(state.sessionTitle))
-                }
-            },
-            onShare = {
-                moreMenu = false
-                scope.launch { onShareText(viewModel.exportCurrentMarkdown()) }
-            },
+            onVoiceInput = { startVoiceInput() },
         )
     }
 
@@ -969,7 +969,10 @@ private fun ModelPill(label: String, onClick: () -> Unit, modifier: Modifier = M
         modifier = modifier,
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        // Decorative hairline + soft shadow, like the Kimi reference
+        // pill — never the input `outline` (#737373 made this heavy).
+        border = BorderStroke(1.dp, hairlineColor()),
+        shadowElevation = 2.dp,
     ) {
         Text(
             text = label,
@@ -1037,7 +1040,7 @@ private fun MessageBubble(
     onSetReaction: (String?) -> Unit = {},
     onDoubleTapLike: () -> Unit = {},
 ) {
-    var actionsSheet by remember { mutableStateOf(false) }
+    var actionsMenu by remember { mutableStateOf(false) }
     var emojiPicker by remember { mutableStateOf(false) }
     // Double-tap pop: the badge briefly scales up when a double-tap
     // lands (subtle — 1.3 → 1.0 on a medium-low spring; nothing
@@ -1146,12 +1149,16 @@ private fun MessageBubble(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
             ) {
-                // Assistant avatar: our yellow-bird mark, next to the
-                // bubble. Hidden removes it; user messages never have one.
-                if (!isUser && avatarSize != AvatarSize.HIDDEN) {
-                    AssistantAvatar(size = avatarSize.sizeDp)
-                    Spacer(Modifier.width(8.dp))
-                }
+                // No assistant avatar: the app has no avatar any
+                // more (Appearance decision — "we don't need an
+                // avatar"). The avatarSize setting, its plumbing
+                // and [AssistantAvatar] stay in place, inert, so
+                // this is reversible in one line: restore the
+                // condition below. User messages never had one.
+                // if (!isUser && avatarSize != AvatarSize.HIDDEN) {
+                //     AssistantAvatar(size = avatarSize.sizeDp)
+                //     Spacer(Modifier.width(8.dp))
+                // }
                 // Swipe-to-reply arrow, revealed left of the bubble while
                 // it slides right (reference photo 1). The slot grows with
                 // the drag; at rest it is 0 dp wide, so the resting layout
@@ -1220,7 +1227,7 @@ private fun MessageBubble(
                             // before, with no delay.
                             .combinedClickable(
                                 onClick = onToggleDetails,
-                                onLongClick = { actionsSheet = true },
+                                onLongClick = { actionsMenu = true },
                                 onDoubleClick = if (!isUser && doubleTapEnabled) {
                                     {
                                         popKey++
@@ -1332,20 +1339,52 @@ private fun MessageBubble(
                                 )
                             }
                         }
+                        // Long-press actions, as a dropdown anchored
+                        // to this bubble (this Box is the anchor):
+                        // Reply, Copy, Edit (user) / Regenerate
+                        // (assistant), Branch, Delete. Assistant
+                        // messages also get the quick-reaction row
+                        // as the TOP section of the menu; user
+                        // messages do not — the AI reacts to those
+                        // instead.
+                        if (actionsMenu) {
+                            MessageActionsMenu(
+                                isUser = isUser,
+                                isError = message.isError,
+                                showReactions = !isUser && !message.isError,
+                                quickRowOrder = quickRowOrder,
+                                currentReaction = message.reaction,
+                                skinTone = skinTone,
+                                heartColour = heartColour,
+                                onSetReaction = { emoji ->
+                                    actionsMenu = false
+                                    onSetReaction(emoji)
+                                },
+                                onOpenEmojiPicker = { emojiPicker = true },
+                                onDismiss = { actionsMenu = false },
+                                onReply = { actionsMenu = false; onReply() },
+                                onCopy = { actionsMenu = false; onCopy() },
+                                onEdit = { actionsMenu = false; onEdit() },
+                                onRegenerate = { actionsMenu = false; onRegenerate() },
+                                onBranch = { actionsMenu = false; onBranch() },
+                                onDelete = { actionsMenu = false; onDelete() },
+                            )
+                        }
                     }
                     // Reaction badge: one emoji per message — the
                     // user's reaction on an assistant bubble, the AI's
                     // reaction on a user bubble. It tucks against the
                     // bubble's bottom-right corner (8 dp overlap, so
                     // it reads as attached to the bubble, not as a
-                    // separate row). Card surface + outline border in
+                    // separate row). Card surface + hairline border in
                     // both themes; emoji are pictographs, so no text
-                    // contrast applies, but the pill boundary is the
-                    // `outline` token (4.74:1 light, ≥3.24:1 dark).
-                    // Tap re-opens the actions sheet, whose row shows
-                    // the current reaction highlighted; tapping that
-                    // same emoji again removes it. The clickable is
-                    // padded to a 44 dp touch target (WCAG 2.5.8).
+                    // contrast applies. The border is decorative, not
+                    // an input boundary, so it is the hairline, not
+                    // the `outline` token. Tap re-opens the actions
+                    // sheet, whose row shows the current reaction
+                    // highlighted; tapping that same emoji again
+                    // removes it. The clickable is padded to a 44 dp
+                    // touch target (WCAG 2.5.8).
                     val badgeEmoji = if (isUser) message.aiReaction else message.reaction
                     if (badgeEmoji != null) {
                         Row(
@@ -1362,13 +1401,13 @@ private fun MessageBubble(
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
                                     .border(
-                                        BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                        BorderStroke(1.dp, hairlineColor()),
                                         RoundedCornerShape(14.dp),
                                     )
                                     .padding(horizontal = 10.dp, vertical = 10.dp)
                                     .clickable(
                                         onClickLabel = stringResource(R.string.chat_reaction_change),
-                                    ) { actionsSheet = true },
+                                    ) { actionsMenu = true },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
@@ -1397,38 +1436,6 @@ private fun MessageBubble(
             }
         }
         }
-        // Long-press actions, in the same bottom-sheet style as the
-        // more (⋯) menu and the + panel (same card, same rows, same
-        // shadows): Reply, Copy, Edit (user) / Regenerate
-        // (assistant), Branch, Delete. Copy and Delete were the old
-        // menu; Reply and Branch are new; Edit and Regenerate move
-        // here from the old menu unchanged. Assistant messages also
-        // get the quick-reaction row as the TOP section of this
-        // sheet (Telegram-style pill row, 7 fixed + "+"); user
-        // messages do not — the AI reacts to those instead.
-        if (actionsSheet) {
-            MessageActionsSheet(
-                isUser = isUser,
-                isError = message.isError,
-                showReactions = !isUser && !message.isError,
-                quickRowOrder = quickRowOrder,
-                currentReaction = message.reaction,
-                skinTone = skinTone,
-                heartColour = heartColour,
-                onSetReaction = { emoji ->
-                    actionsSheet = false
-                    onSetReaction(emoji)
-                },
-                onOpenEmojiPicker = { emojiPicker = true },
-                onDismiss = { actionsSheet = false },
-                onReply = { actionsSheet = false; onReply() },
-                onCopy = { actionsSheet = false; onCopy() },
-                onEdit = { actionsSheet = false; onEdit() },
-                onRegenerate = { actionsSheet = false; onRegenerate() },
-                onBranch = { actionsSheet = false; onBranch() },
-                onDelete = { actionsSheet = false; onDelete() },
-            )
-        }
         // Full emoji picker ("+" in the quick row): the 7 fixed
         // first, then the broad extra set. Tapping any emoji
         // attaches it and closes both sheets. Only the 7 fixed have
@@ -1439,7 +1446,7 @@ private fun MessageBubble(
                 heartColour = heartColour,
                 onPick = { emoji ->
                     emojiPicker = false
-                    actionsSheet = false
+                    actionsMenu = false
                     onSetReaction(emoji)
                 },
                 onDismiss = { emojiPicker = false },
@@ -1697,21 +1704,16 @@ private fun ReplyChip(
 }
 
 /**
- * The long-press message actions, in the same bottom-sheet style as
- * the more (⋯) menu and the + panel (same card, same rows, same
- * shadows). Rows: Reply, Copy, Edit (user messages) / Regenerate
- * (assistant replies), Branch, Delete (red). Nothing here is a dead
- * row — every action does something real.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-/**
  * Quick-reaction row (Telegram-style pill): the 7 fixed emoji in
  * [quickRowOrder] plus a "+" that opens the full picker. Tapping an
  * emoji attaches it; tapping the one already on the message removes
  * it (the toggle lives in ChatViewModel.setReaction). The current
  * reaction shows with a primaryContainer disc behind it. Each cell
- * is a 44 dp touch target (WCAG 2.5.8 heuristic); 8 × 44 dp = 352 dp
- * fits the 358 dp the sheet has at 390 px wide.
+ * is a 44 dp touch target by default (WCAG 2.5.8 heuristic);
+ * 8 x 44 dp = 352 dp fits the 358 dp the sheet has at 390 px wide.
+ * In the anchored menu `itemSize` is 32 dp instead: 8 x 32 = 256 dp
+ * + padding fits the dropdown's 280 dp cap. Emoji and "+" scale
+ * with the cell (x0.55: 24 dp/sp at 44 dp, 17.6 at 32 dp).
  */
 @Composable
 private fun QuickReactionRow(
@@ -1722,7 +1724,9 @@ private fun QuickReactionRow(
     onSetReaction: (String?) -> Unit,
     onOpenEmojiPicker: () -> Unit,
     modifier: Modifier = Modifier,
+    itemSize: Dp = 44.dp,
 ) {
+    val emojiSize = itemSize * 0.55f
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1739,7 +1743,7 @@ private fun QuickReactionRow(
                 val selected = currentReaction == emoji
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(itemSize)
                         .clip(CircleShape)
                         .background(
                             if (selected) {
@@ -1762,13 +1766,13 @@ private fun QuickReactionRow(
                     Text(
                         text = displayReaction(emoji, skinTone, heartColour),
                         style = MaterialTheme.typography.bodyLarge,
-                        fontSize = 24.sp,
+                        fontSize = emojiSize.value.sp,
                     )
                 }
             }
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(itemSize)
                     .clip(CircleShape)
                     .clickable(
                         onClickLabel = stringResource(R.string.chat_reaction_more),
@@ -1779,7 +1783,7 @@ private fun QuickReactionRow(
                     painter = painterResource(R.drawable.ic_keyline_plus),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(emojiSize),
                 )
             }
         }
@@ -1852,9 +1856,24 @@ private fun EmojiPickerSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Long-press message actions, as a small floating dropdown card
+ * anchored to the pressed bubble (photo 2: rounded, soft shadow,
+ * icon + label rows) — NOT a bottom sheet. The quick-reaction row
+ * sits at the TOP (Telegram-style pill row, 7 fixed + "+"), then
+ * the small muted "Message actions" header, then Reply, Copy,
+ * Edit (user) / Regenerate (assistant), Branch, Delete in red.
+ * Copy and Delete were the old menu; Reply and Branch are new;
+ * Edit and Regenerate moved here from the old menu unchanged.
+ * Assistant messages get the reaction row; user messages do not —
+ * the AI reacts to those instead.
+ *
+ * The row uses 32 dp cells (8 x 32 = 256 dp + padding fits the
+ * dropdown's 280 dp cap). The full emoji picker ("+") stays a
+ * sheet: it is a grid to browse, not a menu.
+ */
 @Composable
-private fun MessageActionsSheet(
+private fun MessageActionsMenu(
     isUser: Boolean,
     isError: Boolean,
     showReactions: Boolean = false,
@@ -1872,21 +1891,15 @@ private fun MessageActionsSheet(
     onBranch: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    ModalBottomSheet(
+    VibeDropdownMenu(
+        expanded = true,
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            // Quick reactions sit above the title: the first thing
-            // a long-press shows on an assistant message is the row
-            // (reference screenshot), the actions follow below it.
-            if (showReactions) {
+        // Quick reactions sit above the title: the first thing
+        // a long-press shows on an assistant message is the row
+        // (reference screenshot), the actions follow below it.
+        if (showReactions) {
+            Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 QuickReactionRow(
                     quickRowOrder = quickRowOrder,
                     currentReaction = currentReaction,
@@ -1894,46 +1907,85 @@ private fun MessageActionsSheet(
                     heartColour = heartColour,
                     onSetReaction = onSetReaction,
                     onOpenEmojiPicker = onOpenEmojiPicker,
-                )
-                Spacer(Modifier.height(8.dp))
-            }
-            Text(
-                text = stringResource(R.string.chat_msg_title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-            AttachmentPanelRow(
-                R.drawable.ic_keyline_message_square,
-                R.string.chat_msg_reply,
-                onReply,
-            )
-            AttachmentPanelRow(R.drawable.ic_keyline_copy, R.string.chat_msg_copy, onCopy)
-            if (isUser) {
-                AttachmentPanelRow(
-                    R.drawable.ic_keyline_pen_line,
-                    R.string.chat_msg_edit,
-                    onEdit,
+                    itemSize = 32.dp,
                 )
             }
-            if (!isUser && !isError) {
-                AttachmentPanelRow(
-                    R.drawable.ic_keyline_refresh_cw,
-                    R.string.chat_msg_regenerate,
-                    onRegenerate,
+        }
+        // Small muted header, like the per-chat menu's date header.
+        Text(
+            text = stringResource(R.string.chat_msg_title),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.chat_msg_reply)) },
+            onClick = onReply,
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_message_square),
+                    contentDescription = null,
                 )
-            }
-            AttachmentPanelRow(
-                R.drawable.ic_keyline_git_branch,
-                R.string.chat_msg_branch,
-                onBranch,
-            )
-            AttachmentPanelRow(
-                R.drawable.ic_keyline_bin,
-                R.string.chat_msg_delete,
-                onDelete,
-                contentColor = MaterialTheme.colorScheme.error,
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.chat_msg_copy)) },
+            onClick = onCopy,
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_copy),
+                    contentDescription = null,
+                )
+            },
+        )
+        if (isUser) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.chat_msg_edit)) },
+                onClick = onEdit,
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_keyline_pen_line),
+                        contentDescription = null,
+                    )
+                },
             )
         }
+        if (!isUser && !isError) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.chat_msg_regenerate)) },
+                onClick = onRegenerate,
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_keyline_refresh_cw),
+                        contentDescription = null,
+                    )
+                },
+            )
+        }
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.chat_msg_branch)) },
+            onClick = onBranch,
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_git_branch),
+                    contentDescription = null,
+                )
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.chat_msg_delete)) },
+            onClick = onDelete,
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_bin),
+                    contentDescription = null,
+                )
+            },
+            colors = MenuDefaults.itemColors(
+                textColor = MaterialTheme.colorScheme.error,
+                leadingIconColor = MaterialTheme.colorScheme.error,
+            ),
+        )
     }
 }
 
@@ -2282,6 +2334,12 @@ private fun Composer(
     onSend: () -> Unit,
     onStop: () -> Unit,
     onAttach: () -> Unit,
+    attachMenu: Boolean = false,
+    onAttachMenuDismiss: () -> Unit = {},
+    onCamera: () -> Unit = {},
+    onPhotos: () -> Unit = {},
+    onVideos: () -> Unit = {},
+    onFiles: () -> Unit = {},
     onVoiceInput: () -> Unit,
 ) {
     val hasAttachments = images.isNotEmpty() || videos.isNotEmpty() || textFiles.isNotEmpty()
@@ -2346,11 +2404,25 @@ private fun Composer(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ComposerCircle(
-                        iconRes = R.drawable.ic_keyline_plus,
-                        contentDescription = stringResource(R.string.chat_attach),
-                        onClick = onAttach,
-                    )
+                    // The + menu is anchored to this circle (the
+                    // Box is the anchor): it opens above the
+                    // composer, like the reference.
+                    Box {
+                        ComposerCircle(
+                            iconRes = R.drawable.ic_keyline_plus,
+                            contentDescription = stringResource(R.string.chat_attach),
+                            onClick = onAttach,
+                        )
+                        if (attachMenu) {
+                            AttachmentMenu(
+                                onDismiss = onAttachMenuDismiss,
+                                onCamera = onCamera,
+                                onPhotos = onPhotos,
+                                onVideos = onVideos,
+                                onFiles = onFiles,
+                            )
+                        }
+                    }
                     Spacer(Modifier.weight(1f))
                     ComposerCircle(
                         iconRes = R.drawable.ic_keyline_mic,
@@ -2396,11 +2468,25 @@ private fun Composer(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ComposerCircle(
-                    iconRes = R.drawable.ic_keyline_plus,
-                    contentDescription = stringResource(R.string.chat_attach),
-                    onClick = onAttach,
-                )
+                // The + menu is anchored to this circle (the Box
+                // is the anchor): it opens above the composer, like
+                // the reference.
+                Box {
+                    ComposerCircle(
+                        iconRes = R.drawable.ic_keyline_plus,
+                        contentDescription = stringResource(R.string.chat_attach),
+                        onClick = onAttach,
+                    )
+                    if (attachMenu) {
+                        AttachmentMenu(
+                            onDismiss = onAttachMenuDismiss,
+                            onCamera = onCamera,
+                            onPhotos = onPhotos,
+                            onVideos = onVideos,
+                            onFiles = onFiles,
+                        )
+                    }
+                }
                 TextField(
                     value = input,
                     onValueChange = onInputChange,
@@ -2640,81 +2726,85 @@ private fun rememberThumbnailBitmap(dataUrl: String): ImageBitmap? {
     return bitmap
 }
 
-/** The + panel: Camera / Photos / Videos / Files, in a bottom sheet.
- * The + button opens this panel first, never a picker directly. */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * The + menu: Camera / Photos / Videos / Files, as a small floating
+ * dropdown card anchored to the + button (photo 2: rounded, soft
+ * shadow, icon + label rows) — NOT a bottom sheet. The composer sits
+ * at the bottom of the screen, so the menu opens ABOVE the button
+ * (the dropdown positions itself where there is room). No title:
+ * the reference has none. The + button opens this menu first, never
+ * a picker directly; tapping a row runs that picker and closes it.
+ */
 @Composable
-private fun AttachmentPanel(
+private fun AttachmentMenu(
     onDismiss: () -> Unit,
     onCamera: () -> Unit,
     onPhotos: () -> Unit,
     onVideos: () -> Unit,
     onFiles: () -> Unit,
 ) {
-    ModalBottomSheet(
+    VibeDropdownMenu(
+        expanded = true,
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.chat_attach_title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-            AttachmentPanelRow(R.drawable.ic_keyline_camera, R.string.chat_attach_camera, onCamera)
-            AttachmentPanelRow(R.drawable.ic_keyline_image, R.string.chat_attach_photos, onPhotos)
-            AttachmentPanelRow(R.drawable.ic_keyline_video, R.string.chat_attach_videos, onVideos)
-            AttachmentPanelRow(R.drawable.ic_keyline_folder, R.string.chat_attach_files, onFiles)
-        }
-    }
-}
-
-@Composable
-private fun AttachmentPanelRow(
-    iconRes: Int,
-    labelRes: Int,
-    onClick: () -> Unit,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = contentColor,
-            modifier = Modifier.size(24.dp),
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.chat_attach_camera)) },
+            onClick = onCamera,
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_camera),
+                    contentDescription = null,
+                )
+            },
         )
-        Spacer(Modifier.width(16.dp))
-        Text(
-            text = stringResource(labelRes),
-            style = MaterialTheme.typography.bodyLarge,
-            color = contentColor,
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.chat_attach_photos)) },
+            onClick = onPhotos,
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_image),
+                    contentDescription = null,
+                )
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.chat_attach_videos)) },
+            onClick = onVideos,
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_video),
+                    contentDescription = null,
+                )
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.chat_attach_files)) },
+            onClick = onFiles,
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_folder),
+                    contentDescription = null,
+                )
+            },
         )
     }
 }
 
 /**
- * The more (⋯) menu: the chat-level actions, in the same bottom-sheet
- * style as the attachment panel (same card, same rows, same shadows).
- * Rows: Text to voice (reads the last reply aloud; Stop while
- * speaking), Auto-read replies (a Switch — the same pref the Voice
- * page owns), Export chat (saves a .md file), Share (the Markdown via
+ * The more (⋯) menu: the chat-level actions, as a small floating
+ * dropdown card anchored to the ⋯ button (photo 2: rounded, soft
+ * shadow, icon + label rows) — NOT a bottom sheet. Rows: Text to
+ * voice (reads the last reply aloud; Stop while speaking),
+ * Auto-read replies (a Switch — the same pref the Voice page
+ * owns), Export chat (saves a .md file), Share (the Markdown via
  * the share sheet). Below them, the context limit section: a
- * horizontal fill bar with the numbers underneath. Nothing here is a
- * dead row — every action does something real.
+ * horizontal fill bar with the numbers underneath. Nothing here is
+ * a dead row — every action does something real.
+ *
+ * Read aloud and Auto-read do NOT dismiss the menu (the user may
+ * toggle and read in one open); Export and Share dismiss (their
+ * call-site lambdas close it before launching).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MoreMenu(
     speaking: Boolean,
@@ -2728,51 +2818,85 @@ private fun MoreMenu(
     onExport: () -> Unit,
     onShare: () -> Unit,
 ) {
-    ModalBottomSheet(
+    VibeDropdownMenu(
+        expanded = true,
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        Column(
+        // Small muted header, like the per-chat menu's date header.
+        Text(
+            text = stringResource(R.string.chat_more_title),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        )
+        DropdownMenuItem(
+            text = {
+                Text(
+                    stringResource(
+                        if (speaking) R.string.chat_more_stop_reading
+                        else R.string.chat_more_read_aloud,
+                    ),
+                )
+            },
+            onClick = onReadAloud,
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(
+                        if (speaking) R.drawable.ic_keyline_circle_stop
+                        else R.drawable.ic_keyline_play,
+                    ),
+                    contentDescription = null,
+                )
+            },
+        )
+        // Auto-read: a Switch row in the same row shape as the
+        // menu items (24 dp icon, 12 dp gap, label, Switch at the
+        // end). Both the row and the Switch toggle — they never
+        // double-fire, because a tap on the Switch is consumed
+        // by the Switch itself and never reaches the row (the
+        // same pattern the bottom-sheet version already used).
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .clickable(onClick = onToggleAutoRead)
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .height(48.dp),
         ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_keyline_volume),
+                contentDescription = null,
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(Modifier.width(12.dp))
             Text(
-                text = stringResource(R.string.chat_more_title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(bottom = 8.dp),
+                text = stringResource(R.string.chat_more_auto_read),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
             )
-            AttachmentPanelRow(
-                if (speaking) R.drawable.ic_keyline_circle_stop else R.drawable.ic_keyline_play,
-                if (speaking) R.string.chat_more_stop_reading else R.string.chat_more_read_aloud,
-                onReadAloud,
-            )
-            // Auto-read: a Switch row in the same row style as the rest.
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onToggleAutoRead)
-                    .padding(vertical = 12.dp),
-            ) {
+            Switch(checked = autoRead, onCheckedChange = { onToggleAutoRead() })
+        }
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.chat_more_export)) },
+            onClick = onExport,
+            leadingIcon = {
                 Icon(
-                    painter = painterResource(R.drawable.ic_keyline_volume),
+                    painter = painterResource(R.drawable.ic_keyline_download),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(24.dp),
                 )
-                Spacer(Modifier.width(16.dp))
-                Text(
-                    text = stringResource(R.string.chat_more_auto_read),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.weight(1f),
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.chat_more_share)) },
+            onClick = onShare,
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_share),
+                    contentDescription = null,
                 )
-                Switch(checked = autoRead, onCheckedChange = { onToggleAutoRead() })
-            }
-            AttachmentPanelRow(R.drawable.ic_keyline_download, R.string.chat_more_export, onExport)
-            AttachmentPanelRow(R.drawable.ic_keyline_share, R.string.chat_more_share, onShare)
+            },
+        )
+        Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             ContextLimitSection(
                 modelName = modelName,
                 contextLimit = contextLimit,

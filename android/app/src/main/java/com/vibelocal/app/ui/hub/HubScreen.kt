@@ -27,7 +27,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -66,6 +65,7 @@ import com.vibelocal.app.data.HfFile
 import com.vibelocal.app.data.HfModel
 import com.vibelocal.app.data.HfSort
 import com.vibelocal.app.ui.common.ChipLabel
+import com.vibelocal.app.ui.common.VibeDropdownMenu
 import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.ExternalLinkRow
 import com.vibelocal.app.ui.common.BackTopBar
@@ -380,7 +380,7 @@ fun HubScreen(
                                 ),
                             )
                         }
-                        DropdownMenu(
+                        VibeDropdownMenu(
                             expanded = sortExpanded,
                             onDismissRequest = { sortExpanded = false },
                         ) {

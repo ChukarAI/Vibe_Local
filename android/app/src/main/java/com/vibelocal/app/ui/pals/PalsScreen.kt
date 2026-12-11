@@ -16,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedTextField
@@ -39,6 +38,7 @@ import com.vibelocal.app.data.Pal
 import com.vibelocal.app.data.PalStore
 import androidx.compose.material3.MaterialTheme
 import com.vibelocal.app.ui.common.PalColorDot
+import com.vibelocal.app.ui.common.VibeDropdownMenu
 import com.vibelocal.app.ui.common.BackTopBar
 import com.vibelocal.app.ui.common.SectionCard
 
@@ -231,7 +231,7 @@ private fun PalEditorSheet(
                                     ?: stringResource(R.string.pals_model_none),
                             )
                         }
-                        DropdownMenu(
+                        VibeDropdownMenu(
                             expanded = modelExpanded,
                             onDismissRequest = { modelExpanded = false },
                         ) {

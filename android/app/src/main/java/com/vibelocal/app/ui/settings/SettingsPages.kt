@@ -6,7 +6,6 @@ import android.content.Context
 import android.os.Build
 import android.os.StatFs
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,7 +31,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -87,6 +84,7 @@ import java.util.Locale
 import com.vibelocal.app.data.VoiceModel
 import com.vibelocal.app.ui.chat.GenerationSettingsSheet
 import com.vibelocal.app.ui.common.InfoBanner
+import com.vibelocal.app.ui.common.VibeDropdownMenu
 import com.vibelocal.app.ui.common.KeyValueRow
 import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.ui.theme.vibeSwitchColors
@@ -316,7 +314,7 @@ fun ProvidersPage(
                                     ?: stringResource(R.string.settings_draft_none),
                             )
                         }
-                        DropdownMenu(
+                        VibeDropdownMenu(
                             expanded = draftExpanded,
                             onDismissRequest = { draftExpanded = false },
                         ) {
@@ -366,7 +364,7 @@ fun ProvidersPage(
                                     ?: stringResource(R.string.model_settings_mmproj_none),
                             )
                         }
-                        DropdownMenu(
+                        VibeDropdownMenu(
                             expanded = mmprojExpanded,
                             onDismissRequest = { mmprojExpanded = false },
                         ) {
@@ -840,10 +838,12 @@ fun InterfacePage(
     val context = LocalContext.current
     LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Live preview: a miniature phone showing a chat in the
-        // selected theme colour, avatar size and font size. It uses
-        // the real theme tokens, so it updates live when the user
-        // taps a colour or drags the font slider. (The Mode card
-        // applies after the restart it asks for.)
+        // selected theme colour and font size — bubbles only, no
+        // model pill, no avatar (there is no avatar anywhere in
+        // the app any more). It uses the real theme tokens, so it
+        // updates live when the user taps a colour or drags the
+        // font slider. (The Mode card applies after the restart
+        // it asks for.)
         item {
             AppearancePreview(state = state)
         }
@@ -861,20 +861,22 @@ fun InterfacePage(
                 )
             }
         }
+        // Font size sits where Avatar size was: directly under
+        // Chat theme, before Mode — the Muse page's order
+        // (preview → Chat theme → Font size → Mode). There is no
+        // Avatar size section any more: the app has no avatar.
         item {
-            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_avatar_title)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_font_size_title)) {
                 Text(
-                    text = stringResource(R.string.settings_avatar_body),
+                    text = stringResource(R.string.settings_font_size_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                for (size in AvatarSize.entries) {
-                    OptionRow(
-                        label = stringResource(size.labelRes),
-                        selected = state.avatarSize == size,
-                        onSelect = { viewModel.setAvatarSize(size) },
-                    )
-                }
+                FontSizeSlider(
+                    bodySp = state.chatFontSizeSp,
+                    onPreview = viewModel::previewChatFontSizeSp,
+                    onSettled = viewModel::setChatFontSizeSp,
+                )
             }
         }
         item {
@@ -910,20 +912,6 @@ fun InterfacePage(
                         viewModel.setThemeMode(ThemeMode.DARK)
                         restartActivity(context)
                     },
-                )
-            }
-        }
-        item {
-            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_font_size_title)) {
-                Text(
-                    text = stringResource(R.string.settings_font_size_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                FontSizeSlider(
-                    bodySp = state.chatFontSizeSp,
-                    onPreview = viewModel::previewChatFontSizeSp,
-                    onSettled = viewModel::setChatFontSizeSp,
                 )
             }
         }
@@ -991,7 +979,7 @@ fun InterfacePage(
                 )
                 Button(onClick = {
                     viewModel.setThemeMode(ThemeMode.AUTO)
-                    viewModel.setAccentColor(AccentColor.YELLOW)
+                    viewModel.setAccentColor(AccentColor.PEACH)
                     viewModel.setTemperatureUnit(TemperatureUnit.CELSIUS)
                     viewModel.setAvatarSize(AvatarSize.MEDIUM)
                     viewModel.setChatFontSizeSp(ChatFontSize.MEDIUM.bodySp)
@@ -1014,7 +1002,7 @@ fun InterfacePage(
 /**
  * Reactions (Settings → Interface). Placed here — not General —
  * because reactions are chat-surface behaviour, grouped with the
- * other chat appearance settings (avatar, font size). One section,
+ * other chat appearance settings (font size, theme). One section,
  * five controls:
  * - double-tap to like (on/off + which emoji),
  * - skin tone for hand emoji and heart colour (display only — the
@@ -1207,10 +1195,13 @@ private fun ReactionChoiceChip(
 
 /**
  * Live preview: a miniature phone showing a chat in the selected
- * theme colour, avatar size and font size. It uses the real theme
- * tokens (the accent applies live), so what the user sees is what
- * the chat will look like. No static image, no borrowed mascot —
- * the avatar is our yellow-bird mark at the selected size.
+ * theme colour and font size — bubbles only, like the Muse app's
+ * preview: an assistant grey bubble and a user bubble in the
+ * accent, no model pill, no character, no avatar, no mini
+ * composer. It uses the real theme tokens (the accent applies
+ * live), so what the user sees is what the chat will look like.
+ * The card is framed with the accent's bubble colour (Muse's
+ * frame is its soft peach).
  */
 @Composable
 private fun AppearancePreview(state: SettingsUiState) {
@@ -1219,39 +1210,13 @@ private fun AppearancePreview(state: SettingsUiState) {
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, state.accentColor.bubble),
         shadowElevation = 2.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            // Mini top bar: a small model pill.
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                ) {
-                    Text(
-                        text = "LFM3-1.7B-Q4_K_M",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = MaterialTheme.typography.bodySmall.fontSize * fontScale,
-                        ),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            // Assistant message with the avatar at the selected size.
-            Row(verticalAlignment = Alignment.Top) {
-                if (state.avatarSize != AvatarSize.HIDDEN) {
-                    Image(
-                        painter = painterResource(R.drawable.vibe_local_logo),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(state.avatarSize.sizeDp * 0.75f)
-                            .clip(CircleShape),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                }
+            // Assistant message: a grey bubble, no avatar.
+            Row(modifier = Modifier.fillMaxWidth()) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1282,28 +1247,11 @@ private fun AppearancePreview(state: SettingsUiState) {
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            // Mini composer pill.
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = stringResource(R.string.chat_input_hint),
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = MaterialTheme.typography.bodyMedium.fontSize * fontScale,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                )
-            }
         }
     }
 }
 
-/** A label + radio row with no icon (avatar size). */
+/** A label + radio row with no icon (reactions order). */
 @Composable
 private fun OptionRow(
     label: String,
@@ -1375,6 +1323,15 @@ private fun FontSizeSlider(
     }
 }
 
+/**
+ * A label + icon row with a Muse-style radio: the selected row
+ * shows a filled circle with a check, unselected a hollow circle.
+ * The fill is `onSurface` (near-black in light, near-white in
+ * dark) and the check is `surface`, so the style adapts to the
+ * theme instead of being black-on-black in dark. The row is a
+ * `selectable` with the RadioButton role, so TalkBack announces
+ * the selected state. Used by Mode and by Temperature unit.
+ */
 @Composable
 private fun ThemeOption(
     iconRes: Int,
@@ -1386,7 +1343,11 @@ private fun ThemeOption(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onSelect)
+            .selectable(
+                selected = selected,
+                onClick = onSelect,
+                role = Role.RadioButton,
+            )
             .padding(vertical = 6.dp),
     ) {
         Icon(
@@ -1400,34 +1361,65 @@ private fun ThemeOption(
             text = label,
             modifier = Modifier.weight(1f),
         )
-        RadioButton(selected = selected, onClick = onSelect)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .then(
+                    if (selected) {
+                        Modifier.background(MaterialTheme.colorScheme.onSurface)
+                    } else {
+                        Modifier.border(
+                            width = 2.dp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            shape = CircleShape,
+                        )
+                    },
+                ),
+        ) {
+            if (selected) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_check),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
     }
 }
 
 /**
  * Appearance colour picker: one circle per [AccentColor], showing
- * its bubble colour. The selected circle gets a ring plus a
- * checkmark in the bubble's own text colour (never colour-only:
- * TalkBack announces the colour name and the selected state via
- * the RadioButton role). Tapping re-themes the running app
- * immediately — no restart.
+ * its bubble colour, in a single row like the Muse app's. The
+ * selected circle gets a thin ring in a slightly deeper shade of
+ * itself ([AccentColor.ring]) with a gap — no checkmark, like
+ * Muse's. Tapping re-themes the running app immediately — no
+ * restart. TalkBack announces the colour name and the selected
+ * state via the RadioButton role.
+ *
+ * Sizing is set by the 390 px width: the row gets 326 dp (page
+ * 16 dp + card 16 dp padding each side), so the dots are 40 dp
+ * with 6 dp gaps — 7 x 40 + 6 x 6 = 316 dp. The Muse reference's
+ * own footprint is ~34 dp; 44 dp dots would need 3 dp gaps to
+ * fit at all. Selected: 40 dp total, 2 dp ring, 32 dp dot, so a
+ * 2 dp gap shows the card surface between ring and dot.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AccentColorRow(
     selected: AccentColor,
     onSelect: (AccentColor) -> Unit,
 ) {
-    FlowRow(
+    Row(
         modifier = Modifier.selectableGroup().fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         for (color in AccentColor.entries) {
             val isSelected = color == selected
             // accentName is @Composable (stringResource), so it cannot
             // run inside the semantics {} lambda — resolve it here, in
-            // the FlowRow's composable content, and pass the plain
+            // the Row's composable content, and pass the plain
             // string in.
             val description = accentName(color)
             Box(
@@ -1435,12 +1427,11 @@ private fun AccentColorRow(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(color.bubble)
                     .then(
                         if (isSelected) {
                             Modifier.border(
                                 width = 2.dp,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = color.ring,
                                 shape = CircleShape,
                             )
                         } else {
@@ -1454,14 +1445,12 @@ private fun AccentColorRow(
                     )
                     .semantics { contentDescription = description },
             ) {
-                if (isSelected) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_keyline_check),
-                        contentDescription = null,
-                        tint = color.onBubble,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                Box(
+                    modifier = Modifier
+                        .size(if (isSelected) 32.dp else 40.dp)
+                        .clip(CircleShape)
+                        .background(color.bubble),
+                )
             }
         }
     }
@@ -1470,14 +1459,13 @@ private fun AccentColorRow(
 @Composable
 private fun accentName(color: AccentColor): String = stringResource(
     when (color) {
-        AccentColor.YELLOW -> R.string.accent_yellow
-        AccentColor.BLUE -> R.string.accent_blue
-        AccentColor.RED -> R.string.accent_red
-        AccentColor.GREEN -> R.string.accent_green
+        AccentColor.ICE -> R.string.accent_ice
+        AccentColor.BLACK -> R.string.accent_black
+        AccentColor.BEIGE -> R.string.accent_beige
+        AccentColor.SKY -> R.string.accent_sky
+        AccentColor.LAVENDER -> R.string.accent_lavender
         AccentColor.PINK -> R.string.accent_pink
-        AccentColor.GREY -> R.string.accent_grey
-        AccentColor.ORANGE -> R.string.accent_orange
-        AccentColor.PURPLE -> R.string.accent_purple
+        AccentColor.PEACH -> R.string.accent_peach
     },
 )
 
