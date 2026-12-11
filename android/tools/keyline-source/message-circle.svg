@@ -1,0 +1,14 @@
+<!-- House-drawn in the Keyline style lock (24x24, stroke 2, round
+     caps/joins, fill none) — NOT from the Keyline set, which has no
+     message-circle. Measured from the Kimi temporary-chat reference
+     (workspace/user/files/1000058081_12_fuoe.png, bubble 51x49 px):
+     a near-circular bubble drawn as three arcs with gaps at ~10:30,
+     ~1:45 and ~6 o'clock, plus a small tail kink at ~7:30.
+     Circle centre (12,11), r 8.5; tail tip at radius 10, 135 deg.
+     Convert with: python3 android/tools/convert-keyline.py
+       with src android/tools/keyline-source, only message-circle -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M5.3 5.77A8.5 8.5 0 0 1 17.8 4.78" />
+  <path d="M19.13 6.37A8.5 8.5 0 0 1 13.33 19.4" />
+  <path d="M10.67 19.4A8.5 8.5 0 0 1 6.54 17.51L4.93 18.07 5.49 16.46A8.5 8.5 0 0 1 4.24 7.54" />
+</svg>

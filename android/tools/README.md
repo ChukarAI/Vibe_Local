@@ -20,12 +20,12 @@ become underscores (`message-square` -> `ic_keyline_message_square.xml`).
 - `path d` is copied verbatim into `android:pathData`; every path is
   validated token by token (command set, argument counts) before writing.
 - `circle`/`rect`/`line`/`polyline`/`polygon` are rewritten as equivalent
-  path data (the current 120 icons use only `<path>`, but the mapping is
+  path data (the current 121 icons use only `<path>`, but the mapping is
   implemented and tested by the same code path). Anything else is a hard
   error: the script never silently drops a subpath.
 - Stroke is preserved: width 2, round caps, round joins. A source file
   outside that contract fails the run.
-- 18 icons contain a filled dot path (`fill="currentColor"`,
+- 20 icons contain a filled dot path (`fill="currentColor"`,
   `stroke="none"`; the set's dot ladder). Those become `android:fillColor`
   paths; `fill-rule="evenodd"` becomes `android:fillType="evenOdd"`.
 
@@ -69,12 +69,12 @@ GAP resolutions, exactly as the spec directs:
 
 Both members of the spec's "or" pairs are converted: `send` +
 `send-horizontal`, `square` + `circle-stop`, `list-sort` +
-`arrow-up-down`. Full list: `convert-keyline.py --list` (120 names).
+`arrow-up-down`. Full list: `convert-keyline.py --list` (121 names).
 
 ## Verification
 
 ```sh
-python3 android/tools/convert-keyline.py   # 120/120, exits non-zero on any failure
+python3 android/tools/convert-keyline.py   # 121/121, exits non-zero on any failure
 ~/Android/Sdk/build-tools/34.0.0/aapt2 compile -o /tmp/vdout.zip \
     android/app/src/main/res/drawable/ic_keyline_*.xml
 ```

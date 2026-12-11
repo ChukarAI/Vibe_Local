@@ -63,7 +63,7 @@ Colour decision (verified against the app's Compose Icon usage, not guessed):
   sites for selected/unselected states: the attribute does not pick up
   NavigationBarItem's LocalContentColor.
 
-Filled dots: 20 of the 120 icons contain a ``fill="currentColor"`` /
+Filled dots: 20 of the 121 icons contain a ``fill="currentColor"`` /
 ``stroke="none"`` path (the set's dot ladder: a sub-1px dot cannot be a
 2px stroke, so small dots are drawn filled). Those paths become
 ``android:fillColor`` paths with no stroke attributes; ``fill-rule="evenodd"``
@@ -82,7 +82,7 @@ exactly as the spec directs):
   "or" alternatives named in the spec are converted as well, because the
   spec lists both as verified: send + send-horizontal, square + circle-stop,
   list-sort + arrow-up-down.
-The full converted set is ICONS below (120 names: the 108-name spec set,
+The full converted set is ICONS below (121 names: the 108-name spec set,
 + chevron-right added in Wave C Job 2 for settings navigation rows,
 + bluetooth + circuit-board added in Wave J for the System Monitor,
 + menu + volume-x added in the Wave M follow-up for the chat top bar,
@@ -91,8 +91,11 @@ send button and the attachment panel — same Keyline stroke source, same
 style lock — + more-horizontal added in the UI audit round (the drawable
 existed and ChatScreen used it, but the name was never listed here, so
 the inventory count was wrong), + reply added in the same round for the
-swipe-to-reply arrow and the replied-to header. The spec's inventory counts
-every name once; this script is the record of which names that is.
+swipe-to-reply arrow and the replied-to header, + message-circle added in
+the UI fix round for the Temporary chat button — house-drawn in the same
+style lock from the Kimi reference (the Keyline set has no message-circle;
+source lives in android/tools/keyline-source/, convert with --src).
+The spec's inventory counts every name once; this script is the record of which names that is.
 """
 
 from __future__ import annotations
@@ -115,7 +118,7 @@ ICONS = sorted(
     file-search file-text files filter folder folder-open folder-plus
     folder-tree gauge git-branch globe grid-2x2 hard-drive history image image-plus info
     key key-round keyboard list list-filter list-nested list-sort
-    loader-circle maximize menu message message-sparkles message-square
+    loader-circle maximize menu message message-circle message-sparkles message-square
     message-square-plus mic mic-off monitor moon more-horizontal more-vertical package
     panel-left paperclip pause pen pen-line pin play plug plug-zap plus
     puzzle refresh-cw reply rocket rotate-ccw router scan scan-search search send
