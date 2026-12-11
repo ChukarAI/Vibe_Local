@@ -13,7 +13,9 @@ import android.opengl.EGL14
 import android.opengl.GLES20
 import android.os.BatteryManager
 import android.os.Build
+import android.os.Process
 import android.os.StatFs
+import android.os.SystemClock
 import android.util.Log
 import android.view.WindowManager
 import androidx.core.content.ContextCompat
@@ -26,6 +28,7 @@ import com.vibelocal.app.AppContainer
 import com.vibelocal.app.VibeLocalApp
 import com.vibelocal.app.core.detectNpuLabel
 import com.vibelocal.app.core.ThermalGovernor
+import com.vibelocal.app.data.TemperatureUnit
 import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.egl.EGLContext
@@ -56,22 +59,28 @@ data class MonitorUiState(
      * detected. Static, read once. Detection state only — NPU
      * execution is not wired yet, so there is no usage percentage. */
     val npuLabel: String? = null,
-    // CPU — live, refreshed every 5 s.
-    /** CPU usage %, 2 decimals — when /proc/stat is readable. It is
-     * not, on any supported device: SELinux denies /proc/stat to
-     * regular apps since Android 8, so this stays null and the
-     * drawer strip hides the CPU cell instead of showing n/a. Kept
-     * for any device where the file is readable. */
+    // CPU — live, refreshed every 5 s. This is Vibe Local's OWN cpu
+    // usage: the app process plus its `llama-server` child (when a
+    // model is loaded), as % of total device capacity (100 = all
+    // cores busy). System-wide CPU is NOT shown: SELinux denies
+    // /proc/stat to regular apps since Android 8, so there is no
+    // honest way to read it. Own-process CPU comes from
+    // /proc/self/stat (utime+stime, fields 14/15) and the child's
+    // from /proc/<pid>/stat — both are the app's own UID, so the
+    // hidepid=2 mount lets the app read them. The child PID comes
+    // from the engine status (`server_pid`); without a loaded model
+    // the number is the app process alone. Never fabricated: when
+    // the reads fail the value stays null and the strip hides the
+    // cell instead of showing n/a.
     val cpuPercent: Double? = null,
-    /** CPU idle %, 2 decimals, from the latest single /proc/stat
-     * sample (idle/total since boot). Same restriction as
-     * [cpuPercent]: null on every supported device. Never
-     * fabricated. */
-    val cpuIdlePercent: Double? = null,
     /** GPU model from GLES GL_RENDERER; null until probed, "" when the
      * probe ran and the device reported nothing. GPU *usage* is never
      * shown: Android has no public API for it. */
     val gpuModel: String? = null,
+    /** Temperature display unit (Settings → Interface). The strip
+     * shows the bare number in this unit; the System Monitor screen
+     * shows the value with its symbol. */
+    val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     // Memory — live.
     val ramUsedMb: Long = 0L,
     val ramTotalMb: Long = 0L,
@@ -123,7 +132,9 @@ data class MonitorUiState(
 /**
  * System Monitor (parity spec §2.12, route `/system-monitor`): the
  * phone's own info, all values REAL and measured on-device, never
- * fabricated. CPU from /proc/stat deltas; RAM from ActivityManager;
+ * fabricated. CPU is Vibe Local's own (app process + llama-server
+ * child, /proc/self/stat and /proc/<pid>/stat deltas — system-wide
+ * /proc/stat is SELinux-denied to apps); RAM from ActivityManager;
  * battery from the sticky battery broadcast; thermal from the governor;
  * storage from StatFs; display from WindowManager; GPU model from a
  * one-shot EGL probe of GL_RENDERER; Wi-Fi from WifiManager; Bluetooth
@@ -150,10 +161,15 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
     )
     val state: StateFlow<MonitorUiState> = _state.asStateFlow()
 
-    private var prevCpu: CpuSample? = null
+    // Baseline for the app-CPU delta (process ticks + wall clock).
+    // Seeded at creation so the first sample already has a delta.
+    private var prevAppCpu: AppCpuSample? = null
+    // Last known llama-server child PID (from the engine status);
+    // null when no model is loaded. Refreshed on every sample.
+    private var lastServerPid: Int? = null
     private var gpuProbed = false
-    // The /proc/stat failure is logged once, not on every 5 s sample:
-    // on supported devices it fails identically every time, and a
+    // The app-CPU read failure is logged once, not on every 5 s
+    // sample: a denied file fails identically every time, and a
     // warning per sample would spam logcat.
     private var cpuReadFailureLogged = false
 
@@ -169,12 +185,12 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
             }
         }
         viewModelScope.launch {
-            // Seed the CPU baseline at creation, before the first
-            // sample: the first sample() then diffs against a prev
-            // taken at startup instead of needing a second /proc/stat
-            // read 250 ms inside the sample. When the seed read fails
-            // the sample below falls back to that second read.
-            prevCpu = withContext(Dispatchers.IO) { readCpuSample() }
+            // Seed the app-CPU baseline at creation, before the first
+            // sample: the first sample then diffs against a baseline
+            // taken at startup. When the seed read fails the sample
+            // below establishes the baseline instead and the CPU
+            // value appears one poll later.
+            prevAppCpu = withContext(Dispatchers.IO) { readAppCpuSample() }
             val cpuModel = withContext(Dispatchers.IO) { readCpuModel() }
             val npuLabel = withContext(Dispatchers.IO) { detectNpuLabel() }
             _state.update { it.copy(cpuModel = cpuModel, npuLabel = npuLabel) }
@@ -187,44 +203,34 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
 
     private suspend fun sample() {
         val snapshot = withContext(Dispatchers.IO) { readSnapshot() }
-        // CPU usage needs two /proc/stat reads. The baseline is seeded
-        // at ViewModel creation (init), so the first sample normally
-        // already has one — no second read is needed on first open.
-        // If there is no baseline yet (the seed read failed) or the
-        // two reads landed in the same tick (totalDelta 0 — a startup
-        // gap of a few ms on a quiet device), take one more read
-        // 250 ms later and diff against that instead. A single failed
-        // read never wipes the baseline: prevCpu only moves forward
-        // to a read that actually happened.
-        var prev = prevCpu
-        var cpu = snapshot.cpu
-        if (cpu != null && (prev == null || cpu.total - prev.total <= 0)) {
-            delay(250)
-            val second = withContext(Dispatchers.IO) { readCpuSample() }
-            if (second != null) {
-                prev = cpu
-                cpu = second
-            }
+        // Vibe Local CPU: app process + llama-server child, as % of
+        // total device capacity. The child PID comes from the engine
+        // status each sample. A status call that succeeds reporting
+        // null means the model is unloaded, so the child is cleared;
+        // a call that itself fails keeps the last known PID.
+        val statusResult = withContext(Dispatchers.IO) {
+            runCatching { container.repository.status() }
         }
-        val cpuPercent = if (prev != null && cpu != null) {
-            val totalDelta = cpu.total - prev.total
-            val idleDelta = cpu.idle - prev.idle
-            if (totalDelta > 0) {
-                (totalDelta - idleDelta).toDouble() / totalDelta * 100.0
+        if (statusResult.isSuccess) {
+            lastServerPid = statusResult.getOrNull()?.getOrNull()?.serverPid
+        }
+        val current = withContext(Dispatchers.IO) { readAppCpuSample() }
+        val prev = prevAppCpu
+        val cpuPercent = if (prev != null && current != null) {
+            val tickDelta = current.ticks - prev.ticks
+            val wallSecs = (current.wallMs - prev.wallMs) / 1000.0
+            val cores = _state.value.cpuCores
+                .takeIf { it > 0 } ?: Runtime.getRuntime().availableProcessors()
+            if (tickDelta >= 0 && wallSecs > 0) {
+                (tickDelta / clockTicksPerSecond / wallSecs / cores * 100.0)
+                    .coerceIn(0.0, 100.0)
             } else {
                 null
             }
         } else {
             null
         }
-        if (cpu != null) prevCpu = cpu
-        // Idle share of the latest single sample (idle/total since
-        // boot). Needs no delta, so it is available on the very first
-        // sample even when the usage delta above cannot be computed;
-        // the strip shows it (labelled idle) instead of n/a.
-        val cpuIdlePercent = cpu?.let {
-            if (it.total > 0) it.idle.toDouble() / it.total * 100.0 else null
-        }
+        if (current != null) prevAppCpu = current
         val ramPercent = if (snapshot.ramTotalMb > 0) {
             snapshot.ramUsedMb.toDouble() / snapshot.ramTotalMb * 100.0
         } else {
@@ -233,7 +239,7 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
         _state.update {
             it.copy(
                 cpuPercent = cpuPercent ?: it.cpuPercent,
-                cpuIdlePercent = cpuIdlePercent ?: it.cpuIdlePercent,
+                temperatureUnit = container.prefs.temperatureUnit,
                 gpuModel = snapshot.gpuModel ?: it.gpuModel,
                 ramUsedMb = snapshot.ramUsedMb,
                 ramTotalMb = snapshot.ramTotalMb,
@@ -269,7 +275,6 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
 
     private fun readSnapshot(): MonitorSample {
         val context = container.appContext
-        val cpu = readCpuSample()
         val gpuModel = if (!gpuProbed) {
             gpuProbed = true
             readGpuRenderer()
@@ -319,7 +324,6 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
         val usb = readUsb(context, charging, voltageMv, currentUa)
 
         return MonitorSample(
-            cpu = cpu,
             gpuModel = gpuModel,
             ramUsedMb = (mem.totalMem - mem.availMem) / (1024L * 1024L),
             ramTotalMb = mem.totalMem / (1024L * 1024L),
@@ -459,24 +463,45 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
         )
     }
 
-    private fun readCpuSample(): CpuSample? {
+    // Clock ticks per second for /proc/*/stat times (Android uses
+    // 100; read from the OS with that fallback).
+    private val clockTicksPerSecond: Double =
+        runCatching { android.system.Os.sysconf(android.system.OsConstants._SC_CLK_TCK).toDouble() }
+            .getOrNull()?.takeIf { it > 0 } ?: 100.0
+
+    private fun readAppCpuSample(): AppCpuSample? {
+        val ticks = readProcessCpuTicks(Process.myPid())
+            ?.plus(lastServerPid?.let { readProcessCpuTicks(it) } ?: 0L)
+            ?: return null
+        return AppCpuSample(ticks = ticks, wallMs = SystemClock.elapsedRealtime())
+    }
+
+    /**
+     * CPU ticks (utime + stime, fields 14/15) for one process from
+     * its own `/proc/<pid>/stat`. Readable for the app's own PID and
+     * for same-UID children (hidepid=2) — unlike system-wide
+     * /proc/stat, which SELinux denies. The comm field may contain
+     * spaces and parentheses, so fields are split after the LAST
+     * ')': the remaining list starts at field 3, making utime
+     * index 11 and stime index 12. A failed read logs once and
+     * returns null; a missing child (dead PID) also returns null
+     * and contributes nothing.
+     */
+    private fun readProcessCpuTicks(pid: Int): Long? {
         return runCatching {
-            val line = java.io.File("/proc/stat").bufferedReader().use { it.readLine() }
+            val line = java.io.File("/proc/$pid/stat").bufferedReader().use { it.readLine() }
                 ?: return null
-            // "cpu  user nice system idle iowait irq softirq steal ..."
-            val parts = line.trim().split(Regex("\\s+")).drop(1).mapNotNull { it.toLongOrNull() }
-            if (parts.size < 4) return null
-            val idle = parts[3] + parts.getOrNull(4).orZero()
-            val total = parts.sum()
-            CpuSample(total = total, idle = idle)
+            val afterComm = line.substringAfterLast(')', "")
+            if (afterComm.isEmpty()) return null
+            val fields = afterComm.trim().split(Regex("\\s+"))
+            if (fields.size < 13) return null
+            val utime = fields[11].toLongOrNull() ?: return null
+            val stime = fields[12].toLongOrNull() ?: return null
+            utime + stime
         }.onFailure {
-            // Logged once: on Android 8+ SELinux denies /proc/stat
-            // to regular apps, so this fails identically on every
-            // sample. The drawer strip hides the CPU cell instead
-            // of showing n/a; the log line is the diagnosis.
             if (!cpuReadFailureLogged) {
                 cpuReadFailureLogged = true
-                Log.w("SystemMonitor", "CPU read failed; /proc/stat is denied to apps since Android 8", it)
+                Log.w("SystemMonitor", "App CPU read failed; /proc/$pid/stat unreadable", it)
             }
         }.getOrNull()
     }
@@ -588,7 +613,8 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
     }
 }
 
-private data class CpuSample(val total: Long, val idle: Long)
+/** One app-CPU baseline: total process ticks + wall clock. */
+private data class AppCpuSample(val ticks: Long, val wallMs: Long)
 
 private data class WifiInfo(
     val enabled: Boolean,
@@ -617,7 +643,6 @@ private data class UsbInfo(
 )
 
 private data class MonitorSample(
-    val cpu: CpuSample?,
     val gpuModel: String?,
     val ramUsedMb: Long,
     val ramTotalMb: Long,

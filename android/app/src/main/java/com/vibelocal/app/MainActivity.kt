@@ -5,6 +5,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
 import com.vibelocal.app.data.ThemeMode
 import com.vibelocal.app.ui.MainScreen
@@ -31,7 +33,11 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightNavigationBars = !darkTheme
         }
         setContent {
-            VibeLocalTheme(themeMode = themeMode) {
+            // The accent is collected as state: picking a colour in
+            // Settings re-themes the running app immediately, no
+            // restart. (themeMode still needs the restart, as before.)
+            val accent by container.accentColorFlow.collectAsState()
+            VibeLocalTheme(themeMode = themeMode, accent = accent) {
                 MainScreen()
             }
         }

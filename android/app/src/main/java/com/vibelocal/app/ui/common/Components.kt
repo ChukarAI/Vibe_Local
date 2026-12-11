@@ -43,11 +43,12 @@ fun SectionCard(
     title: String? = null,
     modifier: Modifier = Modifier,
     iconRes: Int? = null,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = shape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(
@@ -73,6 +74,37 @@ fun SectionCard(
                 }
             }
             content()
+        }
+    }
+}
+
+/**
+ * Circular icon button (44 dp): a surface circle with a hairline
+ * border, used for the chat top bar and the Settings back button —
+ * the reference's circular back button. Shared so both stay the
+ * same control.
+ */
+@Composable
+fun CircleIconButton(
+    @androidx.annotation.DrawableRes iconRes: Int,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.size(44.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import com.vibelocal.app.data.AccentColor
 import com.vibelocal.app.data.ThemeMode
 
 /** The theme VibeLocalTheme resolved (AUTO → system). Screens read it for
@@ -155,6 +156,7 @@ private val RefDarkScheme = darkColorScheme(
 @Composable
 fun VibeLocalTheme(
     themeMode: ThemeMode = ThemeMode.AUTO,
+    accent: AccentColor = AccentColor.YELLOW,
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -163,9 +165,24 @@ fun VibeLocalTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
+    // The accent recolors only the primary slots — everything else
+    // stays the neutral reference palette, and the yellow-bird logo
+    // and brand marks are drawables, untouched by the theme:
+    // - primary: the accent foreground (deep in light so it reads
+    //   on white, light in dark so it reads on #121212). Icons,
+    //   highlights, buttons and the strip ring arcs.
+    // - primaryContainer: the accent bubble fill. The user chat
+    //   bubble (and only that surface) takes this colour.
+    // - onPrimary / onPrimaryContainer: the matching readable text.
+    val colorScheme = (if (darkTheme) RefDarkScheme else RefLightScheme).copy(
+        primary = if (darkTheme) accent.primaryDark else accent.primaryLight,
+        onPrimary = if (darkTheme) accent.onPrimaryDark else accent.onPrimaryLight,
+        primaryContainer = accent.bubble,
+        onPrimaryContainer = accent.onBubble,
+    )
     CompositionLocalProvider(LocalVibeDark provides darkTheme) {
         MaterialTheme(
-            colorScheme = if (darkTheme) RefDarkScheme else RefLightScheme,
+            colorScheme = colorScheme,
             typography = VibeTypography,
             content = content,
         )

@@ -85,7 +85,7 @@ fun SystemMonitorScreen(
             KeyValueRow(
                 stringResource(R.string.monitor_thermal),
                 thermalStatusName(state.thermalStatus) +
-                    (state.thermalCelsius?.let { " · %.1f°C".format(it) } ?: ""),
+                    (state.thermalCelsius?.let { " · " + state.temperatureUnit.format(it) } ?: ""),
             )
         }
         SectionCard(
@@ -93,8 +93,13 @@ fun SystemMonitorScreen(
             iconRes = R.drawable.ic_keyline_cpu,
         ) {
             KeyValueRow(
-                stringResource(R.string.monitor_cpu),
+                stringResource(R.string.monitor_cpu_app),
                 state.cpuPercent?.let { "%.2f%%".format(it) } ?: na,
+            )
+            Text(
+                text = stringResource(R.string.monitor_cpu_app_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             KeyValueRow(
                 stringResource(R.string.monitor_gpu_model),
@@ -154,7 +159,7 @@ fun SystemMonitorScreen(
             KeyValueRow(
                 stringResource(R.string.monitor_battery_temp),
                 state.batteryTempCelsius?.let {
-                    stringResource(R.string.units_celsius, it)
+                    state.temperatureUnit.format(it)
                 } ?: na,
             )
             KeyValueRow(

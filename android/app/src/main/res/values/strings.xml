@@ -491,6 +491,8 @@
     <string name="monitor_title">System Monitor</string>
     <string name="monitor_cpu_title">CPU</string>
     <string name="monitor_cpu">CPU usage</string>
+    <string name="monitor_cpu_app">Vibe Local CPU</string>
+    <string name="monitor_cpu_app_note">This app plus its local inference server. System-wide CPU cannot be read: Android blocks it for regular apps.</string>
     <string name="monitor_gpu">GPU usage</string>
     <string name="monitor_gpu_unavailable">Not reported by this device</string>
     <string name="monitor_ram_title">Memory</string>
@@ -800,6 +802,25 @@
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_font_note">Text size follows the system font size.</string>
+
+    <!-- Appearance (accent colour) -->
+    <string name="settings_appearance_title">Appearance</string>
+    <string name="settings_appearance_body">Pick a colour for the app accent and your chat bubbles. It applies right away.</string>
+    <string name="accent_yellow">Yellow</string>
+    <string name="accent_blue">Blue</string>
+    <string name="accent_red">Red</string>
+    <string name="accent_green">Green</string>
+    <string name="accent_pink">Pink</string>
+    <string name="accent_grey">Grey</string>
+    <string name="accent_orange">Orange</string>
+    <string name="accent_purple">Purple</string>
+
+    <!-- Temperature unit -->
+    <string name="settings_temp_unit_title">Temperature unit</string>
+    <string name="settings_temp_unit_body">Used for the temperature in the status strip and System Monitor.</string>
+    <string name="settings_temp_unit_celsius">Celsius (°C)</string>
+    <string name="settings_temp_unit_fahrenheit">Fahrenheit (°F)</string>
+    <string name="settings_temp_unit_kelvin">Kelvin (K)</string>
     <string name="settings_interface_reset_title">Reset interface</string>
     <string name="settings_interface_reset_body">Restore the default theme (follow system) and display options.</string>
     <string name="settings_interface_reset">Reset to default</string>
@@ -931,6 +952,7 @@
 
     <!-- Drawer live status strip -->
     <string name="strip_cpu">CPU</string>
+    <string name="strip_cpu_app">App CPU</string>
     <string name="strip_cpu_idle">%1$.0f%% idle</string>
     <string name="strip_ram">RAM</string>
     <string name="strip_battery">Battery</string>

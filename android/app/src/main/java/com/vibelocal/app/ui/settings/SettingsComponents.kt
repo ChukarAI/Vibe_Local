@@ -1,6 +1,5 @@
 package com.vibelocal.app.ui.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,20 +45,20 @@ fun SettingsRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(26.dp),
         )
         Spacer(Modifier.size(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -96,9 +95,10 @@ fun SettingsGroupLabel(text: String, modifier: Modifier = Modifier) {
 /**
  * A grouped card for the Settings landing: a rounded surface card
  * holding icon + label + chevron rows — the reference's grouped-cards
- * pattern, adapted to our content. Rows inside are separated by
- * inset hairline dividers (added by the caller). No subscription /
- * Log Out rows exist anywhere in the app, so none appear here.
+ * pattern (24 dp radius, soft shadow, no border), adapted to our
+ * content. Rows inside are separated by inset hairline dividers
+ * (added by the caller). No subscription / Log Out rows exist
+ * anywhere in the app, so none appear here.
  */
 @Composable
 fun SettingsGroupCard(
@@ -107,9 +107,9 @@ fun SettingsGroupCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shadowElevation = 2.dp,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),

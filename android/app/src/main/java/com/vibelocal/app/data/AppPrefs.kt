@@ -127,6 +127,24 @@ class AppPrefs(context: Context) {
             .getOrDefault(ThemeMode.AUTO)
         set(value) = sp.edit().putString(KEY_THEME_MODE, value.name).apply()
 
+    /** App accent colour (Settings → Interface → Appearance).
+     * YELLOW is the default. Drives the app accent (`primary`) and
+     * the user chat bubble (`primaryContainer`); the yellow-bird
+     * logo and brand marks stay as they are. */
+    var accentColor: AccentColor
+        get() = runCatching { AccentColor.valueOf(sp.getString(KEY_ACCENT_COLOR, null) ?: "YELLOW") }
+            .getOrDefault(AccentColor.YELLOW)
+        set(value) = sp.edit().putString(KEY_ACCENT_COLOR, value.name).apply()
+
+    /** Temperature display unit (Settings → Interface). Celsius is
+     * the default — the strip shows the bare number ("30" means
+     * Celsius); the System Monitor screen shows the value with its
+     * unit symbol. */
+    var temperatureUnit: TemperatureUnit
+        get() = runCatching { TemperatureUnit.valueOf(sp.getString(KEY_TEMPERATURE_UNIT, null) ?: "CELSIUS") }
+            .getOrDefault(TemperatureUnit.CELSIUS)
+        set(value) = sp.edit().putString(KEY_TEMPERATURE_UNIT, value.name).apply()
+
     /** Image attachments in chat (Settings → Attachments). The composer
      * hides its attach button while this is off. */
     var attachmentsEnabled: Boolean
@@ -236,6 +254,8 @@ class AppPrefs(context: Context) {
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_ONBOARDING_STEP = "onboarding_step"
         private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_ACCENT_COLOR = "accent_color"
+        private const val KEY_TEMPERATURE_UNIT = "temperature_unit"
         private const val KEY_ATTACHMENTS_ENABLED = "attachments_enabled"
         private const val KEY_PROXY_URL = "proxy_url"
         private const val KEY_PRELOAD_LAST_MODEL = "preload_last_model"

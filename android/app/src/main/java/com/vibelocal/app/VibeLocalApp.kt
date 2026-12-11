@@ -22,6 +22,7 @@ import com.vibelocal.app.data.VibeRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -33,6 +34,11 @@ class AppContainer(val appContext: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val prefs = AppPrefs(appContext)
+
+    /** App accent colour, reactive: Settings writes prefs + this
+     * flow, MainActivity collects it, so picking a colour re-themes
+     * the running app with no restart. */
+    val accentColorFlow = MutableStateFlow(prefs.accentColor)
     val dataDirs = DataDirManager(appContext, prefs)
     val http = VibeHttpClient()
     val repository = VibeRepository(appContext, prefs, dataDirs, http)

@@ -691,6 +691,13 @@ pub struct EngineStatus {
     pub thermal_celsius: Option<f64>,
     pub thermal_state: ThermalState,
     pub internal_port: u16,
+    /// PID of the `llama-server` child process when a model is
+    /// loaded (None for the builtin-microeval fallback, which runs
+    /// in-process). Lets the app read the child's own
+    /// `/proc/<pid>/stat` for honest Vibe Local CPU usage —
+    /// system-wide `/proc/stat` is SELinux-denied to apps.
+    #[serde(default)]
+    pub server_pid: Option<u32>,
     /// A multimodal projector (`mmproj_path`) is loaded with the model.
     #[serde(default, alias = "mmproj_loaded")]
     pub has_vision: bool,
@@ -1212,6 +1219,9 @@ fn status_of(
         thermal_celsius: thermal.current_reading(),
         thermal_state: thermal.state(),
         internal_port: port,
+        server_pid: loaded
+            .as_ref()
+            .and_then(|m| m.child.as_ref().map(|c| c.id())),
         has_vision: loaded.as_ref().is_some_and(|m| m.req.mmproj_path.is_some()),
         has_embeddings: loaded.as_ref().is_some_and(|m| m.req.embedding),
     }

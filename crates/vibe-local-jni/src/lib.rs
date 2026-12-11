@@ -229,6 +229,7 @@ fn api_status() -> Value {
             "engine": status.engine,
             "idle_timeout_secs": status.idle_timeout_secs,
             "thermal": {"celsius": status.thermal_celsius, "state": status.thermal_state},
+            "server_pid": status.server_pid,
             "server_running": s.server.is_some(),
             "port": s.server.as_ref().map(|h| h.port),
             "lan": s.lan,

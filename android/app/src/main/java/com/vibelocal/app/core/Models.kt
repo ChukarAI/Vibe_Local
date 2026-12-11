@@ -265,6 +265,9 @@ data class ServerStatus(
     val thermal: ThermalInfo?,
     val lan: Boolean,
     val port: Int,
+    /** PID of the `llama-server` child process, or null when no
+     * model is loaded / the fallback engine runs in-process. */
+    val serverPid: Int? = null,
 ) {
     companion object {
         fun fromJson(o: JSONObject): ServerStatus = ServerStatus(
@@ -276,6 +279,11 @@ data class ServerStatus(
             thermal = o.optJSONObject("thermal")?.let(ThermalInfo::fromJson),
             lan = o.bool("lan"),
             port = o.int("port"),
+            serverPid = if (o.has("server_pid") && !o.isNull("server_pid")) {
+                o.optInt("server_pid")
+            } else {
+                null
+            },
         )
     }
 }

@@ -3,6 +3,7 @@ package com.vibelocal.app.ui.settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,8 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,7 +26,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -35,6 +33,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
 import com.vibelocal.app.data.DataDirManager
+import com.vibelocal.app.ui.common.CircleIconButton
+import com.vibelocal.app.ui.theme.LocalVibeDark
 
 /**
  * Settings (parity spec §2.5): a landing page plus one sub-page per
@@ -54,7 +54,7 @@ import com.vibelocal.app.data.DataDirManager
  */
 enum class SettingsPage {
     GENERAL, PROVIDERS, ATTACHMENTS, VOICE, MEDIA, INTERFACE, PRIVACY,
-    SHORTCUTS, HARDWARE, EXTENSIONS, LOCAL_API, HTTPS_PROXY, REMOTE_LAN,
+    SHORTCUTS, HARDWARE, EXTENSIONS, HTTPS_PROXY, REMOTE_LAN,
 }
 
 @Composable
@@ -159,8 +159,6 @@ fun SettingsScreen(
                     LandingRow(R.drawable.ic_keyline_image, R.string.settings_page_media, onClick = { page = SettingsPage.MEDIA }),
                     LandingRow(R.drawable.ic_keyline_shield, R.string.settings_page_privacy, onClick = { page = SettingsPage.PRIVACY }),
                     LandingRow(R.drawable.ic_keyline_puzzle, R.string.settings_page_extensions, onClick = { page = SettingsPage.EXTENSIONS }),
-                    LandingRow(R.drawable.ic_keyline_server, R.string.settings_page_local_api, onClick = { page = SettingsPage.LOCAL_API }),
-                    LandingRow(R.drawable.ic_keyline_plug, R.string.settings_page_mcp, onNavigateConnectors),
                     LandingRow(R.drawable.ic_keyline_globe, R.string.settings_page_proxy, onClick = { page = SettingsPage.HTTPS_PROXY }),
                     LandingRow(R.drawable.ic_keyline_wifi, R.string.settings_page_remote_lan, onClick = { page = SettingsPage.REMOTE_LAN }),
                 ),
@@ -193,7 +191,10 @@ fun SettingsScreen(
             ),
         )
         LazyColumn(
-            modifier = modifier.fillMaxSize().padding(12.dp),
+            modifier = modifier
+                .fillMaxSize()
+                .background(settingsPageBackground())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             item {
@@ -250,7 +251,6 @@ fun SettingsScreen(
             state = state,
             viewModel = viewModel,
             onBack = { if (providerDetail) providerDetail = false else page = null },
-            onNavigateApi = onNavigateApi,
             onNavigateMonitor = onNavigateMonitor,
             providerDetail = providerDetail,
             onOpenProviderDetail = { providerDetail = true },
@@ -271,10 +271,10 @@ private data class LandingRow(
 private data class LandingSection(val titleRes: Int, val rows: List<LandingRow>)
 
 /**
- * Landing top bar (redesign): back arrow + CENTERED "Settings"
- * title, like the reference. The 48 dp spacer balances the back
- * button so the title is truly centered. Back returns to the
- * previous destination (Chat when there is none).
+ * Landing top bar (redesign): CIRCULAR back button + CENTERED
+ * "Settings" title, like the reference. The 44 dp spacer balances
+ * the circular back button so the title is truly centered. Back
+ * returns to the previous destination (Chat when there is none).
  */
 @Composable
 private fun SettingsTopBar(onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -282,22 +282,34 @@ private fun SettingsTopBar(onBack: () -> Unit, modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) {
-            Icon(
-                painter = painterResource(R.drawable.ic_keyline_arrow_left),
-                contentDescription = stringResource(R.string.common_back),
-                tint = MaterialTheme.colorScheme.onSurface,
-            )
-        }
+        CircleIconButton(
+            iconRes = R.drawable.ic_keyline_arrow_left,
+            contentDescription = stringResource(R.string.common_back),
+            onClick = onBack,
+        )
         Text(
             text = stringResource(R.string.settings_title),
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f),
         )
-        Spacer(Modifier.size(48.dp))
+        Spacer(Modifier.size(44.dp))
     }
 }
+
+/**
+ * Settings page background (reference style): a muted grey page
+ * behind the white cards in light mode, the app background in dark
+ * (cards stay the dark card colour). Shared by the landing and the
+ * sub-pages so Settings reads as one surface.
+ */
+@Composable
+private fun settingsPageBackground(): androidx.compose.ui.graphics.Color =
+    if (LocalVibeDark.current) {
+        MaterialTheme.colorScheme.background
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer
+    }
 
 /** Sub-page scaffold: back button + title, then the page content. */
 @Composable
@@ -306,7 +318,6 @@ private fun SettingsSubPage(
     state: SettingsUiState,
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
-    onNavigateApi: () -> Unit,
     onNavigateMonitor: () -> Unit,
     providerDetail: Boolean = false,
     onOpenProviderDetail: () -> Unit = {},
@@ -315,23 +326,25 @@ private fun SettingsSubPage(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(12.dp),
+            .background(settingsPageBackground())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_keyline_arrow_left),
-                    contentDescription = stringResource(R.string.common_back),
-                )
-            }
+            CircleIconButton(
+                iconRes = R.drawable.ic_keyline_arrow_left,
+                contentDescription = stringResource(R.string.common_back),
+                onClick = onBack,
+            )
             Text(
                 text = stringResource(
                     if (providerDetail) R.string.settings_provider_title
                     else pageTitleRes(page),
                 ),
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f),
             )
+            Spacer(Modifier.size(44.dp))
         }
         Box(modifier = Modifier.weight(1f)) {
             when (page) {
@@ -347,7 +360,6 @@ private fun SettingsSubPage(
                 SettingsPage.SHORTCUTS -> ShortcutsPage()
                 SettingsPage.HARDWARE -> HardwarePage(onNavigateMonitor)
                 SettingsPage.EXTENSIONS -> ExtensionsPage(state)
-                SettingsPage.LOCAL_API -> LocalApiPage(state, viewModel, onNavigateApi)
                 SettingsPage.HTTPS_PROXY -> HttpsProxyPage(state, viewModel)
                 SettingsPage.REMOTE_LAN -> RemoteLanPage(state, viewModel)
             }
@@ -366,7 +378,6 @@ private fun pageTitleRes(page: SettingsPage): Int = when (page) {
     SettingsPage.SHORTCUTS -> R.string.settings_page_shortcuts
     SettingsPage.HARDWARE -> R.string.settings_page_hardware
     SettingsPage.EXTENSIONS -> R.string.settings_page_extensions
-    SettingsPage.LOCAL_API -> R.string.settings_page_local_api
     SettingsPage.HTTPS_PROXY -> R.string.settings_page_proxy
     SettingsPage.REMOTE_LAN -> R.string.settings_page_remote_lan
 }

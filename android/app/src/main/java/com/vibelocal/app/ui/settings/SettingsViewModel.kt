@@ -13,9 +13,11 @@ import com.vibelocal.app.R
 import com.vibelocal.app.VibeLocalApp
 import com.vibelocal.app.core.LanWorkerController
 import com.vibelocal.app.core.ModelFile
+import com.vibelocal.app.data.AccentColor
 import com.vibelocal.app.data.AppPrefs
 import com.vibelocal.app.data.DataDirManager
 import com.vibelocal.app.data.GenerationSettings
+import com.vibelocal.app.data.TemperatureUnit
 import com.vibelocal.app.data.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -55,6 +57,10 @@ data class SettingsUiState(
     /** A folder pick that could not be used (shown under the Models row). */
     val folderError: String? = null,
     val themeMode: ThemeMode = ThemeMode.AUTO,
+    /** App accent colour (Settings → Interface → Appearance). */
+    val accentColor: AccentColor = AccentColor.YELLOW,
+    /** Temperature display unit (Settings → Interface). */
+    val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     val appVersion: String = "?",
     val attachmentsEnabled: Boolean = true,
     val proxyUrl: String = "",
@@ -93,6 +99,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             modelsDirPath = modelsDirDisplay(container),
             modelsFolder = container.dataDirs.modelsFolderInfo(),
             themeMode = container.prefs.themeMode,
+            accentColor = container.prefs.accentColor,
+            temperatureUnit = container.prefs.temperatureUnit,
             appVersion = readAppVersion(container),
             attachmentsEnabled = container.prefs.attachmentsEnabled,
             proxyUrl = container.prefs.proxyUrl,
@@ -175,6 +183,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 modelsFolder = container.dataDirs.modelsFolderInfo(),
                 folderError = null,
                 themeMode = container.prefs.themeMode,
+                accentColor = container.prefs.accentColor,
+                temperatureUnit = container.prefs.temperatureUnit,
                 attachmentsEnabled = container.prefs.attachmentsEnabled,
                 proxyUrl = container.prefs.proxyUrl,
                 preloadLastModel = container.prefs.preloadLastModel,
@@ -194,6 +204,22 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun setThemeMode(mode: ThemeMode) {
         container.prefs.themeMode = mode
         _state.update { it.copy(themeMode = mode) }
+    }
+
+    /**
+     * App accent colour. Writes prefs + the container flow, so the
+     * running app re-themes immediately with no restart.
+     */
+    fun setAccentColor(color: AccentColor) {
+        container.prefs.accentColor = color
+        container.accentColorFlow.value = color
+        _state.update { it.copy(accentColor = color) }
+    }
+
+    /** Temperature display unit (strip + System Monitor screen). */
+    fun setTemperatureUnit(unit: TemperatureUnit) {
+        container.prefs.temperatureUnit = unit
+        _state.update { it.copy(temperatureUnit = unit) }
     }
 
     fun setAttachmentsEnabled(enabled: Boolean) {

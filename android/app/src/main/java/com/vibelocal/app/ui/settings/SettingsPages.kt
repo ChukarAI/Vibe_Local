@@ -5,17 +5,26 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import android.os.StatFs
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -40,6 +49,11 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.vibelocal.app.data.AccentColor
+import com.vibelocal.app.data.TemperatureUnit
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -75,7 +89,7 @@ fun GeneralPage(state: SettingsUiState, viewModel: SettingsViewModel) {
 
     LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            SectionCard(title = stringResource(R.string.settings_general_version)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_general_version)) {
                 KeyValueRow(
                     stringResource(R.string.settings_version),
                     state.appVersion,
@@ -87,7 +101,7 @@ fun GeneralPage(state: SettingsUiState, viewModel: SettingsViewModel) {
             }
         }
         item {
-            SectionCard(title = stringResource(R.string.settings_preload_title)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_preload_title)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = stringResource(R.string.settings_preload_body),
@@ -104,7 +118,7 @@ fun GeneralPage(state: SettingsUiState, viewModel: SettingsViewModel) {
             }
         }
         item {
-            SectionCard(title = stringResource(R.string.settings_idle_title)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_idle_title)) {
                 Text(stringResource(R.string.settings_idle_body, state.idleTimeoutSecs / 60))
                 Slider(
                     value = state.idleTimeoutSecs.toFloat(),
@@ -115,7 +129,7 @@ fun GeneralPage(state: SettingsUiState, viewModel: SettingsViewModel) {
             }
         }
         item {
-            SectionCard(title = stringResource(R.string.settings_generation_title)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_generation_title)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = stringResource(R.string.chat_strip_think),
@@ -144,7 +158,7 @@ fun GeneralPage(state: SettingsUiState, viewModel: SettingsViewModel) {
             }
         }
         item {
-            SectionCard(title = stringResource(R.string.settings_storage_title)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_storage_title)) {
                 Text(
                     text = stringResource(R.string.settings_storage_data, state.dataDirPath),
                     style = MaterialTheme.typography.bodySmall,
@@ -156,7 +170,7 @@ fun GeneralPage(state: SettingsUiState, viewModel: SettingsViewModel) {
             }
         }
         item {
-            SectionCard(title = stringResource(R.string.settings_reset_title)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_reset_title)) {
                 Text(
                     text = stringResource(R.string.settings_reset_body),
                     style = MaterialTheme.typography.bodySmall,
@@ -217,7 +231,7 @@ fun ProvidersPage(
             // No card title here: the SettingsRow inside already carries
             // the provider name, and repeating it as the card title was
             // a duplicate (visual QA, Wave D).
-            SectionCard(title = null) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = null) {
                 SettingsRow(
                     R.drawable.ic_keyline_plug_zap,
                     stringResource(R.string.settings_provider_title),
@@ -237,7 +251,7 @@ fun ProvidersPage(
             }
         }
         item {
-            SectionCard(title = stringResource(R.string.settings_model_title)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_model_title)) {
                 NumberField(
                     label = stringResource(R.string.settings_ngl),
                     value = state.defaultNgl.toString(),
@@ -350,7 +364,7 @@ fun ProvidersPage(
         }
         item {
             var showAdvanced by remember { mutableStateOf(false) }
-            SectionCard(title = stringResource(R.string.settings_advanced_title)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_advanced_title)) {
                 Text(
                     text = stringResource(R.string.settings_advanced_body),
                     style = MaterialTheme.typography.bodySmall,
@@ -454,7 +468,7 @@ fun ProvidersPage(
             }
         }
         item {
-            SectionCard(title = stringResource(R.string.settings_hf_title)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_hf_title)) {
                 var token by remember(state.hfToken) { mutableStateOf(state.hfToken) }
                 OutlinedTextField(
                     value = token,
@@ -491,7 +505,7 @@ fun ProviderDetailPage(state: SettingsUiState) {
             // No card title here: the sub-page scaffold already shows
             // "llama.cpp (built in)" above, and repeating it as the
             // first card's title was a duplicate (visual QA, Wave D).
-            SectionCard(title = null) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = null) {
                 Text(stringResource(R.string.settings_provider_detail_desc))
                 KeyValueRow(
                     stringResource(R.string.settings_provider_detail_engine),
@@ -508,7 +522,7 @@ fun ProviderDetailPage(state: SettingsUiState) {
             }
         }
         item {
-            SectionCard(title = stringResource(R.string.settings_provider_detail_defaults)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_provider_detail_defaults)) {
                 KeyValueRow(
                     stringResource(R.string.settings_ngl),
                     state.defaultNgl.toString(),
@@ -536,7 +550,7 @@ fun ProviderDetailPage(state: SettingsUiState) {
 fun AttachmentsPage(state: SettingsUiState, viewModel: SettingsViewModel) {
     LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            SectionCard(title = stringResource(R.string.settings_page_attachments)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_page_attachments)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = stringResource(R.string.settings_attachments_enable),
@@ -587,7 +601,7 @@ fun InterfacePage(state: SettingsUiState, viewModel: SettingsViewModel) {
     val context = LocalContext.current
     LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            SectionCard(title = stringResource(R.string.settings_theme_title)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_theme_title)) {
                 Text(
                     text = stringResource(R.string.settings_theme_body),
                     style = MaterialTheme.typography.bodySmall,
@@ -628,7 +642,48 @@ fun InterfacePage(state: SettingsUiState, viewModel: SettingsViewModel) {
             }
         }
         item {
-            SectionCard(title = stringResource(R.string.settings_app_title)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_appearance_title)) {
+                Text(
+                    text = stringResource(R.string.settings_appearance_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                AccentColorRow(
+                    selected = state.accentColor,
+                    onSelect = viewModel::setAccentColor,
+                )
+            }
+        }
+        item {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_temp_unit_title)) {
+                Text(
+                    text = stringResource(R.string.settings_temp_unit_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ThemeOption(
+                    iconRes = R.drawable.ic_keyline_thermometer,
+                    label = stringResource(R.string.settings_temp_unit_celsius),
+                    selected = state.temperatureUnit == TemperatureUnit.CELSIUS,
+                    onSelect = { viewModel.setTemperatureUnit(TemperatureUnit.CELSIUS) },
+                )
+                ThemeOption(
+                    iconRes = R.drawable.ic_keyline_thermometer,
+                    label = stringResource(R.string.settings_temp_unit_fahrenheit),
+                    selected = state.temperatureUnit == TemperatureUnit.FAHRENHEIT,
+                    onSelect = { viewModel.setTemperatureUnit(TemperatureUnit.FAHRENHEIT) },
+                )
+                ThemeOption(
+                    iconRes = R.drawable.ic_keyline_thermometer,
+                    label = stringResource(R.string.settings_temp_unit_kelvin),
+                    selected = state.temperatureUnit == TemperatureUnit.KELVIN,
+                    onSelect = { viewModel.setTemperatureUnit(TemperatureUnit.KELVIN) },
+                )
+            }
+        }
+        item {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_app_title)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = stringResource(R.string.settings_show_memory),
@@ -643,7 +698,7 @@ fun InterfacePage(state: SettingsUiState, viewModel: SettingsViewModel) {
             }
         }
         item {
-            SectionCard(title = stringResource(R.string.settings_interface_reset_title)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_interface_reset_title)) {
                 Text(
                     text = stringResource(R.string.settings_interface_reset_body),
                     style = MaterialTheme.typography.bodySmall,
@@ -651,6 +706,8 @@ fun InterfacePage(state: SettingsUiState, viewModel: SettingsViewModel) {
                 )
                 Button(onClick = {
                     viewModel.setThemeMode(ThemeMode.AUTO)
+                    viewModel.setAccentColor(AccentColor.YELLOW)
+                    viewModel.setTemperatureUnit(TemperatureUnit.CELSIUS)
                     viewModel.setShowMemoryUsage(false)
                     restartActivity(context)
                 }) {
@@ -690,13 +747,85 @@ private fun ThemeOption(
     }
 }
 
+/**
+ * Appearance colour picker: one circle per [AccentColor], showing
+ * its bubble colour. The selected circle gets a ring plus a
+ * checkmark in the bubble's own text colour (never colour-only:
+ * TalkBack announces the colour name and the selected state via
+ * the RadioButton role). Tapping re-themes the running app
+ * immediately — no restart.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AccentColorRow(
+    selected: AccentColor,
+    onSelect: (AccentColor) -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier.selectableGroup().fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        for (color in AccentColor.entries) {
+            val isSelected = color == selected
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(color.bubble)
+                    .then(
+                        if (isSelected) {
+                            Modifier.border(
+                                width = 2.dp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                shape = CircleShape,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .selectable(
+                        selected = isSelected,
+                        onClick = { onSelect(color) },
+                        role = Role.RadioButton,
+                    )
+                    .semantics { contentDescription = accentName(color) },
+            ) {
+                if (isSelected) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_keyline_check),
+                        contentDescription = null,
+                        tint = color.onBubble,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun accentName(color: AccentColor): String = stringResource(
+    when (color) {
+        AccentColor.YELLOW -> R.string.accent_yellow
+        AccentColor.BLUE -> R.string.accent_blue
+        AccentColor.RED -> R.string.accent_red
+        AccentColor.GREEN -> R.string.accent_green
+        AccentColor.PINK -> R.string.accent_pink
+        AccentColor.GREY -> R.string.accent_grey
+        AccentColor.ORANGE -> R.string.accent_orange
+        AccentColor.PURPLE -> R.string.accent_purple
+    },
+)
+
 // ----------------------------------------------------------------- Privacy
 
 @Composable
 fun PrivacyPage() {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         item {
-            SectionCard(title = stringResource(R.string.settings_page_privacy)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_page_privacy)) {
                 Text(stringResource(R.string.settings_privacy_body))
                 Text(
                     text = stringResource(R.string.settings_privacy_analytics),
@@ -714,7 +843,7 @@ fun PrivacyPage() {
 fun ShortcutsPage() {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         item {
-            SectionCard(title = stringResource(R.string.settings_page_shortcuts)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_page_shortcuts)) {
                 // Read-only reference list: a phone has no keyboard, so no
                 // shortcut is editable or assignable here.
                 KeyValueRow(stringResource(R.string.settings_shortcut_new_chat), "Ctrl + N")
@@ -758,7 +887,7 @@ fun HardwarePage(onNavigateMonitor: () -> Unit) {
     }
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         item {
-            SectionCard(title = stringResource(R.string.settings_page_hardware)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_page_hardware)) {
                 KeyValueRow(stringResource(R.string.settings_hw_device), info.device)
                 KeyValueRow(stringResource(R.string.settings_hw_android), info.android)
                 KeyValueRow(stringResource(R.string.settings_hw_cpu), info.cpu)
@@ -799,7 +928,7 @@ private data class HardwareInfo(
 fun ExtensionsPage(state: SettingsUiState) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         item {
-            SectionCard(title = stringResource(R.string.settings_page_extensions)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_page_extensions)) {
                 KeyValueRow(
                     stringResource(R.string.settings_ext_builtin),
                     if (state.nativeAvailable) {
@@ -823,31 +952,11 @@ fun ExtensionsPage(state: SettingsUiState) {
     }
 }
 
-// --------------------------------------------------------- Local API server
-
-@Composable
-fun LocalApiPage(
-    state: SettingsUiState,
-    viewModel: SettingsViewModel,
-    onNavigateApi: () -> Unit,
-) {
-    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            LanServerCard(state, viewModel)
-        }
-        item {
-            Button(onClick = onNavigateApi) {
-                Text(stringResource(R.string.settings_api_open))
-            }
-        }
-    }
-}
-
 /** The LAN worker card, shared by Local API server and Remote LAN. */
 @Composable
 fun LanServerCard(state: SettingsUiState, viewModel: SettingsViewModel) {
     val clipboard = LocalClipboardManager.current
-    SectionCard(title = stringResource(R.string.settings_api_title)) {
+    SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_api_title)) {
         val lan = state.lanState
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -902,7 +1011,7 @@ fun LanServerCard(state: SettingsUiState, viewModel: SettingsViewModel) {
 fun HttpsProxyPage(state: SettingsUiState, viewModel: SettingsViewModel) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         item {
-            SectionCard(title = stringResource(R.string.settings_page_proxy)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_page_proxy)) {
                 var url by remember(state.proxyUrl) { mutableStateOf(state.proxyUrl) }
                 OutlinedTextField(
                     value = url,
@@ -931,7 +1040,7 @@ fun HttpsProxyPage(state: SettingsUiState, viewModel: SettingsViewModel) {
 fun RemoteLanPage(state: SettingsUiState, viewModel: SettingsViewModel) {
     LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            SectionCard(title = stringResource(R.string.settings_remote_title)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_remote_title)) {
                 var host by remember(state.remoteHost) { mutableStateOf(state.remoteHost) }
                 var hostError by remember { mutableStateOf(false) }
                 OutlinedTextField(

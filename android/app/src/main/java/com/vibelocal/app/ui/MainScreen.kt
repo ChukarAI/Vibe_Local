@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.PowerManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +56,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -71,6 +75,7 @@ import com.vibelocal.app.R
 import com.vibelocal.app.VibeLocalApp
 import com.vibelocal.app.core.ThermalGovernor
 import com.vibelocal.app.data.ChatSessionMeta
+import com.vibelocal.app.data.TemperatureUnit
 import com.vibelocal.app.ui.api.ApiServerScreen
 import com.vibelocal.app.ui.api.ApiServerViewModel
 import com.vibelocal.app.ui.chat.ChatScreen
@@ -179,7 +184,7 @@ fun MainScreen() {
     val logsVm: LogsViewModel = viewModel(factory = LogsViewModel.Factory)
     // System Monitor polls itself every 5 s; its ViewModel is created
     // here (not by the screen) so the drawer live strip reads the SAME
-    // state — one /proc/stat reader, not two. The screen below gets
+    // state — one sampler, not two. The screen below gets
     // this same instance.
     val monitorVm: SystemMonitorViewModel = viewModel(factory = SystemMonitorViewModel.Factory)
     val monitorState by monitorVm.state.collectAsStateWithLifecycle()
@@ -482,11 +487,11 @@ private fun SafetyBanners(container: AppContainer) {
         }
         if (thermal.inferencePaused) {
             WarningBanner(
-                stringResource(R.string.banner_thermal_paused, thermalDescription(thermal)),
+                stringResource(R.string.banner_thermal_paused, thermalDescription(thermal, container.prefs.temperatureUnit)),
             )
         } else if (thermal.throttling) {
             WarningBanner(
-                stringResource(R.string.banner_thermal_throttle, thermalDescription(thermal)),
+                stringResource(R.string.banner_thermal_throttle, thermalDescription(thermal, container.prefs.temperatureUnit)),
             )
         }
         if (memory.lowMemory) {
@@ -508,7 +513,7 @@ private fun SafetyBanners(container: AppContainer) {
  * there.
  *
  * The live strip reads the shared System Monitor state (5 s poll,
- * one /proc/stat reader for the whole app), so opening the drawer
+ * one sampler for the whole app), so opening the drawer
  * adds no second sampler. The project and chat reads live here too,
  * so their changes recompose only the drawer subtree.
  *
@@ -1026,77 +1031,82 @@ private fun DrawerContent(
 
 /**
  * Live status strip: CPU, RAM, battery, temperature — plus NPU when
- * the phone has one — each with a Keyline icon, a small vertical bar
- * above it acting as a level meter, and the live value. Values come
- * from the shared System Monitor state and refresh every 5 s while
- * the app runs, so the strip is live the moment the drawer opens.
+ * the phone has one. Each cell is a circular ring (the user's
+ * reference image): a neutral track with the theme-coloured fill
+ * arc starting at the top and sweeping clockwise, a big bold bare
+ * number in the middle, the Keyline icon below the ring and a tiny
+ * label under it. No "%" or unit signs on the numbers — the user
+ * reads them as percents, and temperature as Celsius by default.
+ *
+ * Values come from the shared System Monitor state and refresh every
+ * 5 s while the app runs, so the strip is live the moment the drawer
+ * opens. RAM refreshes on the same poll: it reads fresh
+ * ActivityManager numbers every sample, nothing is cached — a model
+ * load barely moves it because GGUF weights are mmap'd file pages,
+ * which the kernel counts as reclaimable (available) memory, not
+ * used memory; anonymous allocations (KV cache during generation)
+ * are what move the number.
  *
  * Cells with nothing to show are omitted, never shown as n/a, so
  * the remaining cells share the width:
- * - CPU: /proc/stat has been denied to regular apps by SELinux
- *   since Android 8, so on every supported device the CPU reader
- *   fails and both CPU values stay null — the cell is hidden. It
- *   is kept conditional (not deleted) so a device where the file
- *   is readable still shows it. The System Monitor screen keeps
- *   its CPU section with the honest n/a.
- * - NPU: shown only when the probe found one (label "Hexagon").
- *   The probe is one file-existence check re-run on every app
- *   start — cheap enough that caching the answer would only add a
- *   way to be wrong forever (a first-run false negative, or an OS
- *   update changing the driver, would stick). The System Monitor
- *   screen keeps its NPU row with "Not detected".
+ * - CPU: Vibe Local's OWN cpu (app process + llama-server child),
+ *   labelled "App CPU". System-wide CPU has no honest API: /proc/stat
+ *   is SELinux-denied to apps since Android 8. The cell is hidden
+ *   while the reading is unavailable.
+ * - NPU: shown only when the probe found one. It has no percentage:
+ *   the brain icon sits in the middle of the ring and the ring stays
+ *   an empty track. The probe is one file-existence check re-run on
+ *   every app start — cheap enough that caching the answer would only
+ *   add a way to be wrong forever. The System Monitor screen keeps
+ *   its NPU row with "Not detected".
  *
- * Bar scales: CPU / RAM / battery are 0–100 %; temperature maps
- * 15–45 °C to 0–1 (a battery at 25–40 °C sits mid-bar; the source
+ * Ring scales: CPU / RAM / battery are 0–100 %; temperature maps
+ * 15–45 °C to 0–1 (a battery at 25–40 °C sits mid-ring; the source
  * is the battery temperature sensor, EXTRA_TEMPERATURE — the SoC
- * die temperature has no public API). The NPU bar is always empty:
- * there is no usage percentage to show until NPU execution lands;
- * the cell shows detection state only. The CPU cell shows usage
- * when its delta is available, else the idle share from the same
- * sample, labelled idle, and the bar follows whichever number is
- * shown.
+ * die temperature has no public API). The fill arc uses the theme
+ * accent (`primary`: a deep shade in light so it reads on white,
+ * a light shade in dark so it reads on #121212); the track stays
+ * neutral grey. Temperature shows in the unit from Settings →
+ * Interface (Celsius by default); the ring fraction always uses
+ * the Celsius value.
  *
  * Spacing: equal cells, each weight(1f) with centred content, so
- * the gaps between cells are identical. SpaceEvenly used to size
- * cells to their content (the NPU cell's "Not detected" is far
- * wider than "59%"), which made the gaps uneven — the widest cell
- * stole space from the rest.
+ * the gaps between cells are identical.
  */
 @Composable
 private fun LiveStatusStrip(state: MonitorUiState, modifier: Modifier = Modifier) {
-    val notAvailable = stringResource(R.string.common_not_available)
     Row(
         modifier = modifier.fillMaxWidth(),
     ) {
-        if (state.cpuPercent != null || state.cpuIdlePercent != null) {
+        if (state.cpuPercent != null) {
             StatusCell(
                 iconRes = R.drawable.ic_keyline_cpu,
-                label = stringResource(R.string.strip_cpu),
-                value = state.cpuPercent?.let { "%.0f%%".format(it) }
-                    ?: state.cpuIdlePercent?.let { stringResource(R.string.strip_cpu_idle, it) }
-                    ?: notAvailable,
-                fraction = ((state.cpuPercent ?: state.cpuIdlePercent) ?: 0.0) / 100.0,
+                label = stringResource(R.string.strip_cpu_app),
+                value = "%.0f".format(state.cpuPercent),
+                fraction = state.cpuPercent / 100.0,
                 modifier = Modifier.weight(1f),
             )
         }
         StatusCell(
             iconRes = R.drawable.ic_keyline_circuit_board,
             label = stringResource(R.string.strip_ram),
-            value = "%.0f%%".format(state.ramPercent),
+            value = "%.0f".format(state.ramPercent),
             fraction = state.ramPercent / 100.0,
             modifier = Modifier.weight(1f),
         )
         StatusCell(
             iconRes = R.drawable.ic_keyline_battery_medium,
             label = stringResource(R.string.strip_battery),
-            value = state.batteryPercent?.let { "$it%" } ?: notAvailable,
+            value = state.batteryPercent?.toString(),
             fraction = (state.batteryPercent ?: 0) / 100.0,
             modifier = Modifier.weight(1f),
         )
         StatusCell(
             iconRes = R.drawable.ic_keyline_thermometer,
             label = stringResource(R.string.strip_temp),
-            value = state.batteryTempCelsius?.let { "%.0f°C".format(it) } ?: notAvailable,
+            value = state.batteryTempCelsius?.let {
+                "%.0f".format(state.temperatureUnit.convert(it))
+            },
             fraction = ((state.batteryTempCelsius ?: 15.0) - 15.0) / 30.0,
             modifier = Modifier.weight(1f),
         )
@@ -1104,7 +1114,7 @@ private fun LiveStatusStrip(state: MonitorUiState, modifier: Modifier = Modifier
             StatusCell(
                 iconRes = R.drawable.ic_keyline_brain,
                 label = stringResource(R.string.strip_npu),
-                value = state.npuLabel,
+                value = null,
                 fraction = 0.0,
                 modifier = Modifier.weight(1f),
             )
@@ -1112,12 +1122,18 @@ private fun LiveStatusStrip(state: MonitorUiState, modifier: Modifier = Modifier
     }
 }
 
-/** One strip cell: vertical level bar, icon, label, value. */
+/**
+ * One strip cell: a circular ring with the theme-coloured fill arc,
+ * a big bold bare number in the middle (or the icon, for the NPU
+ * cell, which has no number), the Keyline icon below the ring and a
+ * tiny label under it. A null [value] hides the cell's number and
+ * the icon below the ring: the icon moves into the ring instead.
+ */
 @Composable
 private fun StatusCell(
     iconRes: Int,
     label: String,
-    value: String,
+    value: String?,
     fraction: Double,
     modifier: Modifier = Modifier,
 ) {
@@ -1125,48 +1141,74 @@ private fun StatusCell(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Vertical level bar: track + fill from the bottom.
         Box(
-            modifier = Modifier
-                .size(width = 6.dp, height = 28.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-            contentAlignment = Alignment.BottomCenter,
+            modifier = Modifier.size(56.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(fraction.toFloat().coerceIn(0f, 1f))
-                    .background(MaterialTheme.colorScheme.primary),
+            // Hoisted out of the Canvas scope: colorScheme is a
+            // composable read and is not available inside drawArc.
+            val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+            val fillColor = MaterialTheme.colorScheme.primary
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val stroke = 5.dp.toPx()
+                // Track: full neutral ring.
+                drawArc(
+                    color = trackColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    style = Stroke(width = stroke),
+                )
+                // Fill: the theme accent, from the top clockwise,
+                // rounded ends like the reference image.
+                if (fraction > 0.0) {
+                    drawArc(
+                        color = fillColor,
+                        startAngle = -90f,
+                        sweepAngle = (fraction * 360.0).toFloat().coerceIn(0f, 360f),
+                        useCenter = false,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round),
+                    )
+                }
+            }
+            if (value != null) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            } else {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
+        if (value != null) {
+            Spacer(Modifier.height(4.dp))
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(20.dp),
             )
         }
-        Spacer(Modifier.height(6.dp))
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
     }
 }
 
 @Composable
-private fun thermalDescription(state: ThermalGovernor.ThermalState): String {
+private fun thermalDescription(state: ThermalGovernor.ThermalState, unit: TemperatureUnit): String {
     val celsius = state.effectiveCelsius
-    if (celsius != null) return stringResource(R.string.units_celsius, celsius)
+    if (celsius != null) return unit.format(celsius)
     state.nativeState?.let { return it }
     return stringResource(thermalStatusRes(state.powerStatus))
 }

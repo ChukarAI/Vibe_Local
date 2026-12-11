@@ -79,8 +79,8 @@ import com.vibelocal.app.R
 import com.vibelocal.app.core.ChatMessage
 import com.vibelocal.app.core.ChatRoles
 import com.vibelocal.app.data.Pal
-import androidx.annotation.DrawableRes
 import androidx.compose.material3.MaterialTheme
+import com.vibelocal.app.ui.common.CircleIconButton
 import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.PalColorDot
 import com.vibelocal.app.ui.common.SectionCard
@@ -448,36 +448,6 @@ private fun HomeGreeting(modifier: Modifier = Modifier) {
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
-    }
-}
-
-/**
- * One of the two top-bar circles (drawer, voice output): a 44 dp
- * bordered circle matching the model pill's height, so the row stays
- * balanced — circle, pill, circle.
- */
-@Composable
-private fun CircleIconButton(
-    @DrawableRes iconRes: Int,
-    contentDescription: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.size(44.dp),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = contentDescription,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(22.dp),
-            )
-        }
     }
 }
 
