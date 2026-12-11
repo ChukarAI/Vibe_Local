@@ -1193,7 +1193,11 @@ private fun DrawerPlainRow(
  *   #C1C1C1 (median of the grey segment; the token keeps #CCCCCC,
  *   inside JPEG noise). The bottom is CUT: a 70° gap centred on the
  *   bottom (54°..124°) where the icon sits — the track is a 290° arc,
- *   not a full circle, and the fill never draws into the gap.
+ *   not a full circle, and the fill never draws into the gap. All four
+ *   ends are round caps (measured: radial width tapers 60 → 54 → 40 →
+ *   6 px at the track's 54° end, and the same taper at the arc's
+ *   350° end and the 124° start) — the track had butt caps before,
+ *   which made the gap round on one side and flat on the other.
  * - Fill: the dark arc starts at the gap's left edge (124°) and
  *   sweeps clockwise by the value (65% = 234°, measured 226° — he
  *   drew it by eye). At 100% it fills the whole 290° of visible ring.
@@ -1266,13 +1270,18 @@ private fun StatusCell(
                 val strokePx = stroke.toPx()
                 // Track: the light-grey ring, cut at the bottom where
                 // the icon sits — 290° from the gap's left edge (124°)
-                // to its right edge (54°), not a full circle.
+                // to its right edge (54°), not a full circle. Round
+                // caps, like the reference: the reference's four ends
+                // (both arc ends, both track ends) are all semicircular
+                // — measured radial width tapers 60 → 54 → 40 → 6 px
+                // at the track's 54° end. Butt caps made the gap look
+                // round on one side and flat on the other.
                 drawArc(
                     color = trackColor,
                     startAngle = 124f,
                     sweepAngle = 290f,
                     useCenter = false,
-                    style = Stroke(width = strokePx),
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
                 )
                 // Fill: the dark arc, from the gap's left edge (124°)
                 // clockwise by the value, round ends like the
