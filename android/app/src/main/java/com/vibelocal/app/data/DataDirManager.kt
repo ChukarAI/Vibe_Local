@@ -41,7 +41,9 @@ import java.io.File
  * Inside the models folder, files live in category subfolders
  * ([ModelCategory]): `llm/` for .gguf chat models, `voice/` for
  * Piper .onnx text-to-speech voices, `image-generation/` reserved
- * for a future image engine. LLM models are read from `llm/` AND
+ * for a future image engine. Speech-to-text models live one level
+ * deeper, in `voice/stt/` (Whisper GGML `.bin` files — see
+ * [listSttModels]). LLM models are read from `llm/` AND
  * from the top level (backward compat — a .gguf dropped at the top
  * level before categories existed keeps working); new downloads and
  * imports land in `llm/`. On a name clash the `llm/` file wins.
@@ -442,6 +444,67 @@ class DataDirManager(
                     saf = true,
                 )
             }
+    }
+
+    /** Display path of the `voice/stt/` subfolder (Whisper .bin models). */
+    fun sttDisplayPath(): String = "${categoryDisplayPath(ModelCategory.VOICE)}/stt"
+
+    /**
+     * Lists Whisper speech-to-text models in the `voice/stt/`
+     * subfolder: `<name>.bin` GGML files (e.g. `ggml-tiny.en-q5_0.bin`
+     * from ggerganov/whisper.cpp). Unlike a Piper voice there is no
+     * config pair — a `.bin` in the folder IS the model. The local
+     * whisper.cpp engine is not wired yet, so the selection is stored
+     * for it and the mic meanwhile uses the system speech recogniser
+     * (see the Voice page). Re-reads the folder on every call.
+     */
+    fun listSttModels(): List<SttModel> {
+        val info = modelsFolderInfo()
+        if (info.state == ModelsFolderState.UNAVAILABLE) return emptyList()
+        val dir = info.dir
+        if (dir != null) {
+            val sttDir = File(File(dir, ModelCategory.VOICE.folderName), "stt")
+            val viaFs = runCatching { listSttFiles(sttDir) }.getOrDefault(emptyList())
+            if (viaFs.isNotEmpty()) return viaFs.sortedBy { it.name.lowercase() }
+            if (info.treeUri == null) return emptyList()
+        }
+        val treeUri = info.treeUri ?: return emptyList()
+        return runCatching {
+            val tree = DocumentFile.fromTreeUri(context, treeUri) ?: return emptyList()
+            val modelsDir = if (info.kind == ModelsFolderKind.CUSTOM) {
+                tree
+            } else {
+                tree.findFile("models") ?: return emptyList()
+            }
+            val sttDir = modelsDir.findFile(ModelCategory.VOICE.folderName)
+                ?.findFile("stt") ?: return emptyList()
+            sttDir.listFiles()
+                .filter { it.isFile && (it.name?.endsWith(".bin", ignoreCase = true) == true) }
+                .mapNotNull { doc ->
+                    val name = doc.name ?: return@mapNotNull null
+                    SttModel(
+                        name = name.substringBeforeLast(".bin"),
+                        path = doc.uri.toString(),
+                        sizeBytes = doc.length(),
+                    )
+                }
+                .sortedBy { it.name.lowercase() }
+        }.getOrDefault(emptyList())
+    }
+
+    /** .bin STT models directly inside [dir] (no recursion). */
+    private fun listSttFiles(dir: File): List<SttModel> {
+        if (!dir.isDirectory) return emptyList()
+        return dir.listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".bin", ignoreCase = true) }
+            ?.map { file ->
+                SttModel(
+                    name = file.name.substringBeforeLast(".bin"),
+                    path = file.absolutePath,
+                    sizeBytes = file.length(),
+                )
+            }
+            .orEmpty()
     }
 
     /**

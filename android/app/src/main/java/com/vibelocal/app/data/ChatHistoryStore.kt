@@ -38,6 +38,12 @@ data class ChatSession(
      * and live on the Archived chats page in Settings until restored
      * or deleted. */
     val archived: Boolean = false,
+    /**
+     * Id of the session this chat was branched from, or null for a
+     * chat that started on its own. Set once by branching and never
+     * changed after — the drawer shows a branch icon for it.
+     */
+    val branchedFrom: String? = null,
     val palId: String?,
     val systemPrompt: String?,
     val generation: GenerationSettings,
@@ -54,6 +60,9 @@ data class ChatSessionMeta(
     val pinned: Boolean,
     val palId: String?,
     val messageCount: Int,
+    /** Id of the session this chat was branched from, null when it
+     * started on its own — the drawer shows a branch icon for it. */
+    val branchedFrom: String? = null,
 )
 
 class ChatHistoryStore(private val dataDirs: DataDirManager) {
@@ -99,6 +108,7 @@ class ChatHistoryStore(private val dataDirs: DataDirManager) {
                     pinned = o.optBoolean("pinned", false),
                     palId = o.optString("pal_id").takeIf { it.isNotBlank() },
                     messageCount = o.optJSONArray("messages")?.length() ?: 0,
+                    branchedFrom = o.optString("branched_from").takeIf { it.isNotBlank() },
                 )
             }.getOrNull()
         }.sortedWith(
@@ -143,6 +153,7 @@ class ChatHistoryStore(private val dataDirs: DataDirManager) {
                 updatedAtMs = o.optLong("updated_at_ms", f.lastModified()),
                 pinned = o.optBoolean("pinned", false),
                 archived = o.optBoolean("archived", false),
+                branchedFrom = o.optString("branched_from").takeIf { it.isNotBlank() },
                 palId = o.optString("pal_id").takeIf { it.isNotBlank() },
                 systemPrompt = o.optString("system_prompt").takeIf { it.isNotBlank() },
                 generation = GenerationSettings.fromJson(o.optJSONObject("generation")),
@@ -160,6 +171,7 @@ class ChatHistoryStore(private val dataDirs: DataDirManager) {
             .put("pinned", session.pinned)
             .put("archived", session.archived)
             .put("generation", session.generation.toJson())
+        session.branchedFrom?.let { o.put("branched_from", it) }
         session.palId?.let { o.put("pal_id", it) }
         session.systemPrompt?.let { o.put("system_prompt", it) }
         val arr = JSONArray()

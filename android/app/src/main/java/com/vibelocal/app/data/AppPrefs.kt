@@ -168,6 +168,27 @@ class AppPrefs(context: Context) {
         set(value) = sp.edit().putBoolean(KEY_VOICE_AUTO_READ, value).apply()
 
     /**
+     * Path of the selected local speech-to-text model (a Whisper GGML
+     * `.bin` in the models folder's `voice/stt/` subfolder), null =
+     * none selected. The local whisper.cpp engine is not wired yet
+     * (see the Voice page), so the selection is stored for it and
+     * the mic meanwhile uses the system speech recogniser.
+     */
+    var activeSttModelPath: String?
+        get() = sp.getString(KEY_STT_MODEL, null)?.takeIf { it.isNotBlank() }
+        set(value) = sp.edit().putString(KEY_STT_MODEL, value).apply()
+
+    /**
+     * Temperature warning in chat (the red thermometer under the ⋯
+     * button): ON by default. Warns at 40 °C, before the native
+     * governor throttles at 42 °C and pauses at 45 °C; it never
+     * blocks sending. Off hides the icon entirely.
+     */
+    var tempWarningEnabled: Boolean
+        get() = sp.getBoolean(KEY_TEMP_WARNING, true)
+        set(value) = sp.edit().putBoolean(KEY_TEMP_WARNING, value).apply()
+
+    /**
      * Size of the assistant avatar next to assistant messages
      * (Settings → Appearance). HIDDEN removes it entirely.
      */
@@ -294,6 +315,8 @@ class AppPrefs(context: Context) {
         private const val KEY_ATTACHMENTS_ENABLED = "attachments_enabled"
         private const val KEY_VOICE_MODEL = "voice_model_path"
         private const val KEY_VOICE_AUTO_READ = "voice_auto_read"
+        private const val KEY_STT_MODEL = "stt_model_path"
+        private const val KEY_TEMP_WARNING = "temp_warning_enabled"
         private const val KEY_AVATAR_SIZE = "avatar_size"
         private const val KEY_CHAT_FONT_SIZE_SP = "chat_font_size_sp"
         private const val KEY_PROXY_URL = "proxy_url"

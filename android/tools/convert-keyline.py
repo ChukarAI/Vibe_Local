@@ -110,7 +110,7 @@ ICONS = sorted(
     chevron-down chevron-right circle-check circle-dashed circle-plus circle-stop
     circuit-board clipboard-copy cloud-download code compass copy cpu download eye
     file-search file-text files filter folder folder-open folder-plus
-    folder-tree gauge globe grid-2x2 hard-drive history image image-plus info
+    folder-tree gauge git-branch globe grid-2x2 hard-drive history image image-plus info
     key key-round keyboard list list-filter list-nested list-sort
     loader-circle maximize menu message message-sparkles message-square
     message-square-plus mic mic-off monitor moon more-vertical package
