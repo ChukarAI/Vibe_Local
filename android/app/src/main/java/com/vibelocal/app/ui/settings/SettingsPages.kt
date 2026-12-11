@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -66,6 +67,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
+import com.vibelocal.app.core.HEART_COLOURS
+import com.vibelocal.app.core.QUICK_REACTIONS
+import com.vibelocal.app.core.SKIN_TONE_MODIFIERS
+import com.vibelocal.app.core.displayReaction
 import com.vibelocal.app.data.AccentColor
 import com.vibelocal.app.data.AppPrefs
 import com.vibelocal.app.data.AvatarSize
@@ -921,6 +926,9 @@ fun InterfacePage(
             }
         }
         item {
+            ReactionSection(state = state, viewModel = viewModel)
+        }
+        item {
             SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_temp_unit_title)) {
                 Text(
                     text = stringResource(R.string.settings_temp_unit_body),
@@ -986,12 +994,211 @@ fun InterfacePage(
                     viewModel.setAvatarSize(AvatarSize.MEDIUM)
                     viewModel.setChatFontSizeSp(ChatFontSize.MEDIUM.bodySp)
                     viewModel.setShowMemoryUsage(false)
+                    viewModel.setDoubleTapLikeEnabled(true)
+                    viewModel.setDoubleTapEmoji("❤️")
+                    viewModel.setReactionSkinTone(0)
+                    viewModel.setReactionHeartColour("❤️")
+                    viewModel.setReactionOrderManual(false)
+                    viewModel.setAiReactionsEnabled(false)
                     restartActivity(context)
                 }) {
                     Text(stringResource(R.string.settings_interface_reset))
                 }
             }
         }
+    }
+}
+
+/**
+ * Reactions (Settings → Interface). Placed here — not General —
+ * because reactions are chat-surface behaviour, grouped with the
+ * other chat appearance settings (avatar, font size). One section,
+ * five controls:
+ * - double-tap to like (on/off + which emoji),
+ * - skin tone for hand emoji and heart colour (display only — the
+ *   stored reaction and the model's note always use the base emoji),
+ * - quick-row order (automatic by usage/recency, or manual with
+ *   up/down arrows — a drag alternative that works with one pointer
+ *   and a screen reader),
+ * - AI reactions (experimental, default OFF — the model may end a
+ *   reply with a trailing `[react:<emoji>]` marker; missing or
+ *   malformed markers never show a reaction).
+ */
+@Composable
+private fun ReactionSection(state: SettingsUiState, viewModel: SettingsViewModel) {
+    SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_reactions_title)) {
+        Text(
+            text = stringResource(R.string.settings_reactions_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = stringResource(R.string.settings_reactions_double_tap))
+                Text(
+                    text = stringResource(R.string.settings_reactions_double_tap_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = state.doubleTapLikeEnabled,
+                onCheckedChange = viewModel::setDoubleTapLikeEnabled,
+                colors = vibeSwitchColors(),
+            )
+        }
+        if (state.doubleTapLikeEnabled) {
+            Spacer(Modifier.height(8.dp))
+            Text(text = stringResource(R.string.settings_reactions_double_tap_emoji))
+            Spacer(Modifier.height(4.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (emoji in QUICK_REACTIONS) {
+                    ReactionChoiceChip(
+                        emoji = displayReaction(emoji, state.reactionSkinTone, state.reactionHeartColour),
+                        selected = state.doubleTapEmoji == emoji,
+                        onSelect = { viewModel.setDoubleTapEmoji(emoji) },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(text = stringResource(R.string.settings_reactions_skin_tone))
+        Text(
+            text = stringResource(R.string.settings_reactions_skin_tone_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(4.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (tone in SKIN_TONE_MODIFIERS.indices) {
+                ReactionChoiceChip(
+                    emoji = displayReaction("👍", tone, state.reactionHeartColour),
+                    selected = state.reactionSkinTone == tone,
+                    onSelect = { viewModel.setReactionSkinTone(tone) },
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(text = stringResource(R.string.settings_reactions_heart_colour))
+        Text(
+            text = stringResource(R.string.settings_reactions_heart_colour_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(4.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (heart in HEART_COLOURS) {
+                ReactionChoiceChip(
+                    emoji = heart,
+                    selected = state.reactionHeartColour == heart,
+                    onSelect = { viewModel.setReactionHeartColour(heart) },
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(text = stringResource(R.string.settings_reactions_order))
+        OptionRow(
+            label = stringResource(R.string.settings_reactions_order_auto),
+            selected = !state.reactionOrderManual,
+            onSelect = { viewModel.setReactionOrderManual(false) },
+        )
+        Text(
+            text = stringResource(R.string.settings_reactions_order_auto_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OptionRow(
+            label = stringResource(R.string.settings_reactions_order_manual),
+            selected = state.reactionOrderManual,
+            onSelect = { viewModel.setReactionOrderManual(true) },
+        )
+        Text(
+            text = stringResource(R.string.settings_reactions_order_manual_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (state.reactionOrderManual) {
+            Spacer(Modifier.height(4.dp))
+            for ((index, emoji) in state.reactionManualOrder.withIndex()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = displayReaction(emoji, state.reactionSkinTone, state.reactionHeartColour),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .padding(start = 12.dp),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    IconButton(
+                        onClick = { viewModel.moveReactionInManualOrder(emoji, up = true) },
+                        enabled = index > 0,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_keyline_arrow_up),
+                            contentDescription = stringResource(R.string.settings_reactions_move_up),
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = { viewModel.moveReactionInManualOrder(emoji, up = false) },
+                        enabled = index < state.reactionManualOrder.lastIndex,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_keyline_arrow_up),
+                            contentDescription = stringResource(R.string.settings_reactions_move_down),
+                            modifier = Modifier
+                                .size(24.dp)
+                                .rotate(180f),
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = stringResource(R.string.settings_reactions_ai))
+                Text(
+                    text = stringResource(R.string.settings_reactions_ai_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = state.aiReactionsEnabled,
+                onCheckedChange = viewModel::setAiReactionsEnabled,
+                colors = vibeSwitchColors(),
+            )
+        }
+    }
+}
+
+/** One 44 dp emoji choice (double-tap emoji, skin tone, heart colour). */
+@Composable
+private fun ReactionChoiceChip(
+    emoji: String,
+    selected: Boolean,
+    onSelect: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(
+                if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+            )
+            .clickable(onClick = onSelect),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = emoji,
+            style = MaterialTheme.typography.bodyLarge,
+        )
     }
 }
 

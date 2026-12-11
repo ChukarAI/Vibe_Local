@@ -13,6 +13,9 @@ import com.vibelocal.app.R
 import com.vibelocal.app.VibeLocalApp
 import com.vibelocal.app.core.LanWorkerController
 import com.vibelocal.app.core.ModelFile
+import com.vibelocal.app.core.QUICK_REACTIONS
+import com.vibelocal.app.core.decodeManualOrder
+import com.vibelocal.app.core.encodeManualOrder
 import com.vibelocal.app.data.AccentColor
 import com.vibelocal.app.data.AppPrefs
 import com.vibelocal.app.data.AvatarSize
@@ -92,6 +95,20 @@ data class SettingsUiState(
     val avatarSize: AvatarSize = AvatarSize.MEDIUM,
     /** Chat font size in sp (Settings → Appearance). */
     val chatFontSizeSp: Float = ChatFontSize.MEDIUM.bodySp,
+    /** Double-tap a reply to like it (Settings → Interface → Reactions). */
+    val doubleTapLikeEnabled: Boolean = true,
+    /** The emoji a double-tap attaches (one of the 7 fixed). */
+    val doubleTapEmoji: String = "❤️",
+    /** Skin tone for hand emoji, 0 = none, 1..5 light..dark. */
+    val reactionSkinTone: Int = 0,
+    /** Heart colour shown for ❤️. */
+    val reactionHeartColour: String = "❤️",
+    /** Quick-row order: false = automatic, true = manual. */
+    val reactionOrderManual: Boolean = false,
+    /** The user's manual quick-row order. */
+    val reactionManualOrder: List<String> = emptyList(),
+    /** AI reactions (model trailing marker), default OFF. */
+    val aiReactionsEnabled: Boolean = false,
 )
 
 class SettingsViewModel(private val container: AppContainer) : ViewModel() {
@@ -140,6 +157,13 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             tempWarningEnabled = container.prefs.tempWarningEnabled,
             avatarSize = container.prefs.avatarSize,
             chatFontSizeSp = container.prefs.chatFontSizeSp,
+            doubleTapLikeEnabled = container.prefs.doubleTapLikeEnabled,
+            doubleTapEmoji = container.prefs.doubleTapEmoji,
+            reactionSkinTone = container.prefs.reactionSkinTone,
+            reactionHeartColour = container.prefs.reactionHeartColour,
+            reactionOrderManual = container.prefs.reactionOrderManual,
+            reactionManualOrder = decodeManualOrder(container.prefs.reactionManualOrder),
+            aiReactionsEnabled = container.prefs.aiReactionsEnabled,
         ),
     )
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
@@ -229,9 +253,73 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 voiceFolderDisplay = container.dataDirs.categoryDisplayPath(DataDirManager.ModelCategory.VOICE),
                 avatarSize = container.prefs.avatarSize,
                 chatFontSizeSp = container.prefs.chatFontSizeSp,
+                doubleTapLikeEnabled = container.prefs.doubleTapLikeEnabled,
+                doubleTapEmoji = container.prefs.doubleTapEmoji,
+                reactionSkinTone = container.prefs.reactionSkinTone,
+                reactionHeartColour = container.prefs.reactionHeartColour,
+                reactionOrderManual = container.prefs.reactionOrderManual,
+                reactionManualOrder = decodeManualOrder(container.prefs.reactionManualOrder),
+                aiReactionsEnabled = container.prefs.aiReactionsEnabled,
             )
         }
         refreshModels()
+    }
+
+    // ------------------------------------------------------------ reactions
+
+    /** Double-tap to like (Settings → Interface → Reactions). */
+    fun setDoubleTapLikeEnabled(value: Boolean) {
+        container.prefs.doubleTapLikeEnabled = value
+        _state.update { it.copy(doubleTapLikeEnabled = value) }
+    }
+
+    /** The double-tap emoji: one of the 7 fixed; anything else is ignored. */
+    fun setDoubleTapEmoji(emoji: String) {
+        if (emoji !in QUICK_REACTIONS) return
+        container.prefs.doubleTapEmoji = emoji
+        _state.update { it.copy(doubleTapEmoji = emoji) }
+    }
+
+    /** Skin tone for hand emoji (0 = none, 1..5 light..dark). */
+    fun setReactionSkinTone(index: Int) {
+        val clean = index.coerceIn(0, 5)
+        container.prefs.reactionSkinTone = clean
+        _state.update { it.copy(reactionSkinTone = clean) }
+    }
+
+    /** Heart colour for ❤️: one of the HEART_COLOURS; anything else ignored. */
+    fun setReactionHeartColour(heart: String) {
+        if (heart !in com.vibelocal.app.core.HEART_COLOURS) return
+        container.prefs.reactionHeartColour = heart
+        _state.update { it.copy(reactionHeartColour = heart) }
+    }
+
+    /** Quick-row order mode: false = automatic by usage, true = manual. */
+    fun setReactionOrderManual(manual: Boolean) {
+        container.prefs.reactionOrderManual = manual
+        _state.update { it.copy(reactionOrderManual = manual) }
+    }
+
+    /** Moves one emoji in the manual quick-row order. The order is
+     * completed with any missing fixed emoji (in fixed order) so the
+     * row never loses one. */
+    fun moveReactionInManualOrder(emoji: String, up: Boolean) {
+        if (emoji !in QUICK_REACTIONS) return
+        val order = _state.value.reactionManualOrder.toMutableList()
+        val index = order.indexOf(emoji)
+        if (index < 0) return
+        val swap = if (up) index - 1 else index + 1
+        if (swap !in order.indices) return
+        order[index] = order[swap]
+        order[swap] = emoji
+        container.prefs.reactionManualOrder = encodeManualOrder(order)
+        _state.update { it.copy(reactionManualOrder = order) }
+    }
+
+    /** AI reactions (model trailing marker). Default OFF — see AppPrefs. */
+    fun setAiReactionsEnabled(value: Boolean) {
+        container.prefs.aiReactionsEnabled = value
+        _state.update { it.copy(aiReactionsEnabled = value) }
     }
 
     /** Assistant avatar size (Settings → Appearance). Applies on the

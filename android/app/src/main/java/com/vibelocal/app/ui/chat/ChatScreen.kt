@@ -51,6 +51,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -128,7 +131,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
 import com.vibelocal.app.core.ChatMessage
 import com.vibelocal.app.core.ChatRoles
+import com.vibelocal.app.core.EXTRA_REACTIONS
+import com.vibelocal.app.core.QUICK_REACTIONS
 import com.vibelocal.app.core.ReplyReference
+import com.vibelocal.app.core.displayReaction
 import com.vibelocal.app.core.shortModelName
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -609,6 +615,13 @@ fun ChatScreen(
                     onBranch = { viewModel.branchFrom(index) },
                     onDelete = { viewModel.deleteMessage(index) },
                     onShareText = onShareText,
+                    quickRowOrder = state.quickRowOrder,
+                    doubleTapEnabled = state.doubleTapLikeEnabled,
+                    doubleTapEmoji = state.doubleTapEmoji,
+                    skinTone = state.reactionSkinTone,
+                    heartColour = state.reactionHeartColour,
+                    onSetReaction = { emoji -> viewModel.setReaction(index, emoji) },
+                    onDoubleTapLike = { viewModel.doubleTapLike(index) },
                 )
             }
             if (state.sending) {
@@ -1011,8 +1024,27 @@ private fun MessageBubble(
     onBranch: () -> Unit,
     onDelete: () -> Unit,
     onShareText: (String) -> Unit,
+    quickRowOrder: List<String> = QUICK_REACTIONS,
+    doubleTapEnabled: Boolean = true,
+    doubleTapEmoji: String = "❤️",
+    skinTone: Int = 0,
+    heartColour: String = "❤️",
+    onSetReaction: (String?) -> Unit = {},
+    onDoubleTapLike: () -> Unit = {},
 ) {
     var actionsSheet by remember { mutableStateOf(false) }
+    var emojiPicker by remember { mutableStateOf(false) }
+    // Double-tap pop: the badge briefly scales up when a double-tap
+    // lands (subtle — 1.3 → 1.0 on a medium-low spring; nothing
+    // animates at rest).
+    var popKey by remember { mutableStateOf(0) }
+    val badgePop = remember { Animatable(1f) }
+    LaunchedEffect(popKey) {
+        if (popKey > 0) {
+            badgePop.snapTo(1.3f)
+            badgePop.animateTo(1f, spring(stiffness = Spring.StiffnessMediumLow))
+        }
+    }
     val isUser = message.role == ChatRoles.USER
 
     // Editing stays full-width: the bubble would cramp the editor.
@@ -1164,9 +1196,29 @@ private fun MessageBubble(
                                     Modifier
                                 },
                             )
+                            // Double-tap to like (assistant messages
+                            // only, when enabled): foundation's
+                            // combinedClickable delays onClick until
+                            // the double-tap timeout elapses when
+                            // onDoubleClick is present, so a single
+                            // tap still toggles the details line (a
+                            // fraction later) and a double-tap likes
+                            // WITHOUT toggling it; a single tap never
+                            // fires the like. When double-tap is off
+                            // (or this is a user message) onDoubleClick
+                            // is null and the tap behaves exactly as
+                            // before, with no delay.
                             .combinedClickable(
                                 onClick = onToggleDetails,
                                 onLongClick = { actionsSheet = true },
+                                onDoubleClick = if (!isUser && doubleTapEnabled) {
+                                    {
+                                        popKey++
+                                        onDoubleTapLike()
+                                    }
+                                } else {
+                                    null
+                                },
                             )
                             .pointerInput(swipeTriggerPx, swipeEdgeGuardPx) {
                                 // Swipe-to-reply. Rules (verified against
@@ -1269,6 +1321,52 @@ private fun MessageBubble(
                             }
                         }
                     }
+                    // Reaction badge: one emoji per message — the
+                    // user's reaction on an assistant bubble, the AI's
+                    // reaction on a user bubble. It tucks against the
+                    // bubble's bottom-right corner (8 dp overlap, so
+                    // it reads as attached to the bubble, not as a
+                    // separate row). Card surface + outline border in
+                    // both themes; emoji are pictographs, so no text
+                    // contrast applies, but the pill boundary is the
+                    // `outline` token (4.74:1 light, ≥3.24:1 dark).
+                    // Tap re-opens the actions sheet, whose row shows
+                    // the current reaction highlighted; tapping that
+                    // same emoji again removes it. The clickable is
+                    // padded to a 44 dp touch target (WCAG 2.5.8).
+                    val badgeEmoji = if (isUser) message.aiReaction else message.reaction
+                    if (badgeEmoji != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .offset(y = (-8).dp)
+                                    .graphicsLayer {
+                                        scaleX = badgePop.value
+                                        scaleY = badgePop.value
+                                    }
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                    .border(
+                                        BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                        RoundedCornerShape(14.dp),
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 10.dp)
+                                    .clickable(
+                                        onClickLabel = stringResource(R.string.chat_reaction_change),
+                                    ) { actionsSheet = true },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = displayReaction(badgeEmoji, skinTone, heartColour),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontSize = 16.sp,
+                                )
+                            }
+                        }
+                    }
                     // Per-message details, revealed by tapping the bubble:
                     // a small line directly under it, aligned to the
                     // bubble's side. It wraps inside the bubble column,
@@ -1292,11 +1390,24 @@ private fun MessageBubble(
         // shadows): Reply, Copy, Edit (user) / Regenerate
         // (assistant), Branch, Delete. Copy and Delete were the old
         // menu; Reply and Branch are new; Edit and Regenerate move
-        // here from the old menu unchanged.
+        // here from the old menu unchanged. Assistant messages also
+        // get the quick-reaction row as the TOP section of this
+        // sheet (Telegram-style pill row, 7 fixed + "+"); user
+        // messages do not — the AI reacts to those instead.
         if (actionsSheet) {
             MessageActionsSheet(
                 isUser = isUser,
                 isError = message.isError,
+                showReactions = !isUser && !message.isError,
+                quickRowOrder = quickRowOrder,
+                currentReaction = message.reaction,
+                skinTone = skinTone,
+                heartColour = heartColour,
+                onSetReaction = { emoji ->
+                    actionsSheet = false
+                    onSetReaction(emoji)
+                },
+                onOpenEmojiPicker = { emojiPicker = true },
                 onDismiss = { actionsSheet = false },
                 onReply = { actionsSheet = false; onReply() },
                 onCopy = { actionsSheet = false; onCopy() },
@@ -1304,6 +1415,22 @@ private fun MessageBubble(
                 onRegenerate = { actionsSheet = false; onRegenerate() },
                 onBranch = { actionsSheet = false; onBranch() },
                 onDelete = { actionsSheet = false; onDelete() },
+            )
+        }
+        // Full emoji picker ("+" in the quick row): the 7 fixed
+        // first, then the broad extra set. Tapping any emoji
+        // attaches it and closes both sheets. Only the 7 fixed have
+        // a meaning the model is told about — the sheet says so.
+        if (emojiPicker) {
+            EmojiPickerSheet(
+                skinTone = skinTone,
+                heartColour = heartColour,
+                onPick = { emoji ->
+                    emojiPicker = false
+                    actionsSheet = false
+                    onSetReaction(emoji)
+                },
+                onDismiss = { emojiPicker = false },
             )
         }
     }
@@ -1566,9 +1693,163 @@ private fun ReplyChip(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+/**
+ * Quick-reaction row (Telegram-style pill): the 7 fixed emoji in
+ * [quickRowOrder] plus a "+" that opens the full picker. Tapping an
+ * emoji attaches it; tapping the one already on the message removes
+ * it (the toggle lives in ChatViewModel.setReaction). The current
+ * reaction shows with a primaryContainer disc behind it. Each cell
+ * is a 44 dp touch target (WCAG 2.5.8 heuristic); 8 × 44 dp = 352 dp
+ * fits the 358 dp the sheet has at 390 px wide.
+ */
+@Composable
+private fun QuickReactionRow(
+    quickRowOrder: List<String>,
+    currentReaction: String?,
+    skinTone: Int,
+    heartColour: String,
+    onSetReaction: (String?) -> Unit,
+    onOpenEmojiPicker: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            for (emoji in quickRowOrder) {
+                val selected = currentReaction == emoji
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                Color.Transparent
+                            },
+                        )
+                        .clickable(
+                            onClickLabel = stringResource(
+                                if (selected) {
+                                    R.string.chat_reaction_remove
+                                } else {
+                                    R.string.chat_reaction_add
+                                },
+                            ),
+                        ) { onSetReaction(emoji) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = displayReaction(emoji, skinTone, heartColour),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontSize = 24.sp,
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable(
+                        onClickLabel = stringResource(R.string.chat_reaction_more),
+                    ) { onOpenEmojiPicker() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_plus),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Full emoji picker: the 7 fixed first, then the broad extra set
+ * (see EXTRA_REACTIONS). 44 dp cells, adaptive grid. The note under
+ * the title is honest on purpose: only the 7 fixed have a meaning
+ * the model is told about; anything else is sent to the model as
+ * the raw character, and the UI promises nothing about whether the
+ * model understands it.
+ */
+@Composable
+private fun EmojiPickerSheet(
+    skinTone: Int,
+    heartColour: String,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.chat_reaction_picker_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+            Text(
+                text = stringResource(R.string.chat_reaction_picker_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 44.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val all = (QUICK_REACTIONS + EXTRA_REACTIONS).distinct()
+                items(all) { emoji ->
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                onClickLabel = stringResource(R.string.chat_reaction_add),
+                            ) { onPick(emoji) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = displayReaction(emoji, skinTone, heartColour),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontSize = 24.sp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 private fun MessageActionsSheet(
     isUser: Boolean,
     isError: Boolean,
+    showReactions: Boolean = false,
+    quickRowOrder: List<String> = QUICK_REACTIONS,
+    currentReaction: String? = null,
+    skinTone: Int = 0,
+    heartColour: String = "❤️",
+    onSetReaction: (String?) -> Unit = {},
+    onOpenEmojiPicker: () -> Unit = {},
     onDismiss: () -> Unit,
     onReply: () -> Unit,
     onCopy: () -> Unit,
@@ -1588,6 +1869,20 @@ private fun MessageActionsSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            // Quick reactions sit above the title: the first thing
+            // a long-press shows on an assistant message is the row
+            // (reference screenshot), the actions follow below it.
+            if (showReactions) {
+                QuickReactionRow(
+                    quickRowOrder = quickRowOrder,
+                    currentReaction = currentReaction,
+                    skinTone = skinTone,
+                    heartColour = heartColour,
+                    onSetReaction = onSetReaction,
+                    onOpenEmojiPicker = onOpenEmojiPicker,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
             Text(
                 text = stringResource(R.string.chat_msg_title),
                 style = MaterialTheme.typography.titleMedium,
