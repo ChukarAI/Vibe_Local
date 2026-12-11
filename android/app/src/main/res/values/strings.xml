@@ -442,11 +442,13 @@
     <string name="gen_save_default">Save as default</string>
 
     <!-- Model / assistant picker -->
-    <string name="picker_models_title">Models</string>
     <string name="picker_no_models">No models downloaded yet.</string>
-    <string name="picker_manage_models">Manage models…</string>
-    <string name="picker_think_harder">Think harder</string>
-    <string name="picker_think_harder_sub">Up to 4096 tokens per reply instead of 1024 — thinking models spend the extra tokens reasoning first.</string>
+    <string name="picker_more_models">More models</string>
+    <string name="picker_thinking_effort">Thinking effort</string>
+    <string name="picker_thinking_standard">Standard</string>
+    <string name="picker_thinking_harder">Harder</string>
+    <string name="picker_think_harder_sub">Up to 4096 tokens per reply.</string>
+    <string name="picker_context_tokens">%1$s tokens</string>
     <string name="picker_pals_title">Assistants</string>
     <string name="picker_no_pals">No assistants yet.</string>
     <string name="picker_no_pal">No assistant</string>

@@ -110,6 +110,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -232,6 +233,10 @@ fun ChatScreen(
     onOpenDrawer: () -> Unit,
     onNavigateModels: () -> Unit,
     onNavigateSettings: () -> Unit,
+    onNavigateSkills: () -> Unit,
+    onNavigateConnectors: () -> Unit,
+    onNewWorkspace: () -> Unit,
+    onNavigateModelDefaults: () -> Unit,
     onShareText: (String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ChatViewModel = viewModel(factory = ChatViewModel.Factory),
@@ -244,6 +249,13 @@ fun ChatScreen(
     val context = LocalContext.current
 
     var pickerSheet by remember { mutableStateOf(false) }
+    // Pill centre (window) + chat-area origin (window): the picker
+    // sheet's halo expands from the pill, so the sheet needs the
+    // pill's centre in the overlay's coordinates (window minus
+    // origin). Both are measured, never assumed — the pill is
+    // centred by layout, not by a constant.
+    var pillCenterWindow by remember { mutableStateOf(Offset.Zero) }
+    var chatBoxTopLeft by remember { mutableStateOf(Offset.Zero) }
     var editingIndex by remember { mutableStateOf<Int?>(null) }
     // Typed text survives rotation (remember would lose it).
     var editingText by rememberSaveable { mutableStateOf("") }
@@ -459,331 +471,385 @@ fun ChatScreen(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize().imePadding().padding(12.dp)) {
-        // Home top bar (redesign): hamburger left and more (⋯) right,
-        // each in a bordered circle, with the model-picker pill centred
-        // between them. The pill shows the loaded model, the selected
-        // model, or "Select Model", and opens the model picker
-        // sheet — which also holds the model status and load/unload.
-        // The session
-        // title no longer sits here: the session is named in the
-        // drawer history and renamed from the Chats long-press menu.
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CircleIconButton(
-                iconRes = R.drawable.ic_keyline_menu,
-                contentDescription = stringResource(R.string.chat_open_menu),
-                onClick = onOpenDrawer,
-            )
-            val loadedName = state.loadedDisplayName
-            val selectedName = state.models.firstOrNull { it.path == state.selectedPath }?.name
-            ModelPill(
-                label = loadedName ?: selectedName ?: stringResource(R.string.chat_select_model),
-                onClick = { pickerSheet = true },
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-            )
-            // More (⋯): the chat-level actions live in its dropdown —
-            // a small floating card anchored to this button (photo 2),
-            // not a bottom sheet. Under it, when the device is warm,
-            // the red thermometer: a warning only, never a block —
-            // tapping it explains what is hot.
-            Box {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircleIconButton(
-                        iconRes = R.drawable.ic_keyline_more_horizontal,
-                        contentDescription = stringResource(R.string.chat_more),
-                        onClick = { moreMenu = true },
-                    )
-                    if (showTempWarning) {
-                        Spacer(Modifier.height(8.dp))
-                        TempWarningButton(onClick = { tempDialog = true })
+    // The chat column sits in a Box so the picker sheet can overlay
+    // it: the sheet descends from the top over the top bar, with its
+    // halo expanding from the model pill.
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onGloballyPositioned { chatBoxTopLeft = it.positionInWindow() },
+    ) {
+        Column(modifier = Modifier.fillMaxSize().imePadding().padding(12.dp)) {
+            // Home top bar (redesign): hamburger left and more (⋯) right,
+            // each in a bordered circle, with the model-picker pill centred
+            // between them. The pill shows the loaded model, the selected
+            // model, or "Select Model", and opens the model picker
+            // sheet — which also holds the model status and load/unload.
+            // The session
+            // title no longer sits here: the session is named in the
+            // drawer history and renamed from the Chats long-press menu.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircleIconButton(
+                    iconRes = R.drawable.ic_keyline_menu,
+                    contentDescription = stringResource(R.string.chat_open_menu),
+                    onClick = onOpenDrawer,
+                )
+                val loadedName = state.loadedDisplayName
+                val selectedName = state.models.firstOrNull { it.path == state.selectedPath }?.name
+                ModelPill(
+                    label = loadedName ?: selectedName ?: stringResource(R.string.chat_select_model),
+                    onClick = { pickerSheet = true },
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp)
+                        .onGloballyPositioned { pillCenterWindow = it.boundsInWindow().center },
+                )
+                // More (⋯): the chat-level actions live in its dropdown —
+                // a small floating card anchored to this button (photo 2),
+                // not a bottom sheet. Under it, when the device is warm,
+                // the red thermometer: a warning only, never a block —
+                // tapping it explains what is hot.
+                Box {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircleIconButton(
+                            iconRes = R.drawable.ic_keyline_more_horizontal,
+                            contentDescription = stringResource(R.string.chat_more),
+                            onClick = { moreMenu = true },
+                        )
+                        if (showTempWarning) {
+                            Spacer(Modifier.height(8.dp))
+                            TempWarningButton(onClick = { tempDialog = true })
+                        }
+                    }
+                    if (moreMenu) {
+                        MoreMenu(
+                            speaking = speaking,
+                            autoRead = state.voiceAutoRead,
+                            modelName = state.loadedDisplayName,
+                            contextLimit = state.status?.contextTokens,
+                            contextUsed = state.messages
+                                .lastOrNull { it.role == ChatRoles.ASSISTANT && !it.isError }
+                                ?.promptTokens,
+                            onDismiss = { moreMenu = false },
+                            onReadAloud = {
+                                if (!viewModel.toggleReadAloud()) {
+                                    Toast.makeText(
+                                        context,
+                                        R.string.chat_voice_nothing_to_read,
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            },
+                            onToggleAutoRead = { viewModel.setVoiceAutoRead(!state.voiceAutoRead) },
+                            onExport = {
+                                moreMenu = false
+                                scope.launch {
+                                    val md = viewModel.exportCurrentMarkdown()
+                                    pendingExportMarkdown = md
+                                    exportFileLauncher.launch(exportFileName(state.sessionTitle))
+                                }
+                            },
+                            onShare = {
+                                moreMenu = false
+                                scope.launch { onShareText(viewModel.exportCurrentMarkdown()) }
+                            },
+                        )
                     }
                 }
-                if (moreMenu) {
-                    MoreMenu(
-                        speaking = speaking,
-                        autoRead = state.voiceAutoRead,
-                        modelName = state.loadedDisplayName,
-                        contextLimit = state.status?.contextTokens,
-                        contextUsed = state.messages
-                            .lastOrNull { it.role == ChatRoles.ASSISTANT && !it.isError }
-                            ?.promptTokens,
-                        onDismiss = { moreMenu = false },
-                        onReadAloud = {
-                            if (!viewModel.toggleReadAloud()) {
-                                Toast.makeText(
-                                    context,
-                                    R.string.chat_voice_nothing_to_read,
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            }
-                        },
-                        onToggleAutoRead = { viewModel.setVoiceAutoRead(!state.voiceAutoRead) },
-                        onExport = {
-                            moreMenu = false
-                            scope.launch {
-                                val md = viewModel.exportCurrentMarkdown()
-                                pendingExportMarkdown = md
-                                exportFileLauncher.launch(exportFileName(state.sessionTitle))
-                            }
-                        },
-                        onShare = {
-                            moreMenu = false
-                            scope.launch { onShareText(viewModel.exportCurrentMarkdown()) }
-                        },
-                    )
-                }
             }
-        }
 
-        // Temporary chat (spec §2.2): the transcript is never saved. The
-        // banner is the only thing marking the mode — the title alone
-        // ("Temporary Chat") is too easy to miss.
-        if (state.temporary) {
-            InfoBanner(
-                text = stringResource(R.string.chat_temporary_desc),
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-        }
-
-        state.activePal?.let { pal ->
-            PalChip(
-                pal = pal,
-                onClear = { viewModel.setPal(null) },
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            )
-        }
-
-        // Live RAM chip (Settings toggle "Show memory usage"). The memory
-        // guard already polls this; the chip only makes it visible.
-        if (state.showMemoryUsage) {
-            state.availMb?.let { mb ->
-                Text(
-                    text = stringResource(R.string.chat_ram_free, mb),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // Temporary chat (spec §2.2): the transcript is never saved. The
+            // banner is the only thing marking the mode — the title alone
+            // ("Temporary Chat") is too easy to miss.
+            if (state.temporary) {
+                InfoBanner(
+                    text = stringResource(R.string.chat_temporary_desc),
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
             }
-        }
 
-        // No model card, no model bar, no status line in this column:
-        // the reference layout keeps the empty state clean and centred,
-        // so model controls and status live in the model picker sheet
-        // (opened from the pill above), and no-models guidance is
-        // reached from there via Manage models.
-        if (state.loadError != null) {
-            Text(
-                text = state.loadError!!,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(vertical = 6.dp),
-            )
-        }
+            state.activePal?.let { pal ->
+                PalChip(
+                    pal = pal,
+                    onClear = { viewModel.setPal(null) },
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                )
+            }
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .chatListFadingEdges(
-                    fadeTop = listState.canScrollBackward,
-                    fadeBottom = listState.canScrollForward,
-                ),
-            // In-group gap is 2 dp; the 6 dp bottom padding on a
-            // group-ending bubble (below) restores the 8 dp gap
-            // between groups and before the composer.
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            if (state.messages.isEmpty()) {
-                // Home empty state: the centered greeting fills the list
-                // height. No mascot, no Upgrade Plan pill, no
-                // suggested-prompt chips — the pal's prompts stay in the
-                // pal itself.
-                item {
-                    HomeGreeting(
-                        fontScale = fontScale,
-                        modifier = Modifier.fillParentMaxHeight(),
+            // Live RAM chip (Settings toggle "Show memory usage"). The memory
+            // guard already polls this; the chip only makes it visible.
+            if (state.showMemoryUsage) {
+                state.availMb?.let { mb ->
+                    Text(
+                        text = stringResource(R.string.chat_ram_free, mb),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp),
                     )
                 }
             }
-            itemsIndexed(state.messages) { index, message ->
-                val isEditing = editingIndex == index
-                // Grouped-bubble position: a run is maximal consecutive
-                // messages from the same side (user vs assistant/error);
-                // any other side's message breaks it. Drives the bubble
-                // corners in MessageBubble.
-                val isUserMsg = message.role == ChatRoles.USER
-                val prevSame = index > 0 &&
-                    (state.messages[index - 1].role == ChatRoles.USER) == isUserMsg
-                val nextSame = index < state.messages.lastIndex &&
-                    (state.messages[index + 1].role == ChatRoles.USER) == isUserMsg
-                val groupPosition = when {
-                    !prevSame && !nextSame -> BubbleGroupPosition.SINGLE
-                    !prevSame -> BubbleGroupPosition.FIRST
-                    !nextSame -> BubbleGroupPosition.LAST
-                    else -> BubbleGroupPosition.MIDDLE
-                }
-                MessageBubble(
-                    message = message,
-                    isEditing = isEditing,
-                    editingText = editingText,
-                    avatarSize = state.avatarSize,
-                    fontScale = fontScale,
-                    groupPosition = groupPosition,
-                    modifier = Modifier.padding(bottom = if (nextSame) 0.dp else 6.dp),
-                    showDetails = expandedDetailIndex == index,
-                    onToggleDetails = {
-                        expandedDetailIndex = if (expandedDetailIndex == index) null else index
-                    },
-                    onEditingTextChange = { editingText = it },
-                    onEditSave = {
-                        viewModel.editMessage(index, editingText)
-                        editingIndex = null
-                    },
-                    onEditCancel = { editingIndex = null },
-                    onCopy = { clipboard.setText(AnnotatedString(message.content)) },
-                    onRegenerate = { viewModel.regenerateFrom(index) },
-                    onEdit = {
-                        editingIndex = index
-                        editingText = message.content
-                    },
-                    onReply = {
-                        replyTarget = ReplyReference(
-                            role = message.role,
-                            text = message.content,
-                            modelName = message.modelName,
-                        )
-                    },
-                    onBranch = { viewModel.branchFrom(index) },
-                    onDelete = { viewModel.deleteMessage(index) },
-                    onShareText = onShareText,
-                    quickRowOrder = state.quickRowOrder,
-                    doubleTapEnabled = state.doubleTapLikeEnabled,
-                    doubleTapEmoji = state.doubleTapEmoji,
-                    skinTone = state.reactionSkinTone,
-                    heartColour = state.reactionHeartColour,
-                    onSetReaction = { emoji -> viewModel.setReaction(index, emoji) },
-                    onDoubleTapLike = { viewModel.doubleTapLike(index) },
+
+            // No model card, no model bar, no status line in this column:
+            // the reference layout keeps the empty state clean and centred,
+            // so model controls and status live in the model picker sheet
+            // (opened from the pill above), and no-models guidance is
+            // reached from there via Manage models.
+            if (state.loadError != null) {
+                Text(
+                    text = state.loadError!!,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(vertical = 6.dp),
                 )
             }
-            if (state.sending) {
-                item {
-                    // The "Thinking…" indicator sits in an assistant-side
-                    // bubble, like a message that has not arrived yet.
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Start,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(
-                                    RoundedCornerShape(
-                                        topStart = 16.dp,
-                                        topEnd = 16.dp,
-                                        bottomStart = 4.dp,
-                                        bottomEnd = 16.dp,
-                                    ),
-                                )
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .chatListFadingEdges(
+                        fadeTop = listState.canScrollBackward,
+                        fadeBottom = listState.canScrollForward,
+                    ),
+                // In-group gap is 2 dp; the 6 dp bottom padding on a
+                // group-ending bubble (below) restores the 8 dp gap
+                // between groups and before the composer.
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (state.messages.isEmpty()) {
+                    // Home empty state: the centered greeting fills the list
+                    // height. No mascot, no Upgrade Plan pill, no
+                    // suggested-prompt chips — the pal's prompts stay in the
+                    // pal itself.
+                    item {
+                        HomeGreeting(
+                            fontScale = fontScale,
+                            modifier = Modifier.fillParentMaxHeight(),
+                        )
+                    }
+                }
+                itemsIndexed(state.messages) { index, message ->
+                    val isEditing = editingIndex == index
+                    // Grouped-bubble position: a run is maximal consecutive
+                    // messages from the same side (user vs assistant/error);
+                    // any other side's message breaks it. Drives the bubble
+                    // corners in MessageBubble.
+                    val isUserMsg = message.role == ChatRoles.USER
+                    val prevSame = index > 0 &&
+                        (state.messages[index - 1].role == ChatRoles.USER) == isUserMsg
+                    val nextSame = index < state.messages.lastIndex &&
+                        (state.messages[index + 1].role == ChatRoles.USER) == isUserMsg
+                    val groupPosition = when {
+                        !prevSame && !nextSame -> BubbleGroupPosition.SINGLE
+                        !prevSame -> BubbleGroupPosition.FIRST
+                        !nextSame -> BubbleGroupPosition.LAST
+                        else -> BubbleGroupPosition.MIDDLE
+                    }
+                    MessageBubble(
+                        message = message,
+                        isEditing = isEditing,
+                        editingText = editingText,
+                        avatarSize = state.avatarSize,
+                        fontScale = fontScale,
+                        groupPosition = groupPosition,
+                        modifier = Modifier.padding(bottom = if (nextSame) 0.dp else 6.dp),
+                        showDetails = expandedDetailIndex == index,
+                        onToggleDetails = {
+                            expandedDetailIndex = if (expandedDetailIndex == index) null else index
+                        },
+                        onEditingTextChange = { editingText = it },
+                        onEditSave = {
+                            viewModel.editMessage(index, editingText)
+                            editingIndex = null
+                        },
+                        onEditCancel = { editingIndex = null },
+                        onCopy = { clipboard.setText(AnnotatedString(message.content)) },
+                        onRegenerate = { viewModel.regenerateFrom(index) },
+                        onEdit = {
+                            editingIndex = index
+                            editingText = message.content
+                        },
+                        onReply = {
+                            replyTarget = ReplyReference(
+                                role = message.role,
+                                text = message.content,
+                                modelName = message.modelName,
+                            )
+                        },
+                        onBranch = { viewModel.branchFrom(index) },
+                        onDelete = { viewModel.deleteMessage(index) },
+                        onShareText = onShareText,
+                        quickRowOrder = state.quickRowOrder,
+                        doubleTapEnabled = state.doubleTapLikeEnabled,
+                        doubleTapEmoji = state.doubleTapEmoji,
+                        skinTone = state.reactionSkinTone,
+                        heartColour = state.reactionHeartColour,
+                        onSetReaction = { emoji -> viewModel.setReaction(index, emoji) },
+                        onDoubleTapLike = { viewModel.doubleTapLike(index) },
+                    )
+                }
+                if (state.sending) {
+                    item {
+                        // The "Thinking…" indicator sits in an assistant-side
+                        // bubble, like a message that has not arrived yet.
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Start,
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.chat_thinking))
+                            Box(
+                                modifier = Modifier
+                                    .clip(
+                                        RoundedCornerShape(
+                                            topStart = 16.dp,
+                                            topEnd = 16.dp,
+                                            bottomStart = 4.dp,
+                                            bottomEnd = 16.dp,
+                                        ),
+                                    )
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(R.string.chat_thinking))
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        // Reply gate (spec §2.2): the last message was held because no
-        // model was loaded. With a model selected the send auto-loads
-        // it, so the card shows the loading state; only with nothing
-        // selected does it ask the user to pick a model.
-        if (state.replyGate) {
-            SectionCard(
-                title = stringResource(
-                    if (state.loadingModel) R.string.chat_loading_model else R.string.chat_gate_title,
-                ),
-            ) {
-                if (state.loadingModel) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.chat_gate_loading_body))
-                    }
-                } else {
-                    Text(stringResource(R.string.chat_gate_body))
-                    Spacer(Modifier.height(8.dp))
-                    Button(onClick = { pickerSheet = true }) {
-                        Text(stringResource(R.string.chat_gate_pick))
+            // Reply gate (spec §2.2): the last message was held because no
+            // model was loaded. With a model selected the send auto-loads
+            // it, so the card shows the loading state; only with nothing
+            // selected does it ask the user to pick a model.
+            if (state.replyGate) {
+                SectionCard(
+                    title = stringResource(
+                        if (state.loadingModel) R.string.chat_loading_model else R.string.chat_gate_title,
+                    ),
+                ) {
+                    if (state.loadingModel) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.chat_gate_loading_body))
+                        }
+                    } else {
+                        Text(stringResource(R.string.chat_gate_body))
+                        Spacer(Modifier.height(8.dp))
+                        Button(onClick = { pickerSheet = true }) {
+                            Text(stringResource(R.string.chat_gate_pick))
+                        }
                     }
                 }
             }
+
+            // Shortcut chips (home only, above the composer): our real
+            // destinations, never the reference's features. Models /
+            // Skills / Connectors navigate to their screens; New
+            // workspace opens the create-project dialog on Projects.
+            // Shown only on the empty home — during a chat they would
+            // crowd the composer.
+            if (state.messages.isEmpty()) {
+                HomeShortcutChips(
+                    onNavigateModels = onNavigateModels,
+                    onNavigateSkills = onNavigateSkills,
+                    onNavigateConnectors = onNavigateConnectors,
+                    onNewWorkspace = onNewWorkspace,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+
+            Composer(
+                input = input,
+                onInputChange = { input = it },
+                sending = state.sending,
+                images = state.attachedImages,
+                videos = state.attachedVideos,
+                textFiles = state.attachedTextFiles,
+                onRemoveImage = viewModel::removeAttachment,
+                onRemoveVideo = viewModel::removeVideo,
+                onRemoveTextFile = viewModel::removeTextFile,
+                fontScale = fontScale,
+                focusRequester = composerFocus,
+                replyTarget = replyTarget,
+                onReplyDismiss = { replyTarget = null },
+                onSend = {
+                    // Videos are shown, never sent: sending stays blocked
+                    // while one is attached, with the reason on screen.
+                    if (state.attachedVideos.isNotEmpty()) {
+                        Toast.makeText(
+                            context,
+                            R.string.chat_video_not_sent,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                        return@Composer
+                    }
+                    val text = replyTarget?.let { target ->
+                        "> " + target.text.trim().replace("\n", "\n> ") + "\n\n" + input
+                    } ?: input
+                    viewModel.send(text, replyTo = replyTarget)
+                    input = ""
+                    replyTarget = null
+                },
+                onStop = viewModel::stop,
+                onAttach = { attachMenu = true },
+                attachMenu = attachMenu,
+                onAttachMenuDismiss = { attachMenu = false },
+                onCamera = {
+                    attachMenu = false
+                    cameraPermission.launch(android.Manifest.permission.CAMERA)
+                },
+                onPhotos = {
+                    attachMenu = false
+                    photoPicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                    )
+                },
+                onVideos = {
+                    attachMenu = false
+                    videoPicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly),
+                    )
+                },
+                onFiles = {
+                    attachMenu = false
+                    filePicker.launch(arrayOf("image/*", "text/*"))
+                },
+                onVoiceInput = { startVoiceInput() },
+            )
         }
 
-        Composer(
-            input = input,
-            onInputChange = { input = it },
-            sending = state.sending,
-            images = state.attachedImages,
-            videos = state.attachedVideos,
-            textFiles = state.attachedTextFiles,
-            onRemoveImage = viewModel::removeAttachment,
-            onRemoveVideo = viewModel::removeVideo,
-            onRemoveTextFile = viewModel::removeTextFile,
-            fontScale = fontScale,
-            focusRequester = composerFocus,
-            replyTarget = replyTarget,
-            onReplyDismiss = { replyTarget = null },
-            onSend = {
-                // Videos are shown, never sent: sending stays blocked
-                // while one is attached, with the reason on screen.
-                if (state.attachedVideos.isNotEmpty()) {
-                    Toast.makeText(
-                        context,
-                        R.string.chat_video_not_sent,
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                    return@Composer
-                }
-                val text = replyTarget?.let { target ->
-                    "> " + target.text.trim().replace("\n", "\n> ") + "\n\n" + input
-                } ?: input
-                viewModel.send(text, replyTo = replyTarget)
-                input = ""
-                replyTarget = null
-            },
-            onStop = viewModel::stop,
-            onAttach = { attachMenu = true },
-            attachMenu = attachMenu,
-            onAttachMenuDismiss = { attachMenu = false },
-            onCamera = {
-                attachMenu = false
-                cameraPermission.launch(android.Manifest.permission.CAMERA)
-            },
-            onPhotos = {
-                attachMenu = false
-                photoPicker.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                )
-            },
-            onVideos = {
-                attachMenu = false
-                videoPicker.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly),
-                )
-            },
-            onFiles = {
-                attachMenu = false
-                filePicker.launch(arrayOf("image/*", "text/*"))
-            },
-            onVoiceInput = { startVoiceInput() },
-        )
+        if (pickerSheet) {
+            ModelPalPickerSheet(
+                state = state,
+                lanEnabled = lanState.enabled,
+                lanPort = lanState.port,
+                pillCenter = pillCenterWindow - chatBoxTopLeft,
+                onSelectModel = { path ->
+                    viewModel.selectModel(path)
+                    pickerSheet = false
+                },
+                onLoadModel = viewModel::loadSelected,
+                onUnloadModel = viewModel::unload,
+                onToggleThinkHarder = viewModel::setThinkHarder,
+                onManageModels = {
+                    pickerSheet = false
+                    onNavigateModels()
+                },
+                onNavigateModelDefaults = {
+                    pickerSheet = false
+                    onNavigateModelDefaults()
+                },
+                onAllowAccess = { openAllFilesSettings(context) },
+                onDismiss = { pickerSheet = false },
+            )
+        }
     }
 
     if (tempDialog) {
@@ -819,27 +885,6 @@ fun ChatScreen(
                     Text(stringResource(R.string.chat_temp_warning_turn_off))
                 }
             },
-        )
-    }
-
-    if (pickerSheet) {
-        ModelPalPickerSheet(
-            state = state,
-            lanEnabled = lanState.enabled,
-            lanPort = lanState.port,
-            onSelectModel = { path ->
-                viewModel.selectModel(path)
-                pickerSheet = false
-            },
-            onLoadModel = viewModel::loadSelected,
-            onUnloadModel = viewModel::unload,
-            onToggleThinkHarder = viewModel::setThinkHarder,
-            onManageModels = {
-                pickerSheet = false
-                onNavigateModels()
-            },
-            onAllowAccess = { openAllFilesSettings(context) },
-            onDismiss = { pickerSheet = false },
         )
     }
 }
@@ -952,6 +997,86 @@ private fun HomeGreeting(fontScale: Float, modifier: Modifier = Modifier) {
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+/**
+ * Shortcut chips above the composer, Kimi style — one pill per real
+ * destination, icon + label, horizontally scrollable. Only our
+ * features: Models (Hub), Skills, Connectors, New workspace (the
+ * create-project dialog on Projects). No invented features, no dead
+ * chips: every chip navigates somewhere real.
+ */
+@Composable
+private fun HomeShortcutChips(
+    onNavigateModels: () -> Unit,
+    onNavigateSkills: () -> Unit,
+    onNavigateConnectors: () -> Unit,
+    onNewWorkspace: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ShortcutChip(
+            iconRes = R.drawable.ic_keyline_compass,
+            labelRes = R.string.drawer_models,
+            onClick = onNavigateModels,
+        )
+        ShortcutChip(
+            iconRes = R.drawable.ic_keyline_sparkles,
+            labelRes = R.string.tab_skills,
+            onClick = onNavigateSkills,
+        )
+        ShortcutChip(
+            iconRes = R.drawable.ic_keyline_plug,
+            labelRes = R.string.tab_connectors,
+            onClick = onNavigateConnectors,
+        )
+        ShortcutChip(
+            iconRes = R.drawable.ic_keyline_folder_plus,
+            labelRes = R.string.drawer_new_workspace,
+            onClick = onNewWorkspace,
+        )
+    }
+}
+
+/** One shortcut chip: 44 dp tall, icon + label, same icon as the
+ * destination's drawer row so the same place always looks the same. */
+@Composable
+private fun ShortcutChip(
+    @DrawableRes iconRes: Int,
+    labelRes: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(labelRes),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -2425,7 +2550,7 @@ private fun Composer(
                     }
                     Spacer(Modifier.weight(1f))
                     ComposerCircle(
-                        iconRes = R.drawable.ic_keyline_mic,
+                        iconRes = R.drawable.ic_keyline_mic_wide,
                         contentDescription = stringResource(R.string.chat_voice_input),
                         onClick = onVoiceInput,
                     )
@@ -2528,7 +2653,7 @@ private fun Composer(
                         accent = true,
                     )
                     else -> ComposerCircle(
-                        iconRes = R.drawable.ic_keyline_mic,
+                        iconRes = R.drawable.ic_keyline_mic_wide,
                         contentDescription = stringResource(R.string.chat_voice_input),
                         onClick = onVoiceInput,
                     )

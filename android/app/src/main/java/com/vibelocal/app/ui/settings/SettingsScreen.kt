@@ -28,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -85,11 +86,20 @@ fun SettingsScreen(
     onNavigateProjects: () -> Unit = {},
     onNavigateInfo: () -> Unit = {},
     onBack: () -> Unit = {},
+    // Deep link: open directly on a sub-page (e.g. PROVIDERS from the
+    // model picker's Context length row). Null = the landing page.
+    // Consumed once via [onInitialPageConsumed] so a later plain
+    // visit to Settings lands on the landing page again.
+    initialPage: SettingsPage? = null,
+    onInitialPageConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    var page by rememberSaveable { mutableStateOf(initialPage) }
+    LaunchedEffect(initialPage) {
+        if (initialPage != null) onInitialPageConsumed()
+    }
     // Provider detail is one level deeper than the Providers page
     // (route 27, `/settings/providers/$providerName`); back from it
     // returns to Providers, not to the landing page.

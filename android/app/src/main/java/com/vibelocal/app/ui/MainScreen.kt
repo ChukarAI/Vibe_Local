@@ -119,6 +119,7 @@ import com.vibelocal.app.ui.projects.ProjectsScreen
 import com.vibelocal.app.ui.projects.ProjectsViewModel
 import com.vibelocal.app.ui.scan.ScanMatchScreen
 import com.vibelocal.app.ui.scan.ScanViewModel
+import com.vibelocal.app.ui.settings.SettingsPage
 import com.vibelocal.app.ui.settings.SettingsScreen
 import com.vibelocal.app.ui.settings.SettingsViewModel
 import com.vibelocal.app.ui.skills.SkillsScreen
@@ -210,6 +211,15 @@ fun MainScreen() {
     // Bumped on every drawer project tap so tapping the same project
     // twice in a row still re-selects it in ProjectsScreen.
     var projectsOpenToken by rememberSaveable { mutableStateOf(0) }
+    // Bumped by the chat home's "New workspace" chip so the Projects
+    // screen opens with the create-project dialog up; same token
+    // pattern as projectsOpenToken.
+    var projectsCreateToken by rememberSaveable { mutableStateOf(0) }
+    // Settings sub-page to open directly (PROVIDERS from the model
+    // picker's Context length row); null = the landing page. Spent
+    // by SettingsScreen on arrival, so a later plain visit lands
+    // on the landing page again.
+    var settingsStartPage by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val chatState by chatVm.state.collectAsStateWithLifecycle()
 
@@ -388,6 +398,16 @@ fun MainScreen() {
                             onOpenDrawer = openDrawer,
                             onNavigateModels = { destination = VibeDestination.HUB },
                             onNavigateSettings = { destination = VibeDestination.SETTINGS },
+                            onNavigateSkills = { destination = VibeDestination.SKILLS },
+                            onNavigateConnectors = { destination = VibeDestination.CONNECTORS },
+                            onNewWorkspace = {
+                                projectsCreateToken++
+                                destination = VibeDestination.PROJECTS
+                            },
+                            onNavigateModelDefaults = {
+                                settingsStartPage = SettingsPage.PROVIDERS
+                                destination = VibeDestination.SETTINGS
+                            },
                             onShareText = ::shareText,
                             viewModel = chatVm,
                         )
@@ -410,6 +430,7 @@ fun MainScreen() {
                             viewModel = projectsVm,
                             openProjectId = projectsOpenId,
                             openProjectToken = projectsOpenToken,
+                            openCreateToken = projectsCreateToken,
                         )
                         VibeDestination.DOWNLOADS -> DownloadsScreen(
                             onNavigateChat = { destination = VibeDestination.CHAT },
@@ -454,6 +475,8 @@ fun MainScreen() {
                             onNavigateProjects = { destination = VibeDestination.PROJECTS },
                             onNavigateInfo = { destination = VibeDestination.INFO },
                             onBack = { navigateTo(VibeDestination.CHAT) },
+                            initialPage = settingsStartPage,
+                            onInitialPageConsumed = { settingsStartPage = null },
                             viewModel = settingsVm,
                         )
                         VibeDestination.INFO -> AppInfoScreen(
