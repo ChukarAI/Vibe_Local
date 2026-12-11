@@ -358,6 +358,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             content = withFiles,
             createdAtMs = System.currentTimeMillis(),
             modelName = currentModelName(),
+            hasAttachments = hasAttachments,
         )
         // Multi-message: a follow-up while a reply is generating does
         // NOT start a second generation (the engine runs one at a time
@@ -592,6 +593,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             content = trimmed,
             createdAtMs = System.currentTimeMillis(),
             modelName = currentModelName(),
+            // The edited text keeps the inlined file blocks, so the
+            // message still counts as sent with a file.
+            hasAttachments = msgs[index].hasAttachments,
         )
         sendInternal(truncated, emptyList())
     }

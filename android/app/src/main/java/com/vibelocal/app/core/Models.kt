@@ -433,6 +433,14 @@ data class ChatMessage(
     val topP: Double? = null,
     val topK: Int? = null,
     val repeatPenalty: Double? = null,
+    /** True when this user message was sent with a file attached
+     * (image or text file — videos are shown, not sent, so they can
+     * never be part of a sent message). Recorded at send time: the
+     * file contents ride in [content] as quoted blocks, so the fact
+     * would otherwise be lost. Drives the bubble form — a message
+     * sent with a file gets the sharper sender-side corner. False
+     * for messages saved before this field existed. */
+    val hasAttachments: Boolean = false,
 )
 
 object ChatRoles {

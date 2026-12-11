@@ -143,6 +143,7 @@ class ChatHistoryStore(private val dataDirs: DataDirManager) {
                         topP = if (m.isNull("top_p")) null else m.optDouble("top_p"),
                         topK = if (m.isNull("top_k")) null else m.optInt("top_k"),
                         repeatPenalty = if (m.isNull("repeat_penalty")) null else m.optDouble("repeat_penalty"),
+                        hasAttachments = m.optBoolean("has_attachments", false),
                     )
                 }
             }
@@ -189,6 +190,7 @@ class ChatHistoryStore(private val dataDirs: DataDirManager) {
             m.topP?.let { mo.put("top_p", it) }
             m.topK?.let { mo.put("top_k", it) }
             m.repeatPenalty?.let { mo.put("repeat_penalty", it) }
+            if (m.hasAttachments) mo.put("has_attachments", true)
             arr.put(mo)
         }
         o.put("messages", arr)

@@ -476,7 +476,10 @@ fun ChatScreen(
                     fadeTop = listState.canScrollBackward,
                     fadeBottom = listState.canScrollForward,
                 ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            // In-group gap is 2 dp; the 6 dp bottom padding on a
+            // group-ending bubble (below) restores the 8 dp gap
+            // between groups and before the composer.
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (state.messages.isEmpty()) {
                 // Home empty state: the centered greeting fills the list
@@ -492,12 +495,29 @@ fun ChatScreen(
             }
             itemsIndexed(state.messages) { index, message ->
                 val isEditing = editingIndex == index
+                // Grouped-bubble position: a run is maximal consecutive
+                // messages from the same side (user vs assistant/error);
+                // any other side's message breaks it. Drives the bubble
+                // corners in MessageBubble.
+                val isUserMsg = message.role == ChatRoles.USER
+                val prevSame = index > 0 &&
+                    (state.messages[index - 1].role == ChatRoles.USER) == isUserMsg
+                val nextSame = index < state.messages.lastIndex &&
+                    (state.messages[index + 1].role == ChatRoles.USER) == isUserMsg
+                val groupPosition = when {
+                    !prevSame && !nextSame -> BubbleGroupPosition.SINGLE
+                    !prevSame -> BubbleGroupPosition.FIRST
+                    !nextSame -> BubbleGroupPosition.LAST
+                    else -> BubbleGroupPosition.MIDDLE
+                }
                 MessageBubble(
                     message = message,
                     isEditing = isEditing,
                     editingText = editingText,
                     avatarSize = state.avatarSize,
                     fontScale = fontScale,
+                    groupPosition = groupPosition,
+                    modifier = Modifier.padding(bottom = if (nextSame) 0.dp else 6.dp),
                     showDetails = expandedDetailIndex == index,
                     onToggleDetails = {
                         expandedDetailIndex = if (expandedDetailIndex == index) null else index
@@ -881,6 +901,13 @@ private fun ModelPill(label: String, onClick: () -> Unit, modifier: Modifier = M
     }
 }
 
+/** Position of a message inside a run of consecutive same-side
+ * messages (user vs assistant/error). Drives the bubble corners:
+ * SINGLE is one message on its own (simple form, all corners
+ * equally rounded); FIRST tops a group, MIDDLE sits inside one,
+ * LAST ends one. */
+private enum class BubbleGroupPosition { SINGLE, FIRST, MIDDLE, LAST }
+
 /**
  * One message as a Telegram-style bubble: the user's own messages on
  * the right (primary container), Vibe Local's on the left (surface
@@ -888,6 +915,16 @@ private fun ModelPill(label: String, onClick: () -> Unit, modifier: Modifier = M
  * say whose turn it is. Errors keep their own colour (error
  * container) plus the small "Error" label, so they stay visibly
  * distinct without dumping raw text.
+ *
+ * Bubble form ([groupPosition], [BubbleGroupPosition]): no tail. The
+ * large radius is 20 dp on the user bubble (measured from the Muse
+ * reference: ~54 px on the 1084 px-wide reference shot, ~2.78 px/dp).
+ * The sender-side corner is sharper (8 dp) only when the message is
+ * part of a group of consecutive same-side messages or was sent with
+ * a file ([ChatMessage.hasAttachments]); a single plain message keeps
+ * the simple form with all four corners 20 dp. The assistant bubble
+ * keeps its long-standing form (16 dp, 4 dp sender-side corner) and
+ * gains the sharp meeting corner only inside a group.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -897,6 +934,8 @@ private fun MessageBubble(
     editingText: String,
     avatarSize: AvatarSize = AvatarSize.MEDIUM,
     fontScale: Float = 1f,
+    groupPosition: BubbleGroupPosition = BubbleGroupPosition.SINGLE,
+    modifier: Modifier = Modifier,
     showDetails: Boolean = false,
     onToggleDetails: () -> Unit = {},
     onEditingTextChange: (String) -> Unit,
@@ -915,7 +954,7 @@ private fun MessageBubble(
 
     // Editing stays full-width: the bubble would cramp the editor.
     if (isEditing) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = modifier.fillMaxWidth()) {
             OutlinedTextField(
                 value = editingText,
                 onValueChange = onEditingTextChange,
@@ -940,14 +979,41 @@ private fun MessageBubble(
         isUser -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onSurface
     }
-    val bubbleShape = RoundedCornerShape(
-        topStart = 16.dp,
-        topEnd = 16.dp,
-        bottomStart = if (isUser) 16.dp else 4.dp,
-        bottomEnd = if (isUser) 4.dp else 16.dp,
-    )
+    // Bubble form — the grouped-bubble rule (see the doc comment):
+    // - the meeting corner (top, facing the previous same-side bubble)
+    //   is sharp on MIDDLE and LAST bubbles;
+    // - the user bubble's sender-side corner (bottomEnd) is sharp when
+    //   a next same-side bubble meets below, or the message was sent
+    //   with a file; a single plain message is 20 dp on all corners;
+    // - the assistant bubble keeps its 16 dp / 4 dp form, gaining only
+    //   the sharp meeting corner (topStart) inside a group.
+    val userRound = 20.dp
+    val userSharp = 8.dp
+    val assistantRound = 16.dp
+    val assistantSharp = 4.dp
+    val bubbleShape = if (isUser) {
+        RoundedCornerShape(
+            topStart = userRound,
+            topEnd = if (groupPosition == BubbleGroupPosition.MIDDLE ||
+                groupPosition == BubbleGroupPosition.LAST
+            ) userSharp else userRound,
+            bottomStart = userRound,
+            bottomEnd = if (groupPosition == BubbleGroupPosition.SINGLE &&
+                !message.hasAttachments
+            ) userRound else userSharp,
+        )
+    } else {
+        RoundedCornerShape(
+            topStart = if (groupPosition == BubbleGroupPosition.MIDDLE ||
+                groupPosition == BubbleGroupPosition.LAST
+            ) assistantSharp else assistantRound,
+            topEnd = assistantRound,
+            bottomStart = assistantSharp,
+            bottomEnd = assistantRound,
+        )
+    }
     // The outer Box anchors the long-press menu to the bubble.
-    Box(modifier = Modifier.fillMaxWidth()) {
+    Box(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
