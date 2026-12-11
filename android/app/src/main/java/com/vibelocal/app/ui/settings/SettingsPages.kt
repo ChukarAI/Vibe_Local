@@ -5,6 +5,8 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import android.os.StatFs
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +26,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -31,6 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -45,6 +49,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -52,22 +58,33 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import com.vibelocal.app.data.AccentColor
-import com.vibelocal.app.data.TemperatureUnit
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
+import com.vibelocal.app.data.AccentColor
 import com.vibelocal.app.data.AppPrefs
+import com.vibelocal.app.data.AvatarSize
+import com.vibelocal.app.data.ChatFontSize
 import com.vibelocal.app.data.GenerationSettings
+import com.vibelocal.app.data.TemperatureUnit
 import com.vibelocal.app.data.ThemeMode
+import com.vibelocal.app.ui.chat.ChatViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import com.vibelocal.app.data.VoiceModel
 import com.vibelocal.app.ui.chat.GenerationSettingsSheet
 import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.KeyValueRow
 import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.ui.theme.vibeSwitchColors
 import com.vibelocal.app.util.DeviceProfile
+import kotlin.math.roundToInt
 
 /**
  * Settings sub-pages (parity spec §2.5). Each page is a @Composable with
@@ -574,12 +591,141 @@ fun AttachmentsPage(state: SettingsUiState, viewModel: SettingsViewModel) {
 
 // ------------------------------------------------------------------- Voice
 
+/**
+ * Voice: manage local text-to-speech models.
+ *
+ * The format is Piper VITS (.onnx + .onnx.json), discovered in the
+ * models folder's `voice/` subfolder. The selected model is stored
+ * for the local engine — but the local engine (Sherpa-ONNX) is NOT
+ * wired yet, so read-aloud today uses the Android system voice and
+ * this page says so instead of pretending the Piper model is
+ * speaking. See VoiceReader for the exact gap.
+ */
 @Composable
-fun VoicePage() {
-    LazyColumn(modifier = Modifier.fillMaxSize()) {
+fun VoicePage(state: SettingsUiState, viewModel: SettingsViewModel) {
+    // A .onnx dropped into voice/ while the app runs only shows up
+    // when the list is re-read.
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        viewModel.refreshVoiceModels()
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         item {
-            InfoBanner(stringResource(R.string.settings_voice_unavailable))
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_voice_engine_title)) {
+                Text(
+                    text = stringResource(R.string.settings_voice_engine_system),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
+        item {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_voice_models_title)) {
+                Text(
+                    text = stringResource(R.string.settings_voice_models_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.settings_voice_models_folder, state.voiceFolderDisplay),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                if (state.voiceModels.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.settings_voice_models_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.settings_voice_models_empty_body,
+                            state.voiceFolderDisplay,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    // "No voice model": read-aloud falls back to the
+                    // system voice, and the local engine (when it
+                    // lands) has nothing to load.
+                    VoiceModelRow(
+                        name = stringResource(R.string.settings_voice_none),
+                        subtitle = stringResource(R.string.settings_voice_none_body),
+                        selected = state.activeVoiceModelPath == null,
+                        onSelect = { viewModel.setActiveVoiceModel(null) },
+                    )
+                    for (model in state.voiceModels) {
+                        VoiceModelRow(
+                            name = model.name,
+                            subtitle = if (model.ready) {
+                                stringResource(R.string.settings_voice_ready)
+                            } else {
+                                stringResource(R.string.settings_voice_missing_config)
+                            },
+                            selected = state.activeVoiceModelPath == model.path,
+                            onSelect = { viewModel.setActiveVoiceModel(model.path) },
+                        )
+                    }
+                }
+            }
+        }
+        item {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_voice_auto_read_title)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.settings_voice_auto_read_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = state.voiceAutoRead,
+                        onCheckedChange = viewModel::setVoiceAutoRead,
+                        colors = vibeSwitchColors(),
+                    )
+                }
+            }
+        }
+        item {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_voice_formats_title)) {
+                Text(
+                    text = stringResource(R.string.settings_voice_formats_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** One voice-model row: radio + name + readiness subtitle. */
+@Composable
+private fun VoiceModelRow(
+    name: String,
+    subtitle: String,
+    selected: Boolean,
+    onSelect: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onSelect)
+            .padding(vertical = 6.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = name, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        RadioButton(selected = selected, onClick = onSelect)
     }
 }
 
@@ -597,11 +743,53 @@ fun MediaPage() {
 // --------------------------------------------------------------- Interface
 
 @Composable
-fun InterfacePage(state: SettingsUiState, viewModel: SettingsViewModel) {
+fun InterfacePage(
+    state: SettingsUiState,
+    viewModel: SettingsViewModel,
+    onOpenVoice: () -> Unit = {},
+) {
     val context = LocalContext.current
     LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Live preview: a miniature phone showing a chat in the
+        // selected theme colour, avatar size and font size. It uses
+        // the real theme tokens, so it updates live when the user
+        // taps a colour or drags the font slider. (The Mode card
+        // applies after the restart it asks for.)
         item {
-            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_theme_title)) {
+            AppearancePreview(state = state)
+        }
+        item {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_chat_theme_title)) {
+                Text(
+                    text = stringResource(R.string.settings_appearance_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                AccentColorRow(
+                    selected = state.accentColor,
+                    onSelect = viewModel::setAccentColor,
+                )
+            }
+        }
+        item {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_avatar_title)) {
+                Text(
+                    text = stringResource(R.string.settings_avatar_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                for (size in AvatarSize.entries) {
+                    OptionRow(
+                        label = stringResource(size.labelRes),
+                        selected = state.avatarSize == size,
+                        onSelect = { viewModel.setAvatarSize(size) },
+                    )
+                }
+            }
+        }
+        item {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_mode_title)) {
                 Text(
                     text = stringResource(R.string.settings_theme_body),
                     style = MaterialTheme.typography.bodySmall,
@@ -634,24 +822,19 @@ fun InterfacePage(state: SettingsUiState, viewModel: SettingsViewModel) {
                         restartActivity(context)
                     },
                 )
-                Text(
-                    text = stringResource(R.string.settings_font_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
         item {
-            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_appearance_title)) {
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_font_size_title)) {
                 Text(
-                    text = stringResource(R.string.settings_appearance_body),
+                    text = stringResource(R.string.settings_font_size_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(12.dp))
-                AccentColorRow(
-                    selected = state.accentColor,
-                    onSelect = viewModel::setAccentColor,
+                FontSizeSlider(
+                    bodySp = state.chatFontSizeSp,
+                    onPreview = viewModel::previewChatFontSizeSp,
+                    onSettled = viewModel::setChatFontSizeSp,
                 )
             }
         }
@@ -683,6 +866,16 @@ fun InterfacePage(state: SettingsUiState, viewModel: SettingsViewModel) {
             }
         }
         item {
+            SectionCard(shape = RoundedCornerShape(24.dp)) {
+                SettingsRow(
+                    iconRes = R.drawable.ic_keyline_mic,
+                    title = stringResource(R.string.settings_page_voice),
+                    subtitle = state.voiceModels.firstOrNull { it.path == state.activeVoiceModelPath }?.name,
+                    onClick = onOpenVoice,
+                )
+            }
+        }
+        item {
             SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_app_title)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -708,12 +901,184 @@ fun InterfacePage(state: SettingsUiState, viewModel: SettingsViewModel) {
                     viewModel.setThemeMode(ThemeMode.AUTO)
                     viewModel.setAccentColor(AccentColor.YELLOW)
                     viewModel.setTemperatureUnit(TemperatureUnit.CELSIUS)
+                    viewModel.setAvatarSize(AvatarSize.MEDIUM)
+                    viewModel.setChatFontSizeSp(ChatFontSize.MEDIUM.bodySp)
                     viewModel.setShowMemoryUsage(false)
                     restartActivity(context)
                 }) {
                     Text(stringResource(R.string.settings_interface_reset))
                 }
             }
+        }
+    }
+}
+
+/**
+ * Live preview: a miniature phone showing a chat in the selected
+ * theme colour, avatar size and font size. It uses the real theme
+ * tokens (the accent applies live), so what the user sees is what
+ * the chat will look like. No static image, no borrowed mascot —
+ * the avatar is our yellow-bird mark at the selected size.
+ */
+@Composable
+private fun AppearancePreview(state: SettingsUiState) {
+    // The preview is a miniature: text at 75% of the chosen size.
+    val fontScale = state.chatFontSizeSp / ChatFontSize.MEDIUM.bodySp * 0.75f
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            // Mini top bar: a small model pill.
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                ) {
+                    Text(
+                        text = "LFM3-1.7B-Q4_K_M",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize * fontScale,
+                        ),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            // Assistant message with the avatar at the selected size.
+            Row(verticalAlignment = Alignment.Top) {
+                if (state.avatarSize != AvatarSize.HIDDEN) {
+                    Image(
+                        painter = painterResource(R.drawable.vibe_local_logo),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(state.avatarSize.sizeDp * 0.75f)
+                            .clip(CircleShape),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Text(
+                        text = "Hey there! How can I help you today?",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = MaterialTheme.typography.bodyMedium.fontSize * fontScale,
+                        ),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            // User message in the accent colour.
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Text(
+                        text = "Tell me a joke",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = MaterialTheme.typography.bodyMedium.fontSize * fontScale,
+                        ),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            // Mini composer pill.
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(R.string.chat_input_hint),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = MaterialTheme.typography.bodyMedium.fontSize * fontScale,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+/** A label + radio row with no icon (avatar size). */
+@Composable
+private fun OptionRow(
+    label: String,
+    selected: Boolean,
+    onSelect: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onSelect)
+            .padding(vertical = 6.dp),
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+        )
+        RadioButton(selected = selected, onClick = onSelect)
+    }
+}
+
+/**
+ * Font size as a horizontal bar with five named stops (XS / S / M /
+ * L / XL). The thumb snaps to the nearest stop; the current size
+ * name is shown above the bar, and the stops are labelled below it.
+ * Dragging previews live (the preview above moves with it); the
+ * value is persisted when the thumb is released.
+ */
+@Composable
+private fun FontSizeSlider(
+    bodySp: Float,
+    onPreview: (Float) -> Unit,
+    onSettled: (Float) -> Unit,
+) {
+    val stops = ChatFontSize.STOPS
+    val current = ChatFontSize.nearest(bodySp)
+    val index = stops.indexOf(current)
+    Text(
+        text = "${stringResource(current.labelRes)} · ${current.bodySp.toInt()} sp",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+    )
+    Slider(
+        value = index.toFloat(),
+        onValueChange = { value ->
+            val snapped = value.roundToInt().coerceIn(stops.indices)
+            onPreview(stops[snapped].bodySp)
+        },
+        valueRange = 0f to (stops.size - 1).toFloat(),
+        steps = stops.size - 2,
+        onValueChangeFinished = { onSettled(ChatFontSize.nearest(bodySp).bodySp) },
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        for (stop in stops) {
+            Text(
+                text = stop.shortLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (stop == current) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
         }
     }
 }
@@ -1091,4 +1456,82 @@ private fun formatBytes(bytes: Long): String = when {
     bytes >= 1_048_576L -> "%.0f MB".format(bytes / 1_048_576.0)
     bytes >= 1_024L -> "%.0f KB".format(bytes / 1_024.0)
     else -> "$bytes B"
+}
+
+// ------------------------------------------------------------ Archived chats
+
+/**
+ * Archived chats: chats removed from the history list by Archive
+ * (not deleted). Each row shows the title and its last-message time
+ * with Restore (back to the history list) and Delete (permanent, the
+ * same direct delete the drawer uses — no confirm, like there).
+ * Empty state when there are none. The rows do not open the chat
+ * directly: an archived chat must be restored first, so the open
+ * transcript never keeps saving into an archived session.
+ */
+@Composable
+fun ArchivedChatsPage(
+    chatViewModel: ChatViewModel = viewModel(factory = ChatViewModel.Factory),
+) {
+    val chatState by chatViewModel.state.collectAsStateWithLifecycle()
+    val dateFormat = remember {
+        SimpleDateFormat("d MMM yyyy, HH:mm", Locale.getDefault())
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (chatState.archivedSessions.isEmpty()) {
+            item {
+                SectionCard(shape = RoundedCornerShape(24.dp)) {
+                    Text(stringResource(R.string.settings_archived_empty))
+                    Text(
+                        text = stringResource(R.string.settings_archived_empty_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        } else {
+            item {
+                Text(
+                    text = stringResource(R.string.settings_archived_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            items(chatState.archivedSessions, key = { it.id }) { session ->
+                SectionCard(shape = RoundedCornerShape(24.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = session.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = dateFormat.format(Date(session.updatedAtMs)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(onClick = { chatViewModel.unarchiveSession(session.id) }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_keyline_rotate_ccw),
+                                contentDescription = stringResource(R.string.settings_archived_restore),
+                            )
+                        }
+                        IconButton(onClick = { chatViewModel.deleteSession(session.id) }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_keyline_bin),
+                                contentDescription = stringResource(R.string.drawer_delete),
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

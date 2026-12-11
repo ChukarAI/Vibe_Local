@@ -19,6 +19,7 @@ import com.vibelocal.app.data.ProjectStore
 import com.vibelocal.app.data.SkillStore
 import com.vibelocal.app.data.VibeHttpClient
 import com.vibelocal.app.data.VibeRepository
+import com.vibelocal.app.data.VoiceReader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -79,6 +80,10 @@ class AppContainer(val appContext: Context) {
 
     /** Saved Vibe Bench runs (benchmark history). */
     val benchmarkHistory = BenchmarkHistoryStore(dataDirs)
+
+    /** Read-aloud for chat replies (Android system voice for now;
+     * the local Piper engine is not wired yet — see VoiceReader). */
+    val voiceReader = VoiceReader(appContext)
 
     /** Read-only Hugging Face Hub API client (model search + file lists). */
     val hfApi = HfApi()

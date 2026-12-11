@@ -15,10 +15,13 @@ import com.vibelocal.app.core.LanWorkerController
 import com.vibelocal.app.core.ModelFile
 import com.vibelocal.app.data.AccentColor
 import com.vibelocal.app.data.AppPrefs
+import com.vibelocal.app.data.AvatarSize
+import com.vibelocal.app.data.ChatFontSize
 import com.vibelocal.app.data.DataDirManager
 import com.vibelocal.app.data.GenerationSettings
 import com.vibelocal.app.data.TemperatureUnit
 import com.vibelocal.app.data.ThemeMode
+import com.vibelocal.app.data.VoiceModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -68,6 +71,18 @@ data class SettingsUiState(
     val preloadLastModel: Boolean = false,
     /** False while the native library failed to load (HTTP fallback). */
     val nativeAvailable: Boolean = false,
+    /** Piper voices found in the models folder's `voice/` subfolder. */
+    val voiceModels: List<VoiceModel> = emptyList(),
+    /** Selected voice model path (null = none). */
+    val activeVoiceModelPath: String? = null,
+    /** Read each assistant reply aloud automatically. */
+    val voiceAutoRead: Boolean = false,
+    /** Display path of the `voice/` subfolder. */
+    val voiceFolderDisplay: String = "",
+    /** Assistant avatar size (Settings → Appearance). */
+    val avatarSize: AvatarSize = AvatarSize.MEDIUM,
+    /** Chat font size in sp (Settings → Appearance). */
+    val chatFontSizeSp: Float = ChatFontSize.MEDIUM.bodySp,
 )
 
 class SettingsViewModel(private val container: AppContainer) : ViewModel() {
@@ -106,6 +121,12 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             proxyUrl = container.prefs.proxyUrl,
             preloadLastModel = container.prefs.preloadLastModel,
             nativeAvailable = container.repository.nativeAvailable,
+            voiceModels = container.dataDirs.listVoiceModels(),
+            activeVoiceModelPath = container.prefs.activeVoiceModelPath,
+            voiceAutoRead = container.prefs.voiceAutoRead,
+            voiceFolderDisplay = container.dataDirs.categoryDisplayPath(DataDirManager.ModelCategory.VOICE),
+            avatarSize = container.prefs.avatarSize,
+            chatFontSizeSp = container.prefs.chatFontSizeSp,
         ),
     )
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
@@ -189,9 +210,54 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 proxyUrl = container.prefs.proxyUrl,
                 preloadLastModel = container.prefs.preloadLastModel,
                 nativeAvailable = container.repository.nativeAvailable,
+                voiceModels = container.dataDirs.listVoiceModels(),
+                activeVoiceModelPath = container.prefs.activeVoiceModelPath,
+                voiceAutoRead = container.prefs.voiceAutoRead,
+                voiceFolderDisplay = container.dataDirs.categoryDisplayPath(DataDirManager.ModelCategory.VOICE),
+                avatarSize = container.prefs.avatarSize,
+                chatFontSizeSp = container.prefs.chatFontSizeSp,
             )
         }
         refreshModels()
+    }
+
+    /** Assistant avatar size (Settings → Appearance). Applies on the
+     * next visit to Chat (the chat screen re-reads prefs then). */
+    fun setAvatarSize(size: AvatarSize) {
+        container.prefs.avatarSize = size
+        _state.update { it.copy(avatarSize = size) }
+    }
+
+    /**
+     * Font size while the slider is being dragged: updates the live
+     * preview (and the in-memory state) without writing prefs on
+     * every tick — [setChatFontSizeSp] persists on release.
+     */
+    fun previewChatFontSizeSp(value: Float) {
+        _state.update { it.copy(chatFontSizeSp = value) }
+    }
+
+    /** Font size (Settings → Appearance): persists and updates state. */
+    fun setChatFontSizeSp(value: Float) {
+        container.prefs.chatFontSizeSp = value
+        _state.update { it.copy(chatFontSizeSp = value) }
+    }
+
+    /** Re-reads the voice models (a .onnx dropped into voice/ appears). */
+    fun refreshVoiceModels() {
+        _state.update { it.copy(voiceModels = container.dataDirs.listVoiceModels()) }
+    }
+
+    /** Selects the voice model the local engine will use when it lands. */
+    fun setActiveVoiceModel(path: String?) {
+        container.prefs.activeVoiceModelPath = path
+        _state.update { it.copy(activeVoiceModelPath = path) }
+    }
+
+    /** Read each assistant reply aloud automatically when it arrives. */
+    fun setVoiceAutoRead(value: Boolean) {
+        container.prefs.voiceAutoRead = value
+        _state.update { it.copy(voiceAutoRead = value) }
     }
 
     fun setPreloadLastModel(value: Boolean) {

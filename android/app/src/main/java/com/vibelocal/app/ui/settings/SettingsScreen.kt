@@ -7,18 +7,26 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +34,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -54,7 +64,7 @@ import com.vibelocal.app.ui.theme.LocalVibeDark
  */
 enum class SettingsPage {
     GENERAL, PROVIDERS, ATTACHMENTS, VOICE, MEDIA, INTERFACE, PRIVACY,
-    SHORTCUTS, HARDWARE, EXTENSIONS, HTTPS_PROXY, REMOTE_LAN,
+    SHORTCUTS, HARDWARE, EXTENSIONS, HTTPS_PROXY, REMOTE_LAN, ARCHIVED,
 }
 
 @Composable
@@ -149,13 +159,13 @@ fun SettingsScreen(
                     LandingRow(R.drawable.ic_keyline_plug, R.string.settings_page_connectors, onNavigateConnectors),
                     LandingRow(R.drawable.ic_keyline_sparkles, R.string.settings_page_skills, onNavigateSkills),
                     LandingRow(R.drawable.ic_keyline_folder, R.string.tab_projects, onNavigateProjects),
+                    LandingRow(R.drawable.ic_keyline_history, R.string.settings_archived_title, onClick = { page = SettingsPage.ARCHIVED }),
                 ),
             ),
             LandingSection(
                 titleRes = R.string.settings_group_engine,
                 rows = listOf(
                     LandingRow(R.drawable.ic_keyline_plug_zap, R.string.settings_page_providers, onClick = { page = SettingsPage.PROVIDERS }),
-                    LandingRow(R.drawable.ic_keyline_mic, R.string.settings_page_voice, onClick = { page = SettingsPage.VOICE }),
                     LandingRow(R.drawable.ic_keyline_image, R.string.settings_page_media, onClick = { page = SettingsPage.MEDIA }),
                     LandingRow(R.drawable.ic_keyline_shield, R.string.settings_page_privacy, onClick = { page = SettingsPage.PRIVACY }),
                     LandingRow(R.drawable.ic_keyline_puzzle, R.string.settings_page_extensions, onClick = { page = SettingsPage.EXTENSIONS }),
@@ -190,60 +200,108 @@ fun SettingsScreen(
                 ),
             ),
         )
-        LazyColumn(
+        // Floating search pill (below): filters the rows by title;
+        // a matching group name keeps the whole group visible.
+        var query by rememberSaveable { mutableStateOf("") }
+        val filteredSections = if (query.isBlank()) {
+            sections
+        } else {
+            sections.mapNotNull { section ->
+                val rows = section.rows.filter { row ->
+                    stringResource(row.titleRes).contains(query, ignoreCase = true) ||
+                        (row.subtitle?.contains(query, ignoreCase = true) == true)
+                }
+                val groupMatches = stringResource(section.titleRes)
+                    .contains(query, ignoreCase = true)
+                when {
+                    rows.isNotEmpty() -> section.copy(rows = rows)
+                    groupMatches -> section
+                    else -> null
+                }
+            }
+        }
+        Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(settingsPageBackground())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .background(settingsPageBackground()),
         ) {
-            item {
-                SettingsTopBar(onBack = onBack)
-            }
-            sections.forEach { section ->
-                item { SettingsGroupLabel(stringResource(section.titleRes)) }
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = PaddingValues(bottom = 84.dp),
+            ) {
                 item {
-                    SettingsGroupCard {
-                        section.rows.forEachIndexed { index, row ->
-                            SettingsRow(
-                                row.iconRes,
-                                stringResource(row.titleRes),
-                                row.subtitle,
-                                onClick = row.onClick,
-                            )
-                            if (index < section.rows.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 36.dp),
-                                    color = MaterialTheme.colorScheme.outline,
-                                )
-                            }
-                        }
-                    }
+                    SettingsTopBar(onBack = onBack)
                 }
-                // A folder pick that could not be used, under the
-                // Models & downloads group it belongs to.
-                if (section.titleRes == R.string.settings_section_models &&
-                    state.folderError != null
-                ) {
+                if (filteredSections.isEmpty()) {
                     item {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(top = 4.dp),
-                        ) {
-                            Text(
-                                text = state.folderError!!,
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(onClick = viewModel::clearFolderError) {
-                                Text(stringResource(R.string.common_dismiss))
+                        Text(
+                            text = stringResource(R.string.settings_search_no_results),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 16.dp),
+                        )
+                    }
+                }
+                filteredSections.forEach { section ->
+                    item { SettingsGroupLabel(stringResource(section.titleRes)) }
+                    item {
+                        SettingsGroupCard {
+                            section.rows.forEachIndexed { index, row ->
+                                SettingsRow(
+                                    row.iconRes,
+                                    stringResource(row.titleRes),
+                                    row.subtitle,
+                                    onClick = row.onClick,
+                                )
+                                if (index < section.rows.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 36.dp),
+                                        color = MaterialTheme.colorScheme.outline,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    // A folder pick that could not be used, under the
+                    // Models & downloads group it belongs to.
+                    if (section.titleRes == R.string.settings_section_models &&
+                        state.folderError != null
+                    ) {
+                        item {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(top = 4.dp),
+                            ) {
+                                Text(
+                                    text = state.folderError!!,
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = viewModel::clearFolderError) {
+                                    Text(stringResource(R.string.common_dismiss))
+                                }
                             }
                         }
                     }
                 }
+                item { Spacer(Modifier.height(16.dp)) }
             }
-            item { Spacer(Modifier.height(16.dp)) }
+            // Floating "Search settings" pill, ChatGPT-style: a pill
+            // with a soft shadow at the bottom of the list. Tapping
+            // it focuses the field; clearing the query restores the
+            // full list. It rises above the keyboard when it opens.
+            SettingsSearchPill(
+                query = query,
+                onQueryChange = { query = it },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
+                    .imePadding(),
+            )
         }
     } else {
         SettingsSubPage(
@@ -252,6 +310,7 @@ fun SettingsScreen(
             viewModel = viewModel,
             onBack = { if (providerDetail) providerDetail = false else page = null },
             onNavigateMonitor = onNavigateMonitor,
+            onNavigatePage = { page = it },
             providerDetail = providerDetail,
             onOpenProviderDetail = { providerDetail = true },
             modifier = modifier,
@@ -298,6 +357,63 @@ private fun SettingsTopBar(onBack: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 /**
+ * Floating "Search settings" pill at the bottom of the Settings
+ * landing (ChatGPT-style): a rounded pill with a soft shadow holding
+ * the search field. The X clears the query and restores the full
+ * list. The field never takes focus on its own — the keyboard opens
+ * only when the user taps it.
+ */
+@Composable
+private fun SettingsSearchPill(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 8.dp,
+    ) {
+        TextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(stringResource(R.string.settings_search_hint)) },
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_search),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            trailingIcon = if (query.isNotEmpty()) {
+                {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_keyline_x),
+                            contentDescription = stringResource(R.string.common_clear),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+            singleLine = true,
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+                disabledContainerColor = Color.Transparent,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent,
+            ),
+        )
+    }
+}
+
+/**
  * Settings page background (reference style): a muted grey page
  * behind the white cards in light mode, the app background in dark
  * (cards stay the dark card colour). Shared by the landing and the
@@ -319,6 +435,7 @@ private fun SettingsSubPage(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
     onNavigateMonitor: () -> Unit,
+    onNavigatePage: (SettingsPage) -> Unit = {},
     providerDetail: Boolean = false,
     onOpenProviderDetail: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -353,15 +470,16 @@ private fun SettingsSubPage(
                     if (providerDetail) ProviderDetailPage(state)
                     else ProvidersPage(state, viewModel, onOpenDetail = onOpenProviderDetail)
                 SettingsPage.ATTACHMENTS -> AttachmentsPage(state, viewModel)
-                SettingsPage.VOICE -> VoicePage()
+                SettingsPage.VOICE -> VoicePage(state, viewModel)
                 SettingsPage.MEDIA -> MediaPage()
-                SettingsPage.INTERFACE -> InterfacePage(state, viewModel)
+                SettingsPage.INTERFACE -> InterfacePage(state, viewModel, onOpenVoice = { onNavigatePage(SettingsPage.VOICE) })
                 SettingsPage.PRIVACY -> PrivacyPage()
                 SettingsPage.SHORTCUTS -> ShortcutsPage()
                 SettingsPage.HARDWARE -> HardwarePage(onNavigateMonitor)
                 SettingsPage.EXTENSIONS -> ExtensionsPage(state)
                 SettingsPage.HTTPS_PROXY -> HttpsProxyPage(state, viewModel)
                 SettingsPage.REMOTE_LAN -> RemoteLanPage(state, viewModel)
+                SettingsPage.ARCHIVED -> ArchivedChatsPage()
             }
         }
     }
@@ -380,4 +498,5 @@ private fun pageTitleRes(page: SettingsPage): Int = when (page) {
     SettingsPage.EXTENSIONS -> R.string.settings_page_extensions
     SettingsPage.HTTPS_PROXY -> R.string.settings_page_proxy
     SettingsPage.REMOTE_LAN -> R.string.settings_page_remote_lan
+    SettingsPage.ARCHIVED -> R.string.settings_archived_title
 }
