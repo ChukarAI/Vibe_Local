@@ -116,6 +116,26 @@ fun SystemMonitorScreen(
             )
         }
         SectionCard(
+            title = stringResource(R.string.monitor_engine_title),
+            iconRes = R.drawable.ic_keyline_cpu,
+        ) {
+            KeyValueRow(
+                stringResource(R.string.monitor_engine_name),
+                state.engineName ?: na,
+            )
+            KeyValueRow(
+                stringResource(R.string.monitor_engine_device),
+                state.engineDevice ?: na,
+            )
+            state.engineDeviceNote?.let { note ->
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        SectionCard(
             title = stringResource(R.string.monitor_ram_title),
             iconRes = R.drawable.ic_keyline_circuit_board,
         ) {

@@ -47,6 +47,8 @@ data class SettingsUiState(
     val remoteHost: String = AppPrefs.DEFAULT_REMOTE_HOST,
     val remoteToken: String = "",
     val showMemoryUsage: Boolean = false,
+    /** Snapdragon Hexagon NPU use (default on when detected). */
+    val npuEnabled: Boolean = true,
     // Advanced load defaults (null = llama-server default).
     val defaultNBatch: Int? = null,
     val defaultNUbatch: Int? = null,
@@ -128,6 +130,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             remoteHost = container.prefs.remoteHost,
             remoteToken = container.prefs.remoteToken,
             showMemoryUsage = container.prefs.showMemoryUsage,
+            npuEnabled = container.prefs.npuEnabled,
             defaultNBatch = container.prefs.defaultNBatch,
             defaultNUbatch = container.prefs.defaultNUbatch,
             defaultNThreads = container.prefs.defaultNThreads,
@@ -228,6 +231,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 remoteHost = container.prefs.remoteHost,
                 remoteToken = container.prefs.remoteToken,
                 showMemoryUsage = container.prefs.showMemoryUsage,
+            npuEnabled = container.prefs.npuEnabled,
                 defaultNBatch = container.prefs.defaultNBatch,
                 defaultNUbatch = container.prefs.defaultNUbatch,
                 defaultNThreads = container.prefs.defaultNThreads,
@@ -554,6 +558,11 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun setShowMemoryUsage(value: Boolean) {
         container.prefs.showMemoryUsage = value
         _state.update { it.copy(showMemoryUsage = value) }
+    }
+
+    fun setNpuEnabled(value: Boolean) {
+        container.prefs.npuEnabled = value
+        _state.update { it.copy(npuEnabled = value) }
     }
 
     // ------------------------------------------------------- local api server

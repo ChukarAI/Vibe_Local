@@ -230,6 +230,8 @@ fn api_status() -> Value {
             "idle_timeout_secs": status.idle_timeout_secs,
             "thermal": {"celsius": status.thermal_celsius, "state": status.thermal_state},
             "server_pid": status.server_pid,
+            "device": status.device,
+            "device_note": status.device_note,
             "server_running": s.server.is_some(),
             "port": s.server.as_ref().map(|h| h.port),
             "lan": s.lan,
@@ -255,6 +257,8 @@ fn api_load_model(config_json: &str) -> Value {
             "loaded_model": status.loaded_model,
             "backend": status.backend,
             "engine": status.engine,
+            "device": status.device,
+            "device_note": status.device_note,
         }))
     }))
 }

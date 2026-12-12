@@ -226,6 +226,30 @@ it exactly like llama-server and reports `engine: "bitnet-server"`.
   load error), CPU-only. On-device BitNet inference is unverified
   until the packaged binary boots on a phone.
 
+### Snapdragon Hexagon NPU
+
+GGUF-on-NPU runs through llama.cpp's experimental `ggml-hexagon`
+backend (Snapdragon 8 Gen 2+; MediaTek has no GGUF NPU path and
+stays CPU with no behaviour change). The `llama-server-hexagon` CI
+job builds the same llama.cpp pin (v1.1.1) with `-DGGML_HEXAGON=ON`
+inside Qualcomm's Snapdragon toolchain container (the Hexagon SDK
+exists only there) and uploads `libllama_server.so` (replaces the
+CPU-only packaged server; its CPU path is unchanged) plus the HTP
+kernel libraries `libggml-htp-v73/v75/v79/v81.so`. Commit those
+into `jniLibs/arm64-v8a/` by hand after a green run.
+
+Routing (engine `crate::hexagon`): FastRPC node + SoC model
+detection (SM8550=v73, SM8650=v75, SM8750=v79); NPU only when
+detected, the Settings toggle is on (default on), HTP libs are
+packaged, and the quant is Q4_0/Q8_0/MXFP4/F32 (conservative
+whitelist — K-quants/IQ/ternary stay CPU until a Snapdragon device
+verifies them). Launch adds `--device HTP0`, full offload, and
+`ADSP_LIBRARY_PATH=nativeLibraryDir`. Any NPU load failure retries
+on CPU once. The reason for every CPU fallback on a Hexagon device
+is in engine status (`device`/`device_note`, shown in System
+Monitor) — never silent. **On-device NPU inference is unverified:
+we have no Snapdragon device.**
+
 ### Graceful fallback (no native lib)
 
 If `System.loadLibrary("vibe_local_jni")` fails (missing ABI, linker error,

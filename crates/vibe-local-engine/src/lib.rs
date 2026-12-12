@@ -11,6 +11,7 @@ pub mod backend;
 pub mod bitnet;
 pub mod decision;
 pub mod embedding;
+pub mod hexagon;
 pub mod microeval;
 #[cfg(any(feature = "backend-npu-android", feature = "backend-npu-windows"))]
 pub mod npu;

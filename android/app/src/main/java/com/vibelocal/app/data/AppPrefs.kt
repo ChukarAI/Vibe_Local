@@ -111,6 +111,12 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean(KEY_DEFAULT_EMBEDDING, false)
         set(value) = sp.edit().putBoolean(KEY_DEFAULT_EMBEDDING, value).apply()
 
+    /** Snapdragon Hexagon NPU use: on when detected (default), off
+     * forces CPU. No Hexagon (e.g. MediaTek) = CPU either way. */
+    var npuEnabled: Boolean
+        get() = sp.getBoolean(KEY_NPU_ENABLED, true)
+        set(value) = sp.edit().putBoolean(KEY_NPU_ENABLED, value).apply()
+
     /** Show the live RAM chip in the chat header. */
     var showMemoryUsage: Boolean
         get() = sp.getBoolean(KEY_SHOW_MEMORY_USAGE, false)
@@ -398,6 +404,7 @@ class AppPrefs(context: Context) {
         private const val KEY_DEFAULT_MMPROJ = "default_mmproj_path"
         private const val KEY_DEFAULT_EMBEDDING = "default_embedding"
         private const val KEY_SHOW_MEMORY_USAGE = "show_memory_usage"
+        private const val KEY_NPU_ENABLED = "npu_enabled"
         private const val KEY_DRAFT_MODEL = "draft_model_path"
         private const val KEY_GENERATION_PRESET = "generation_preset_json"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"

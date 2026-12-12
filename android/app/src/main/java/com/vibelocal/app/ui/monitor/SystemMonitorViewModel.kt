@@ -59,6 +59,12 @@ data class MonitorUiState(
      * detected. Static, read once. Detection state only — NPU
      * execution is not wired yet, so there is no usage percentage. */
     val npuLabel: String? = null,
+    /** Loaded model's engine/device from engine status (live):
+     * engine "llama-server"/"bitnet-server", device "HTP0"/"CPU",
+     * deviceNote = why the NPU was not used although detected. */
+    val engineName: String? = null,
+    val engineDevice: String? = null,
+    val engineDeviceNote: String? = null,
     // CPU — live, refreshed every 5 s. This is Vibe Local's OWN cpu
     // usage: the app process plus its `llama-server` child (when a
     // model is loaded), as % of total device capacity (100 = all
@@ -212,7 +218,15 @@ class SystemMonitorViewModel(private val container: AppContainer) : ViewModel() 
             runCatching { container.repository.status() }
         }
         if (statusResult.isSuccess) {
-            lastServerPid = statusResult.getOrNull()?.getOrNull()?.serverPid
+            val st = statusResult.getOrNull()?.getOrNull()
+            lastServerPid = st?.serverPid
+            _state.update {
+                it.copy(
+                    engineName = st?.engine,
+                    engineDevice = st?.device,
+                    engineDeviceNote = st?.deviceNote,
+                )
+            }
         }
         val current = withContext(Dispatchers.IO) { readAppCpuSample() }
         val prev = prevAppCpu

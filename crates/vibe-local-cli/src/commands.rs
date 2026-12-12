@@ -123,6 +123,7 @@ pub fn bench(
         flash_attn: None,
         cache_type_k: None,
         cache_type_v: None,
+        use_npu: None,
     })?;
     let result = engine.vibebench(budget_secs)?;
     engine.unload();

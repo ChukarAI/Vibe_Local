@@ -204,6 +204,9 @@ class VibeRepository(
                 if (!draftModelPath.isNullOrBlank()) config.put("draft_model_path", draftModelPath)
                 if (!mmprojPath.isNullOrBlank()) config.put("mmproj_path", mmprojPath)
                 if (embedding) config.put("embedding", true)
+                // Snapdragon Hexagon toggle (default on when detected;
+                // the engine decides honestly per quant/device).
+                config.put("use_npu", prefs.npuEnabled)
                 nBatch?.let { config.put("n_batch", it) }
                 nUbatch?.let { config.put("n_ubatch", it) }
                 nThreads?.let { config.put("n_threads", it) }

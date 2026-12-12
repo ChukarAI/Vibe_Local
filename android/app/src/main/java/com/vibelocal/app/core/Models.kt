@@ -272,6 +272,10 @@ data class ServerStatus(
      * (auto-picked at load); null when no model is loaded or the
      * server does not report it. */
     val contextTokens: Int? = null,
+    /** Compute device: "HTP0" (Snapdragon Hexagon NPU) or "CPU". */
+    val device: String? = null,
+    /** Why the NPU was not used although Hexagon was detected. */
+    val deviceNote: String? = null,
 ) {
     companion object {
         fun fromJson(o: JSONObject): ServerStatus = ServerStatus(
@@ -288,6 +292,8 @@ data class ServerStatus(
             } else {
                 null
             },
+            device = o.strOrNull("device"),
+            deviceNote = o.strOrNull("device_note"),
             contextTokens = if (o.has("context_tokens") && !o.isNull("context_tokens")) {
                 o.optInt("context_tokens").takeIf { it > 0 }
             } else {

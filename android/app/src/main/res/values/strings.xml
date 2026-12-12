@@ -549,6 +549,9 @@
     <string name="monitor_gpu">GPU usage</string>
     <string name="monitor_gpu_unavailable">Not reported by this device</string>
     <string name="monitor_ram_title">Memory</string>
+    <string name="monitor_engine_title">Engine</string>
+    <string name="monitor_engine_name">Engine</string>
+    <string name="monitor_engine_device">Compute device</string>
     <string name="monitor_ram_used">RAM used</string>
     <string name="monitor_ram_percent">RAM usage</string>
     <string name="monitor_device_title">Device</string>
@@ -1019,6 +1022,8 @@
     <string name="settings_api_token">Token: %1$s</string>
     <string name="settings_app_title">App</string>
     <string name="settings_show_memory">Show live RAM in chat</string>
+    <string name="settings_npu">Use Snapdragon NPU (Hexagon)</string>
+    <string name="settings_npu_sub">When a Hexagon NPU is detected and the model quant is supported (Q4_0/Q8_0/MXFP4/F32). Other devices and quants run on CPU; the reason shows in System Monitor.</string>
     <string name="settings_storage_title">Storage</string>
     <string name="settings_storage_data">Data folder: %1$s</string>
     <string name="settings_storage_models">Models folder: %1$s</string>

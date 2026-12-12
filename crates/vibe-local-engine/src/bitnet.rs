@@ -142,18 +142,10 @@ pub fn server_args(
 
 /// bitnet.cpp backend handle. The supervisor owns spawning/health/
 /// chat; this type validates availability for status surfaces.
+#[derive(Default)]
 pub struct BitnetBackend {
     pub explicit_path: Option<PathBuf>,
     pub android_lib_dir: Option<PathBuf>,
-}
-
-impl Default for BitnetBackend {
-    fn default() -> Self {
-        Self {
-            explicit_path: None,
-            android_lib_dir: None,
-        }
-    }
 }
 
 impl InferenceBackend for BitnetBackend {

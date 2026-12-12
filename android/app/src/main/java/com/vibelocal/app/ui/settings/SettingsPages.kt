@@ -968,6 +968,21 @@ fun InterfacePage(
                         colors = vibeSwitchColors(),
                     )
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = stringResource(R.string.settings_npu))
+                        Text(
+                            text = stringResource(R.string.settings_npu_sub),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = state.npuEnabled,
+                        onCheckedChange = viewModel::setNpuEnabled,
+                        colors = vibeSwitchColors(),
+                    )
+                }
             }
         }
         item {

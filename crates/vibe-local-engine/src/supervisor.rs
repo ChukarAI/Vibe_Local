@@ -103,6 +103,11 @@ pub struct LoadRequest {
     pub cache_type_k: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_type_v: Option<String>,
+    /// Snapdragon Hexagon NPU use (Settings toggle). None/true = use
+    /// the NPU when detected and the quant is supported; false =
+    /// always CPU. No Hexagon detected = CPU either way, unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub use_npu: Option<bool>,
 }
 
 /// Cache types llama.cpp accepts for `--cache-type-k` / `--cache-type-v`.
@@ -192,6 +197,7 @@ impl LoadRequest {
             flash_attn: value["flash_attn"].as_str().map(String::from),
             cache_type_k: value["cache_type_k"].as_str().map(String::from),
             cache_type_v: value["cache_type_v"].as_str().map(String::from),
+            use_npu: value["use_npu"].as_bool(),
         }
     }
 }
@@ -719,6 +725,16 @@ pub struct EngineStatus {
     /// context-usage bar in the chat more menu measures against.
     #[serde(default)]
     pub context_tokens: Option<u32>,
+    /// Compute device the loaded model runs on: "HTP0" (Snapdragon
+    /// Hexagon NPU) or "CPU". None when no model is loaded.
+    #[serde(default)]
+    pub device: Option<String>,
+    /// Why the NPU was not used although Hexagon hardware was
+    /// detected (unsupported quant, libs not packaged, toggle off,
+    /// NPU load failure). None = no Hexagon or NPU in use. Shown in
+    /// Settings/System Monitor so fallback is never silent.
+    #[serde(default)]
+    pub device_note: Option<String>,
 }
 
 /// Result of an embeddings request: one vector per input, in input order.
@@ -798,6 +814,8 @@ pub struct Engine {
 struct LoadedModel {
     req: LoadRequest,
     child: Option<Child>,
+    device: Option<String>,
+    device_note: Option<String>,
     /// "llama-server", "bitnet-server" or "builtin-microeval"
     engine: String,
     last_activity: Instant,
@@ -1245,6 +1263,8 @@ fn status_of(
         has_vision: loaded.as_ref().is_some_and(|m| m.req.mmproj_path.is_some()),
         has_embeddings: loaded.as_ref().is_some_and(|m| m.req.embedding),
         context_tokens: loaded.as_ref().map(|m| m.req.ctx),
+        device: loaded.as_ref().and_then(|m| m.device.clone()),
+        device_note: loaded.as_ref().and_then(|m| m.device_note.clone()),
     }
 }
 
@@ -1386,20 +1406,74 @@ fn load_model(
         return Ok(LoadedModel {
             req,
             child: None,
+            device: Some("CPU".into()),
+            device_note: None,
             engine: "builtin-microeval".into(),
             last_activity: Instant::now(),
         });
     };
 
-    // The packaged Android binary must be executable to spawn; see
-    // `ensure_executable` (normally a no-op: the installer extracts it
-    // with mode 0755).
-    #[cfg(unix)]
-    ensure_executable(&binary);
+    // Snapdragon Hexagon NPU routing: detected + enabled + supported
+    // quant + packaged HTP libs -> --device HTP0. Anything else is CPU
+    // with the reason in status when hardware was detected. No
+    // detection (e.g. MediaTek) = CPU unchanged, no note.
+    let hexagon = crate::hexagon::detect(config.android_lib_dir.as_deref());
+    let decision = crate::hexagon::decide(req.use_npu.unwrap_or(true), &hexagon, &info.quant);
+    let (child, device, device_note) = match decision {
+        crate::hexagon::NpuDecision::UseHexagon => {
+            match spawn_llama_server(&req, config, &binary, true) {
+                Ok(child) => (child, Some("HTP0".to_string()), None),
+                Err(e) => {
+                    // Honest CPU fallback: the reason stays visible
+                    // in engine status, never a silent pretend.
+                    eprintln!("[vibe-engine] Hexagon NPU load failed, CPU fallback: {e}");
+                    let note = format!("{} load failed ({e}); running on CPU", hexagon.label());
+                    let child = spawn_llama_server(&req, config, &binary, false)?;
+                    (child, Some("CPU".to_string()), Some(note))
+                }
+            }
+        }
+        crate::hexagon::NpuDecision::UseCpu { note } => {
+            let child = spawn_llama_server(&req, config, &binary, false)?;
+            (child, Some("CPU".to_string()), note)
+        }
+    };
+    Ok(LoadedModel {
+        req,
+        child: Some(child),
+        device,
+        device_note,
+        engine: "llama-server".into(),
+        last_activity: Instant::now(),
+    })
+}
 
-    let mut cmd = Command::new(&binary);
-    for arg in server_args(&req, config.internal_port) {
+/// Spawn llama-server (CPU, or Hexagon NPU with `--device HTP0`) and
+/// poll /health until the model is resident. Hexagon behaves as a
+/// GPU device for `-ngl`, so an unset ngl becomes full offload; the
+/// HTP kernel libraries are found by FastRPC via ADSP_LIBRARY_PATH
+/// pointing at the app's nativeLibraryDir.
+fn spawn_llama_server(
+    req: &LoadRequest,
+    config: &EngineConfig,
+    binary: &Path,
+    use_hexagon: bool,
+) -> anyhow::Result<Child> {
+    #[cfg(unix)]
+    ensure_executable(binary);
+    let mut effective = req.clone();
+    if use_hexagon && effective.ngl == 0 {
+        effective.ngl = 99;
+    }
+    let mut cmd = Command::new(binary);
+    for arg in server_args(&effective, config.internal_port) {
         cmd.arg(arg);
+    }
+    if use_hexagon {
+        cmd.arg("--device").arg("HTP0");
+        if let Some(dir) = &config.android_lib_dir {
+            cmd.env("ADSP_LIBRARY_PATH", dir);
+        }
     }
     cmd.stdout(Stdio::null()).stderr(Stdio::null());
     match req.backend.as_str() {
@@ -1416,8 +1490,6 @@ fn load_model(
     let mut child = cmd
         .spawn()
         .map_err(|e| anyhow::anyhow!("failed to spawn llama-server: {e}"))?;
-
-    // Poll /health until the model is resident (large models take a while).
     let health_url = format!("http://127.0.0.1:{}/health", config.internal_port);
     let deadline = Instant::now() + Duration::from_secs(150);
     let agent = ureq::AgentBuilder::new()
@@ -1441,12 +1513,7 @@ fn load_model(
         let _ = child.wait();
         anyhow::bail!("llama-server did not become healthy within 150s");
     }
-    Ok(LoadedModel {
-        req,
-        child: Some(child),
-        engine: "llama-server".into(),
-        last_activity: Instant::now(),
-    })
+    Ok(child)
 }
 
 /// Load a BitNet model on the bitnet.cpp sidecar. Same spawn/health
@@ -1511,6 +1578,8 @@ fn load_bitnet_model(mut req: LoadRequest, config: &EngineConfig) -> anyhow::Res
     Ok(LoadedModel {
         req,
         child: Some(child),
+        device: Some("CPU".into()),
+        device_note: None,
         engine: "bitnet-server".into(),
         last_activity: Instant::now(),
     })
@@ -2776,6 +2845,7 @@ mod tests {
             flash_attn: None,
             cache_type_k: None,
             cache_type_v: None,
+            use_npu: None,
         }
     }
 
@@ -3013,7 +3083,7 @@ mod tests {
         req.backend_kind = Some(BackendKind::Sdt);
         let err = engine.load(req).unwrap_err();
         assert!(
-            err.to_string().contains("not served by llama-server"),
+            err.to_string().contains("execution is not wired yet"),
             "expected backend rejection, got {err}"
         );
         engine.shutdown();

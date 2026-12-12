@@ -11,9 +11,10 @@ import java.io.File
  * Qualcomm Hexagon NPU exposes the FastRPC device
  * `/dev/adsprpc-sdsp`; when that node exists the backend is
  * Qualcomm QNN, otherwise no NPU backend is detected. Nothing else
- * is probed — in particular, no usage percentage is invented here:
- * NPU execution is not wired yet, so detection state is all there is
- * to show until it lands.
+ * is probed — in particular, no usage percentage is invented here.
+ * NPU execution is wired in the engine (ggml-hexagon, --device HTP0
+ * for supported quants, honest CPU fallback with the reason in
+ * engine status); this label is detection state only.
  *
  * Returns the short display label ("Hexagon") when an NPU is
  * detected, null when none is. On a phone without a Qualcomm NPU
