@@ -212,10 +212,6 @@ fun MainScreen() {
     // Bumped on every drawer project tap so tapping the same project
     // twice in a row still re-selects it in ProjectsScreen.
     var projectsOpenToken by rememberSaveable { mutableStateOf(0) }
-    // Bumped by the chat home's "New workspace" chip so the Projects
-    // screen opens with the create-project dialog up; same token
-    // pattern as projectsOpenToken.
-    var projectsCreateToken by rememberSaveable { mutableStateOf(0) }
     // Settings sub-page to open directly (PROVIDERS from the model
     // picker's Context length row); null = the landing page. Spent
     // by SettingsScreen on arrival, so a later plain visit lands
@@ -406,12 +402,6 @@ fun MainScreen() {
                             onOpenDrawer = openDrawer,
                             onNavigateModels = { destination = VibeDestination.HUB },
                             onNavigateSettings = { destination = VibeDestination.SETTINGS },
-                            onNavigateSkills = { destination = VibeDestination.SKILLS },
-                            onNavigateConnectors = { destination = VibeDestination.CONNECTORS },
-                            onNewWorkspace = {
-                                projectsCreateToken++
-                                destination = VibeDestination.PROJECTS
-                            },
                             onNavigateModelDefaults = {
                                 settingsStartPage = SettingsPage.PROVIDERS
                                 destination = VibeDestination.SETTINGS
@@ -438,7 +428,6 @@ fun MainScreen() {
                             viewModel = projectsVm,
                             openProjectId = projectsOpenId,
                             openProjectToken = projectsOpenToken,
-                            openCreateToken = projectsCreateToken,
                         )
                         VibeDestination.DOWNLOADS -> DownloadsScreen(
                             onNavigateChat = { destination = VibeDestination.CHAT },

@@ -47,7 +47,7 @@ fun chartColors(): List<Color> =
 fun hairlineColor(): Color =
     if (LocalVibeDark.current) RefHairlineDark else RefHairlineLight
 
-/** Kimi-copy soft surface: shortcut chips + composer discs.
+/** Kimi-copy soft surface: composer discs + picker pills.
  * Light #F7F7F7 measured from the reference; dark #222222. */
 @Composable
 fun kimiSoftSurfaceColor(): Color =
@@ -60,12 +60,6 @@ fun kimiSoftSurfaceColor(): Color =
 @Composable
 fun kimiMutedTextColor(): Color =
     if (LocalVibeDark.current) KimiMutedTextDark else KimiMutedTextLight
-
-/** Kimi-copy icon grey (chip icons measured #868686 on #F7F7F7,
- * 3.40:1 — passes the 3:1 icon rule). Dark #9A9A9A. */
-@Composable
-fun kimiIconGreyColor(): Color =
-    if (LocalVibeDark.current) KimiIconGreyDark else KimiIconGreyLight
 
 /** Kimi-copy divider: #F3F3F3 measured in the picker; dark white 8%. */
 @Composable
@@ -103,7 +97,7 @@ fun geminiSendArrowColor(): Color =
  * light shadow, not Material's default elevation shadow. A large
  * elevation (for the blur spread) with low-alpha spot/ambient
  * colours reproduces it; [strength] scales the alpha for smaller
- * elements (chips) vs the card. Dark uses a deeper alpha, since a
+ * elements (discs, pills) vs the card. Dark uses a deeper alpha, since a
  * 6% shadow is invisible on #121212 and the surface step carries
  * the separation there.
  */

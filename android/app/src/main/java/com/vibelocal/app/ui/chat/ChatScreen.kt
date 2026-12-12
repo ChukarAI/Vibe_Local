@@ -175,10 +175,8 @@ import com.vibelocal.app.ui.theme.geminiSendArrowColor
 import com.vibelocal.app.ui.theme.geminiSendDiscColor
 import com.vibelocal.app.ui.theme.hairlineColor
 import com.vibelocal.app.ui.theme.kimiDividerColor
-import com.vibelocal.app.ui.theme.kimiIconGreyColor
 import com.vibelocal.app.ui.theme.kimiMutedTextColor
 import com.vibelocal.app.ui.theme.kimiSoftShadow
-import com.vibelocal.app.ui.theme.kimiSoftSurfaceColor
 
 
 /** Warn at 40 °C — below the native governor's 42 °C throttle and
@@ -248,9 +246,6 @@ fun ChatScreen(
     onOpenDrawer: () -> Unit,
     onNavigateModels: () -> Unit,
     onNavigateSettings: () -> Unit,
-    onNavigateSkills: () -> Unit,
-    onNavigateConnectors: () -> Unit,
-    onNewWorkspace: () -> Unit,
     onNavigateModelDefaults: () -> Unit,
     onShareText: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -495,9 +490,7 @@ fun ChatScreen(
             .onGloballyPositioned { chatBoxTopLeft = it.positionInWindow() },
     ) {
         // Horizontal margins are per-element, copied from Kimi: top
-        // bar and chips inset 16 dp, composer and messages 12 dp,
-        // and the chip row bleeds off the right edge (a partial
-        // chip shows, as in the reference).
+        // bar inset 16 dp, composer and messages 12 dp.
         Column(
             modifier = Modifier.fillMaxSize().imePadding()
                 .padding(top = 12.dp, bottom = 12.dp),
@@ -790,31 +783,6 @@ fun ChatScreen(
               }
             }
 
-            // Shortcut chips (home only, above the composer): our real
-            // destinations, never the reference's features. Models /
-            // Skills / Connectors navigate to their screens; New
-            // workspace opens the create-project dialog on Projects.
-            // Shown only on the empty home — during a chat they would
-            // crowd the composer.
-            if (state.messages.isEmpty()) {
-                HomeShortcutChips(
-                    // 16 dp side inset: Kimi's first chip starts
-                    // at x36 px = 16.1 dp; the row bleeds off the
-                    // right edge as in the reference.
-                    modifier = Modifier.padding(start = 16.dp),
-                    onNavigateModels = onNavigateModels,
-                    onNavigateSkills = onNavigateSkills,
-                    onNavigateConnectors = onNavigateConnectors,
-                    onNewWorkspace = onNewWorkspace,
-                )
-                // 16 dp, not 8: measured from the Kimi reference
-                // (chips bottom -> composer top is 36 px = 16.1 dp).
-                // The first polish round's 12 dp was a guess; the
-                // reference is airier, and the gap is what keeps the
-                // chips from crowding the composer.
-                Spacer(Modifier.height(16.dp))
-            }
-
             Composer(
                 input = input,
                 onInputChange = { input = it },
@@ -1033,10 +1001,14 @@ private fun PalChip(pal: Pal, onClear: () -> Unit, modifier: Modifier = Modifier
  *
  * The greeting sits dead-centre of the empty area (1:1 spacers):
  * Kimi's greeting block centre is at 48% of screen height, which is
- * 50% of the middle area between the top bar and the chips — the
+ * 50% of the middle area between the top bar and the composer — the
  * 1.15/0.85 spacers of the first polish round were a misread (the
  * blue orb above Kimi's greeting made the group look lower).
- * Spacing only — no new element.
+ * Spacing only — no new element. The empty home is greeting +
+ * composer only: the shortcut-chips row that sat above the capsule
+ * was removed 2026-12-12 at the user's request (Models / Skills /
+ * Connectors live in the drawer; New workspace in the drawer's
+ * Workspace section).
  */
 @Composable
 private fun HomeGreeting(fontScale: Float, modifier: Modifier = Modifier) {
@@ -1057,103 +1029,6 @@ private fun HomeGreeting(fontScale: Float, modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.weight(1f))
-    }
-}
-
-/**
- * Shortcut chips above the composer, Kimi style — one pill per real
- * destination, icon + label, horizontally scrollable. Only our
- * features: Models (Hub), Skills, Connectors, New workspace (the
- * create-project dialog on Projects). No invented features, no dead
- * chips: every chip navigates somewhere real.
- *
- * Measured from the Kimi reference: chips are 44 dp tall with 14 dp
- * side padding and an 8 dp icon–label gap (the first polish round's
- * 12/6 trim overshot — Kimi measures 13.4–15.2 dp padding and a
- * 7.2 dp gap, i.e. the values already here). The inter-chip gap is
- * 8 dp, also as measured. A 16 dp trailing spacer lets the last chip
- * scroll fully into view instead of ending flush at the screen edge.
- */
-@Composable
-private fun HomeShortcutChips(
-    onNavigateModels: () -> Unit,
-    onNavigateSkills: () -> Unit,
-    onNavigateConnectors: () -> Unit,
-    onNewWorkspace: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ShortcutChip(
-            iconRes = R.drawable.ic_keyline_compass,
-            labelRes = R.string.drawer_models,
-            onClick = onNavigateModels,
-        )
-        ShortcutChip(
-            iconRes = R.drawable.ic_keyline_sparkles,
-            labelRes = R.string.tab_skills,
-            onClick = onNavigateSkills,
-        )
-        ShortcutChip(
-            iconRes = R.drawable.ic_keyline_plug,
-            labelRes = R.string.tab_connectors,
-            onClick = onNavigateConnectors,
-        )
-        ShortcutChip(
-            iconRes = R.drawable.ic_keyline_folder_plus,
-            labelRes = R.string.drawer_new_workspace,
-            onClick = onNewWorkspace,
-        )
-        Spacer(Modifier.width(16.dp))
-    }
-}
-
-/** One shortcut chip: 44 dp tall, icon + label, same icon as the
- * destination's drawer row so the same place always looks the same.
- * Copied from Kimi: near-white #F7F7F7 fill (measured; not the
- * #E5E5E5 container step), a very soft shadow, mid-grey #868686
- * icon (3.40:1 on the chip — passes the 3:1 icon rule), near-black
- * 14 sp Regular label. Dark: #222222 fill, #9A9A9A icon. */
-@Composable
-private fun ShortcutChip(
-    @DrawableRes iconRes: Int,
-    labelRes: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.then(kimiSoftShadow(CircleShape, 4.dp, strength = 0.6f)),
-        shape = CircleShape,
-        color = kimiSoftSurfaceColor(),
-        shadowElevation = 0.dp,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            // Exactly 44 dp tall (Kimi chip 98 px = 43.8 dp),
-            // 14 dp side padding (measured 13.4–15.2 dp).
-            modifier = Modifier.height(44.dp).padding(horizontal = 14.dp),
-        ) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                tint = kimiIconGreyColor(),
-                modifier = Modifier.size(22.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = stringResource(labelRes),
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = FontWeight.Normal,
-                ),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
-        }
     }
 }
 

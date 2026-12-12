@@ -73,10 +73,6 @@ fun ProjectsScreen(
     viewModel: ProjectsViewModel = viewModel(factory = ProjectsViewModel.Factory),
     openProjectId: String? = null,
     openProjectToken: Int = 0,
-    // Bumped by the chat home's "New workspace" chip: arriving with a
-    // token above 0 opens the create-project dialog on arrival, the
-    // same token pattern as openProjectToken.
-    openCreateToken: Int = 0,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -84,9 +80,6 @@ fun ProjectsScreen(
 
     LaunchedEffect(openProjectToken) {
         if (openProjectId != null) selectedId = openProjectId
-    }
-    LaunchedEffect(openCreateToken) {
-        if (openCreateToken > 0) showCreate = true
     }
 
     BackHandler(enabled = selectedId != null) { selectedId = null }
