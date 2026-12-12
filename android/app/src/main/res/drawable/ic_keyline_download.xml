@@ -7,7 +7,7 @@
     android:viewportHeight="24">
     <path
         android:pathData="M12 3V14M8 10L12 14L16 10M4 18V19C4 20.1046 4.89543 21 6 21H18C19.1046 21 20 20.1046 20 19V18"
-        android:strokeWidth="2"
+        android:strokeWidth="1.5"
         android:strokeColor="?android:attr/colorControlNormal"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />

@@ -131,7 +131,11 @@ ICONS = sorted(
 )
 
 ATTR_COLOR = "?android:attr/colorControlNormal"
-STROKE_WIDTH = "2"
+# Source SVGs are the Keyline 2px set (validated as-is); the OUTPUT
+# stroke is thinner: 1.5 (2026-12-12 weight round — user: lines too
+# thick; 2px in a 24 grid reads chunky at 20-24 dp in Poppins UI).
+SOURCE_STROKE_WIDTH = "2"
+STROKE_WIDTH = "1.5"
 
 # Path commands VectorDrawable understands, with their argument counts.
 # (A is supported by VectorDrawable; this set happens to use only M/H/V/L/C/Z.)
@@ -287,13 +291,13 @@ def convert_svg(svg_path: str, icon: str) -> str:
         return default if value is None else value
 
     root_stroke = root_attr("stroke", "none")
-    root_width = root_attr("stroke-width", STROKE_WIDTH)
+    root_width = root_attr("stroke-width", SOURCE_STROKE_WIDTH)
     root_cap = root_attr("stroke-linecap", "round")
     root_join = root_attr("stroke-linejoin", "round")
     root_fill = root_attr("fill", "none")
     if root_stroke == "currentColor":
-        if root_width != STROKE_WIDTH:
-            raise ConvertError(f"{icon}: stroke-width {root_width!r} (want '2')")
+        if root_width != SOURCE_STROKE_WIDTH:
+            raise ConvertError(f"{icon}: stroke-width {root_width!r} (want source '2')")
         if root_cap != "round" or root_join != "round":
             raise ConvertError(
                 f"{icon}: linecap {root_cap!r} / linejoin {root_join!r} (want round/round)"
@@ -342,8 +346,8 @@ def convert_svg(svg_path: str, icon: str) -> str:
             width = child.get("stroke-width", root_width)
             cap = child.get("stroke-linecap", root_cap)
             join = child.get("stroke-linejoin", root_join)
-            if width != STROKE_WIDTH:
-                raise ConvertError(f"{icon}: stroke-width {width!r} (want '2')")
+            if width != SOURCE_STROKE_WIDTH:
+                raise ConvertError(f"{icon}: stroke-width {width!r} (want source '2')")
             if cap != "round" or join != "round":
                 raise ConvertError(
                     f"{icon}: linecap {cap!r} / linejoin {join!r} (want round/round)"

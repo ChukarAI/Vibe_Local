@@ -719,7 +719,7 @@ private fun DrawerContent(
             }
             item(key = "status_strip") {
                 LiveStatusStrip(state = monitorState)
-                HorizontalDivider(color = hairlineColor())
+                HorizontalDivider(thickness = 0.5.dp, color = hairlineColor())
             }
             // Kimi-style plain rows: icon + label, no card, no
             // selected pill. The current destination reads via the
@@ -923,7 +923,7 @@ private fun DrawerContent(
                 // (#E5E5E5, restored from the audit's #737373 alias),
                 // so the placeholder reads 4.92:1 and typed text
                 // 15.72:1 — before, grey on grey was 1.31:1.
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline),
             ) {
                 BasicTextField(
                     value = chatSearchQuery,

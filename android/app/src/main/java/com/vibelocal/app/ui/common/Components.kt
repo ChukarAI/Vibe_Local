@@ -146,7 +146,7 @@ fun CircleIconButton(
         // Kimi discs) + the soft shadow — never the input `outline`
         // and never a heavy grey ring. An accent-filled circle
         // needs no border: the fill is the boundary.
-        border = if (accent) null else BorderStroke(1.dp, kimiDividerColor()),
+        border = if (accent) null else BorderStroke(0.5.dp, kimiDividerColor()),
         shadowElevation = 0.dp,
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -242,7 +242,7 @@ fun KeyValueRow(label: String, value: String, modifier: Modifier = Modifier) {
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.End,
         )

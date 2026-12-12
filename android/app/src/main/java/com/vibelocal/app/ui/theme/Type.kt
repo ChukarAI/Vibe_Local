@@ -9,7 +9,13 @@ import androidx.compose.ui.unit.sp
 import com.vibelocal.app.R
 
 /**
- * Typography: body = Poppins, display = Poppins SemiBold/Bold.
+ * Typography: body = Poppins, display = Poppins Medium/SemiBold.
+ * Weight round (2026-12-12, user: everything reads thick/bulky):
+ * every style above body drops one step — display/headline/title
+ * SemiBold -> Medium, titleSmall/labels Medium -> Normal. Poppins
+ * renders heavier than the Kimi reference font at the same nominal
+ * weight, so hierarchy now rides on size/colour, not weight. Body
+ * stays Regular (legibility floor at 14-16 sp).
  *
  * Poppins is the static font from google/fonts (`ofl/poppins`,
  * `Poppins-<Weight>.ttf`, SIL OFL 1.1 — see THIRD_PARTY_NOTICES.md),
@@ -44,37 +50,37 @@ val PoppinsDisplay = FontFamily(
 val VibeTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = PoppinsDisplay,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 30.sp,
         lineHeight = 38.sp,
     ),
     headlineMedium = TextStyle(
         fontFamily = PoppinsDisplay,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 24.sp,
         lineHeight = 32.sp,
     ),
     headlineSmall = TextStyle(
         fontFamily = PoppinsDisplay,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 20.sp,
         lineHeight = 28.sp,
     ),
     titleLarge = TextStyle(
         fontFamily = PoppinsBody,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 18.sp,
         lineHeight = 24.sp,
     ),
     titleMedium = TextStyle(
         fontFamily = PoppinsBody,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 16.sp,
         lineHeight = 22.sp,
     ),
     titleSmall = TextStyle(
         fontFamily = PoppinsBody,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 20.sp,
     ),
@@ -98,19 +104,19 @@ val VibeTypography = Typography(
     ),
     labelLarge = TextStyle(
         fontFamily = PoppinsBody,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 20.sp,
     ),
     labelMedium = TextStyle(
         fontFamily = PoppinsBody,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 18.sp,
     ),
     labelSmall = TextStyle(
         fontFamily = PoppinsBody,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 16.sp,
     ),

@@ -752,7 +752,7 @@ fun ChatScreen(
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                                     Spacer(Modifier.width(8.dp))
                                     Text(stringResource(R.string.chat_thinking))
                                 }
@@ -775,7 +775,7 @@ fun ChatScreen(
                 ) {
                     if (state.loadingModel) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.chat_gate_loading_body))
                         }
@@ -1182,7 +1182,7 @@ private fun ModelPill(
         modifier = modifier.then(kimiSoftShadow(CircleShape, 8.dp)),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, kimiDividerColor()),
+        border = BorderStroke(0.5.dp, kimiDividerColor()),
         shadowElevation = 0.dp,
     ) {
         Text(
@@ -1621,7 +1621,7 @@ private fun MessageBubble(
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
                                     .border(
-                                        BorderStroke(1.dp, hairlineColor()),
+                                        BorderStroke(0.5.dp, hairlineColor()),
                                         RoundedCornerShape(14.dp),
                                     )
                                     .padding(horizontal = 10.dp, vertical = 10.dp)
@@ -2256,7 +2256,7 @@ private fun MessageContent(text: String, fontScale: Float, onShareText: (String)
                             Text(
                                 text = inlineAnnotated(block.text),
                                 style = style.copy(
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontSize = style.fontSize * fontScale,
                                 ),
                             )
@@ -2421,7 +2421,7 @@ private fun inlineAnnotated(text: String): AnnotatedString {
         if (bold || italic) {
             builder.pushStyle(
                 SpanStyle(
-                    fontWeight = if (bold) FontWeight.Bold else null,
+                    fontWeight = if (bold) FontWeight.SemiBold else null,
                     fontStyle = if (italic) FontStyle.Italic else null,
                 ),
             )

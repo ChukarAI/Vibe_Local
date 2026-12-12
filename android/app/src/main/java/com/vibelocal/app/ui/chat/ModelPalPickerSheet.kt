@@ -328,6 +328,7 @@ fun ModelPalPickerSheet(
                 // divider carries 12 dp each side and rows 12–14 dp,
                 // so text-to-divider lands at Kimi's 27–32 dp.
                 HorizontalDivider(
+                    thickness = 0.5.dp,
                     color = kimiDividerColor(),
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
@@ -343,7 +344,7 @@ fun ModelPalPickerSheet(
                     Text(
                         text = stringResource(R.string.picker_more_models),
                         style = MaterialTheme.typography.bodyLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                         ),
                         modifier = Modifier.weight(1f),
                     )
@@ -358,6 +359,7 @@ fun ModelPalPickerSheet(
                 // Group break 2 of 2, same #F3F3F3 and 12 dp each
                 // side as group break 1.
                 HorizontalDivider(
+                    thickness = 0.5.dp,
                     color = kimiDividerColor(),
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
@@ -385,7 +387,7 @@ fun ModelPalPickerSheet(
                         Text(
                             text = stringResource(R.string.picker_thinking_effort),
                             style = MaterialTheme.typography.bodyLarge.copy(
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                             ),
                         )
                         Text(
@@ -428,7 +430,7 @@ fun ModelPalPickerSheet(
                     Text(
                         text = stringResource(R.string.model_settings_ctx),
                         style = MaterialTheme.typography.bodyLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                         ),
                         modifier = Modifier.weight(1f),
                     )
@@ -488,7 +490,7 @@ fun ModelPalPickerSheet(
 /**
  * One model in the picker, copied from Kimi's rows: the name flush
  * left at the card's 24 dp padding (Kimi text x91 px, card x36 px),
- * SemiBold 16 sp on every row, and underneath the description in
+ * Medium 16 sp on every row (SemiBold until the 2026-12-12 weight round), and underneath the description in
  * 13 sp / 19 sp grey (Kimi desc cap ~20 px, line pitch ~42 px),
  * two lines max. Our description is real metadata only — maker ·
  * size · quant (`LiquidAI · 1.7B · Q4_K_M`), the quant's tail
@@ -531,7 +533,7 @@ private fun ModelPickerRow(
             Text(
                 text = parsed.short,
                 style = MaterialTheme.typography.bodyLarge.copy(
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -553,7 +555,7 @@ private fun ModelPickerRow(
         Spacer(Modifier.width(12.dp))
         when {
             loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.picker_loading),
