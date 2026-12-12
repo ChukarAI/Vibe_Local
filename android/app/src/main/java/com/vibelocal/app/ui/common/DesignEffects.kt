@@ -5,6 +5,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -661,6 +662,24 @@ fun WakeZzz(
             }
         }
     }
+    // Shake feedback (user, 2026-12-12): when the wake fires and
+    // loading starts, the rising z's freeze where they are (the
+    // clock above stops), hang for a beat, then tumble down with
+    // a little scatter and bounce while the model loads — a bit
+    // of fun, still silver and soft. Tap-to-wake gets the same
+    // feedback. Reduced motion: no fall, just the dimmed hold.
+    // If loading ends without a model (failure), the fall resets
+    // and the field rises again from where it froze.
+    val fall = remember { Animatable(0f) }
+    LaunchedEffect(loading, reduced) {
+        if (loading && !reduced) {
+            fall.snapTo(0f)
+            kotlinx.coroutines.delay(200)
+            fall.animateTo(1f, tween(1150, easing = androidx.compose.animation.core.LinearEasing))
+        } else if (!loading) {
+            fall.snapTo(0f)
+        }
+    }
     val ink = MaterialTheme.colorScheme.onSurface
     Row(
         modifier = modifier,
@@ -669,7 +688,15 @@ fun WakeZzz(
         Box(
             modifier = Modifier
                 .size(width = 64.dp, height = 76.dp)
-                .alpha(if (loading) 0.45f else 1f)
+                // Full strength through the freeze, dimming as
+                // the z's fall, then the honest dimmed hold.
+                .alpha(
+                    when {
+                        !loading -> 1f
+                        reduced -> 0.45f
+                        else -> 1f - 0.55f * fall.value
+                    },
+                )
                 .clickable(enabled = !loading, onClick = onWake)
                 .semantics { contentDescription = wakeContentDescription },
         ) {
@@ -692,19 +719,61 @@ fun WakeZzz(
             }
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val t = timeState.floatValue
+                // Fall clock: 0 while rising/frozen, then seconds
+                // of falling (the Animatable spans 1.15 s).
+                val fallT = fall.value * 1.15f
+                val floorY = size.height - 3.dp.toPx()
+                val gravity = 620.dp.toPx() // px/s^2, playful not harsh
                 WAKE_Z_SEEDS.forEachIndexed { index, seed ->
                     val rise = (seed.phase + seed.speed * t) % 1f
-                    val y = size.height * (1f - rise)
-                    val x = size.width * seed.xFraction +
+                    val startY = size.height * (1f - rise)
+                    var x = size.width * seed.xFraction +
                         sin((t * 0.2f + seed.phase * 6.28f)) *
                         seed.sway.dp.toPx() * 0.4f
+                    var y = startY
+                    var rotation = 0f
+                    var fallFade = 1f
+                    if (fallT > 0f) {
+                        // Each z drops from where it froze, with a
+                        // slight per-seed delay so they don't fall
+                        // in lockstep, tumbling and scattering a
+                        // little, then one soft bounce on the floor.
+                        val localT = (fallT - seed.phase * 0.12f)
+                            .coerceAtLeast(0f)
+                        val drop = 0.5f * gravity * localT * localT
+                        val room = (floorY - startY).coerceAtLeast(0f)
+                        y = if (drop <= room) {
+                            startY + drop
+                        } else {
+                            val hitT = sqrt(2f * room / gravity)
+                            val after = localT - hitT
+                            val bounce = room * 0.22f *
+                                kotlin.math.exp(-3.2f * after) *
+                                kotlin.math.abs(sin(after * 11f))
+                            floorY - bounce
+                        }
+                        val scatterDir = (seed.xFraction - 0.5f) * 2f
+                        x += scatterDir * drop.coerceAtMost(room) * 0.18f
+                        rotation = scatterDir * localT * 190f +
+                            (if (index % 2 == 0) 1f else -1f) * localT * 70f
+                        fallFade = (1f - (fall.value - 0.55f) / 0.45f)
+                            .coerceIn(0f, 1f)
+                    }
                     val edgeFade = (rise * 5f).coerceAtMost(1f) *
                         ((1f - rise) * 5f).coerceAtMost(1f)
                     zPaint.textSize = seed.radiusDp.sp.toPx()
                     zPaint.color = (if (index % 3 == 0) zBubble else zTint)
-                        .copy(alpha = seed.alpha * edgeFade)
+                        .copy(alpha = seed.alpha * edgeFade * fallFade)
                         .toArgb()
-                    drawContext.canvas.nativeCanvas.drawText("z", x, y, zPaint)
+                    val native = drawContext.canvas.nativeCanvas
+                    if (rotation != 0f) {
+                        native.save()
+                        native.rotate(rotation, x, y)
+                        native.drawText("z", x, y, zPaint)
+                        native.restore()
+                    } else {
+                        native.drawText("z", x, y, zPaint)
+                    }
                 }
             }
             // Largest Z lowest-left, smallest highest-right, each
@@ -723,6 +792,10 @@ fun WakeZzz(
                     // to this overlay while wake is showing.
                     sin(timeState.floatValue * 1.6f + index * 1.1f) * 2.5f
                 }
+                // Startled hop as the z's drop: a tiny jump and
+                // tilt, settling back — same playful beat.
+                val hop = sin(fall.value * PI.toFloat()) *
+                    (1f - fall.value)
                 Text(
                     text = "Z",
                     style = MaterialTheme.typography.bodyLarge.copy(
@@ -730,7 +803,11 @@ fun WakeZzz(
                         fontWeight = FontWeight.Light,
                     ),
                     color = ink.copy(alpha = 0.85f - index * 0.18f),
-                    modifier = Modifier.offset(x = x, y = y + bob.dp),
+                    modifier = Modifier
+                        .offset(x = x, y = y + bob.dp - (hop * 4f).dp)
+                        .graphicsLayer {
+                            rotationZ = -hop * (5f + index * 3f)
+                        },
                 )
             }
         }
