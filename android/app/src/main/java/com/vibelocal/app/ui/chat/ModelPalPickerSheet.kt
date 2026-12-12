@@ -11,7 +11,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,7 +33,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,7 +66,7 @@ import com.vibelocal.app.data.DataDirManager
 import com.vibelocal.app.ui.theme.kimiDividerColor
 import com.vibelocal.app.ui.theme.kimiMutedTextColor
 import com.vibelocal.app.ui.theme.kimiSoftShadow
-import com.vibelocal.app.ui.theme.statusOkColor
+import com.vibelocal.app.ui.theme.kimiSoftSurfaceColor
 import com.vibelocal.app.ui.theme.statusWarningColor
 import com.vibelocal.app.ui.theme.vibeSwitchColors
 import kotlinx.coroutines.launch
@@ -202,99 +200,19 @@ fun ModelPalPickerSheet(
                     .padding(horizontal = 24.dp)
                     .padding(top = 20.dp, bottom = 24.dp),
             ) {
-                // Model status + load/unload. Kimi's card has no such
-                // header; ours must stay (it is the only load/unload
-                // control), so it is one quiet row that does not
-                // dominate the card: small Load pill left, status in
-                // the middle, Unload right. No information is
-                // deleted: the middle carries Loaded/model on one
-                // line and Backend · Engine under it (the old single
-                // status line, restyled); LAN state stays below.
-                //
-                // HARD RULE: Load, the status and Unload share ONE
-                // row. Never stack Load above Unload: the first
-                // polish round put Unload on its own row below the
-                // header and the user called it broken.
-                val status = state.status
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (state.loadingModel) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp))
-                    } else {
-                        Button(
-                            onClick = onLoadModel,
-                            enabled = state.selectedPath != null,
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                            modifier = Modifier.heightIn(min = 36.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.chat_load),
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                        }
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                    ) {
-                        if (status?.loadedModel != null) {
-                            Text(
-                                text = stringResource(
-                                    R.string.chat_loaded,
-                                    state.loadedDisplayName ?: "",
-                                ),
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                                color = statusOkColor(),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        } else {
-                            Text(
-                                text = stringResource(R.string.picker_model_none),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = kimiMutedTextColor(),
-                                maxLines = 1,
-                            )
-                        }
-                        Text(
-                            text = stringResource(
-                                R.string.picker_backend_engine,
-                                status?.backend
-                                    ?: stringResource(R.string.common_not_available),
-                                status?.engine
-                                    ?: stringResource(R.string.common_not_available),
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = kimiMutedTextColor(),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (status?.loadedModel != null) {
-                        TextButton(
-                            onClick = onUnloadModel,
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                            modifier = Modifier.heightIn(min = 36.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.chat_unload),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                }
-                if (lanEnabled) {
-                    Text(
-                        text = stringResource(R.string.chat_lan_on, lanPort),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = kimiMutedTextColor(),
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
-
-                Spacer(Modifier.height(4.dp))
+                // No header row (user's note): the card starts
+                // directly with the model rows, like Kimi. Load /
+                // Unload lives in each row's right slot — tap a
+                // row to reveal Load where the check mark sits,
+                // tap Load to load (any loaded model unloads; one
+                // at a time), and the loaded row shows Unload.
+                // The old header's backend/engine status line went
+                // with it (flagged to the user, not silent): that
+                // info lives in Settings / System Monitor and the
+                // message details. LAN state is kept below the
+                // rows so no information is deleted.
+                var revealedPath by remember { mutableStateOf<String?>(null) }
+                val loadedPath = state.status?.loadedModel
                 if (state.models.isEmpty()) {
                     Text(stringResource(R.string.picker_no_models))
                     // Which folder was actually read — without this, a model
@@ -347,13 +265,62 @@ fun ModelPalPickerSheet(
                     }
                 } else {
                     state.models.forEach { model ->
+                        val isLoaded = model.path == loadedPath
+                        // The viewmodel exposes one loading flag;
+                        // the model being loaded is the selected
+                        // one (loadSelected loads selectedPath), so
+                        // the spinner lands on that row honestly.
+                        val isLoading = state.loadingModel &&
+                            model.path == state.selectedPath
                         ModelPickerRow(
                             modelName = model.name,
                             maker = state.makers[model.path],
                             selected = model.path == state.selectedPath,
-                            onClick = { onSelectModel(model.path) },
+                            loaded = isLoaded,
+                            loading = isLoading,
+                            loadRevealed = revealedPath == model.path,
+                            loadEnabled = !state.loadingModel,
+                            onClick = {
+                                // Two-step, deliberate: tapping the
+                                // row only reveals/hides Load (and
+                                // marks the selection); nothing
+                                // loads until Load itself is tapped.
+                                if (!isLoaded && !isLoading) {
+                                    revealedPath =
+                                        if (revealedPath == model.path) null
+                                        else model.path
+                                    onSelectModel(model.path)
+                                }
+                            },
+                            onLoad = {
+                                onSelectModel(model.path)
+                                onLoadModel()
+                            },
+                            onUnload = {
+                                revealedPath = null
+                                onUnloadModel()
+                            },
                         )
                     }
+                }
+                // Load failures (memory guard, thermal pause,
+                // engine error) surface here, in the sheet the
+                // user is looking at — not only behind it.
+                state.loadError?.let { error ->
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                if (lanEnabled) {
+                    Text(
+                        text = stringResource(R.string.chat_lan_on, lanPort),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = kimiMutedTextColor(),
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
                 }
                 // Group break 1 of 2: Kimi puts a divider above "More
                 // models" as well as below it (div1 y=677, div2 y~843
@@ -530,16 +497,27 @@ fun ModelPalPickerSheet(
  * description (name pitch 158 px): 14 dp vertical padding +
  * 24 sp name line + 19 sp desc line = 71 dp.
  *
- * The selected model carries our check mark on the RIGHT, where
- * Kimi puts its model avatar (x780..801 px) — never an avatar,
- * and no left check slot pushing every name right of Kimi's edge.
+ * The right slot (where Kimi puts its model avatar, x780..801 px —
+ * never an avatar here) carries the load control, per the user's
+ * note: the selected model shows our check mark; tapping an
+ * unloaded row reveals a Load pill in that slot; tapping Load
+ * loads it (one model at a time — the engine unloads the previous)
+ * and the slot shows honest progress while it loads, then Unload
+ * on the loaded row. Two deliberate taps, so a model never loads
+ * by accident.
  */
 @Composable
 private fun ModelPickerRow(
     modelName: String,
     maker: String?,
     selected: Boolean,
+    loaded: Boolean,
+    loading: Boolean,
+    loadRevealed: Boolean,
+    loadEnabled: Boolean,
     onClick: () -> Unit,
+    onLoad: () -> Unit,
+    onUnload: () -> Unit,
 ) {
     val parsed = parseModelDisplayName(modelName)
     Row(
@@ -572,13 +550,72 @@ private fun ModelPickerRow(
                 )
             }
         }
-        if (selected) {
-            Spacer(Modifier.width(12.dp))
-            Icon(
+        Spacer(Modifier.width(12.dp))
+        when {
+            loading -> Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.picker_loading),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = kimiMutedTextColor(),
+                )
+            }
+            loaded -> PickerSlotPill(
+                text = stringResource(R.string.chat_unload),
+                accent = false,
+                enabled = true,
+                onClick = onUnload,
+            )
+            loadRevealed -> PickerSlotPill(
+                text = stringResource(R.string.chat_load),
+                accent = true,
+                enabled = loadEnabled,
+                onClick = onLoad,
+            )
+            selected -> Icon(
                 painter = painterResource(R.drawable.ic_keyline_check),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp).padding(end = 4.dp),
+            )
+            else -> Spacer(Modifier.width(24.dp))
+        }
+    }
+}
+
+/** The Load/Unload pill in a model row's right slot: Load takes the
+ * accent fill, Unload the quiet soft surface; both 36 dp tall. */
+@Composable
+private fun PickerSlotPill(
+    text: String,
+    accent: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CircleShape,
+        color = when {
+            !enabled -> kimiSoftSurfaceColor()
+            accent -> MaterialTheme.colorScheme.primary
+            else -> kimiSoftSurfaceColor()
+        },
+        modifier = Modifier.heightIn(min = 36.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                color = when {
+                    !enabled -> kimiMutedTextColor()
+                    accent -> MaterialTheme.colorScheme.onPrimary
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
             )
         }
     }

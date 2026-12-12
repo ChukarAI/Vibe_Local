@@ -331,12 +331,10 @@
     <string name="chat_model_title">Model</string>
     <string name="chat_load">Load</string>
     <string name="chat_manage">Manage</string>
-    <string name="chat_loaded">Loaded: %1$s</string>
     <string name="chat_unload">Unload</string>
+    <string name="picker_loading">Loading…</string>
     <string name="chat_thinking">Thinking...</string>
     <string name="chat_status_line">Model: %1$s · Backend: %2$s · Engine: %3$s</string>
-    <string name="picker_backend_engine">Backend: %1$s · Engine: %2$s</string>
-    <string name="picker_model_none">Model: none loaded</string>
     <string name="chat_no_model_loaded">none loaded</string>
     <string name="chat_lan_on">LAN worker online on port %1$d</string>
     <string name="chat_new">New chat</string>

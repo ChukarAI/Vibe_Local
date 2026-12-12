@@ -16,7 +16,9 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateDpAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -38,13 +40,16 @@ import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellati
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -166,6 +171,8 @@ import com.vibelocal.app.ui.common.PalColorDot
 import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.ui.common.VibeDropdownMenu
 import com.vibelocal.app.ui.theme.PoppinsBody
+import com.vibelocal.app.ui.theme.geminiSendArrowColor
+import com.vibelocal.app.ui.theme.geminiSendDiscColor
 import com.vibelocal.app.ui.theme.hairlineColor
 import com.vibelocal.app.ui.theme.kimiDividerColor
 import com.vibelocal.app.ui.theme.kimiIconGreyColor
@@ -808,7 +815,6 @@ fun ChatScreen(
                 Spacer(Modifier.height(16.dp))
             }
 
-            Box(modifier = Modifier.padding(horizontal = 12.dp)) {
             Composer(
                 input = input,
                 onInputChange = { input = it },
@@ -867,7 +873,6 @@ fun ChatScreen(
                 },
                 onVoiceInput = { startVoiceInput() },
             )
-            }
         }
 
         if (pickerSheet) {
@@ -876,10 +881,10 @@ fun ChatScreen(
                 lanEnabled = lanState.enabled,
                 lanPort = lanState.port,
                 pillCenter = pillCenterWindow - chatBoxTopLeft,
-                onSelectModel = { path ->
-                    viewModel.selectModel(path)
-                    pickerSheet = false
-                },
+                // Selecting only marks the row (the sheet stays
+                // open): Load/Unload lives in the row itself now,
+                // a deliberate two-step tap.
+                onSelectModel = { path -> viewModel.selectModel(path) },
                 onLoadModel = viewModel::loadSelected,
                 onUnloadModel = viewModel::unload,
                 onToggleThinkHarder = viewModel::setThinkHarder,
@@ -1045,7 +1050,7 @@ private fun HomeGreeting(fontScale: Float, modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.titleLarge.copy(
                 fontFamily = PoppinsBody,
                 fontWeight = FontWeight.Normal,
-                fontSize = 18.sp * fontScale,
+                fontSize = 17.sp * fontScale,
                 lineHeight = 28.sp,
             ),
             textAlign = TextAlign.Center,
@@ -2518,18 +2523,38 @@ private fun splitCodeFences(text: String): List<Pair<Boolean, String>> {
 }
 
 /**
- * The composer is a capsule (pill) at first; when the user types a
- * lot of text or adds a file it expands into a large rounded
- * rectangle — attachments on top, a taller input area, and the mic +
- * send buttons at the bottom-right — and shrinks back when cleared.
+ * The composer copies the Gemini bottom capsule (user's screenshots
+ * 1000058167 / 1000058170, 1084 px wide at ~2.64 px/dp, measured
+ * with PIL): a white stadium pill 208 px = 79 dp tall (80 dp here,
+ * radius 40 dp) with a soft wide shadow, a plain + on the left
+ * with NO disc behind it (glyph 50 px = 19 dp, centre 39 dp from
+ * the pill edge), the hint starting 72 dp from the edge at 17 sp
+ * (Gemini's measures ~18 sp; ours is longer text, so 17 sp keeps
+ * it untruncated in the narrow closed capsule)
+ * in #767676 (measured #757777), a plain mic with NO disc (glyph
+ * 40x50 px = 15x19 dp, centre 87 dp from the right edge), and a
+ * 104 px = 40 dp light-grey (#E0E0E0) circular send button with a
+ * #8E8E8E up-arrow, 20 dp from the right edge. Mic and send are
+ * BOTH visible at once, Gemini style: the send disc is grey and
+ * disabled while there is nothing to send, and takes the theme
+ * accent fill (PEACH by default) once text is typed.
+ *
+ * Grow-on-keyboard: measured, the capsule's HEIGHT does not change
+ * (208 px in both shots) — its LENGTH grows. Keyboard closed it
+ * sits narrow (870 px = 330 dp wide, side insets 107 px = 40 dp);
+ * when the keyboard opens it stretches toward the edges (975 px =
+ * 370 dp wide, insets 55 px = 20 dp),
+ * every glyph keeping its distance from its own edge. The inset
+ * animates from the IME insets, so it tracks the keyboard instead
+ * of hard-cutting. The expanded form (reply chip, long text,
+ * attachments) keeps the same capsule look at the wider 12 dp
+ * inset: plain +/mic, mic and send both present.
+ *
  * Enter inserts a newline; the message is sent only via the send
- * button. The send button is an up arrow on the theme accent
- * (primary); the mic stays next to it as before. Voice input (mic):
- * the Android system speech recogniser, its result lands in the
- * composer — real transcription, never a dead button or a fake
- * working state. The local whisper.cpp engine is not wired yet (see
- * the Voice page), so the mic does not pretend a local model is
- * listening.
+ * button. Voice input (mic): the Android system speech recogniser,
+ * its result lands in the composer — real transcription, never a
+ * dead button or a fake working state. The mic glyph is always the
+ * Keyline vector ic_keyline_mic_wide, never an emoji.
  */
 @Composable
 private fun Composer(
@@ -2559,24 +2584,41 @@ private fun Composer(
 ) {
     val hasAttachments = images.isNotEmpty() || videos.isNotEmpty() || textFiles.isNotEmpty()
     // A reply forces the tall form: the chip is the composer's top
-    // section, above the input row (reference photo 2).
+    // section, above the input row.
     val expanded = hasAttachments || input.contains('\n') || input.length > 60 || replyTarget != null
     // Something sendable: text, a text file (its content is the
     // message), or a video — the video shows the send button so the
     // tap can explain why it cannot be sent.
     val canSend = input.isNotBlank() || textFiles.isNotEmpty() || videos.isNotEmpty()
     val inputStyle = MaterialTheme.typography.bodyLarge.copy(
-        fontSize = MaterialTheme.typography.bodyLarge.fontSize * fontScale,
+        fontSize = 18.sp * fontScale,
         color = MaterialTheme.colorScheme.onSurface,
     )
-    // Copied from Kimi: a borderless white pill with a wide, very
-    // soft shadow (peaks ~6% black, spreads ~8 dp in the
-    // reference) — no visible outline. Dark keeps the same form:
-    // #171717 surface on #121212 with the deeper soft shadow.
-    val composerShape = RoundedCornerShape(if (expanded) 20.dp else 28.dp)
+    // Gemini grow-on-keyboard, driven by the IME insets: closed the
+    // capsule is narrow (330 dp wide, 40 dp side insets on the
+    // user's 411 dp phone), open it stretches to 370 dp (20 dp
+    // insets); the expanded form uses 12 dp. The capsule WIDTH is
+    // the measured constant and the insets absorb narrower screens
+    // (clamped so the hint never truncates at 390 dp). Height is
+    // the measured constant 80 dp in the single-row form either way.
+    val density = LocalDensity.current
+    val keyboardOpen = WindowInsets.ime.getBottom(density) > 0
+    val composerShape = RoundedCornerShape(if (expanded) 28.dp else 40.dp)
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+    val sideInset by animateDpAsState(
+        targetValue = when {
+            expanded -> 12.dp
+            keyboardOpen -> ((maxWidth - 370.dp) / 2).coerceIn(12.dp, 20.dp)
+            else -> ((maxWidth - 330.dp) / 2).coerceIn(16.dp, 40.dp)
+        },
+        animationSpec = tween(280, easing = FastOutSlowInEasing),
+        label = "composerSideInset",
+    )
     Surface(
-        modifier = Modifier.fillMaxWidth().animateContentSize()
-            .then(kimiSoftShadow(composerShape, 10.dp, strength = 1.1f)),
+        modifier = Modifier.fillMaxWidth()
+            .padding(horizontal = sideInset)
+            .animateContentSize()
+            .then(kimiSoftShadow(composerShape, 12.dp, strength = 1.2f)),
         shape = composerShape,
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 0.dp,
@@ -2605,7 +2647,7 @@ private fun Composer(
                     value = input,
                     onValueChange = onInputChange,
                     modifier = Modifier.fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
                         .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                     minLines = 3,
@@ -2627,18 +2669,17 @@ private fun Composer(
                     },
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(start = 7.dp, end = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // The + menu is anchored to this circle (the
-                    // Box is the anchor): it opens above the
-                    // composer, like the reference.
+                    // Plain +, no disc (Gemini). The Box anchors the
+                    // attachment dropdown above the composer.
                     Box {
-                        ComposerCircle(
+                        ComposerPlainIcon(
                             iconRes = R.drawable.ic_keyline_plus,
                             contentDescription = stringResource(R.string.chat_attach),
                             onClick = onAttach,
-                            iconSize = 24.dp,
+                            iconSize = 32.dp,
                         )
                         if (attachMenu) {
                             AttachmentMenu(
@@ -2651,70 +2692,32 @@ private fun Composer(
                         }
                     }
                     Spacer(Modifier.weight(1f))
-                    ComposerCircle(
-                        iconRes = R.drawable.ic_keyline_mic_wide,
-                        contentDescription = stringResource(R.string.chat_voice_input),
-                        onClick = onVoiceInput,
+                    ComposerTrailing(
+                        sending = sending,
+                        canSend = canSend,
+                        onSend = onSend,
+                        onStop = onStop,
+                        onVoiceInput = onVoiceInput,
                     )
-                    // 12 dp between the trailing discs: at 8 dp the
-                    // filled accent send crowded the grey mic disc
-                    // and the pair read as one blob, not one control
-                    // group. Sizes stay equal (both 40 dp); the send
-                    // keeps its filled-accent emphasis — it is the
-                    // one primary action here.
-                    Spacer(Modifier.width(12.dp))
-                    // Multi-message: while generating, the user can
-                    // BOTH stop the reply and send a follow-up — the
-                    // follow-up discards the stale reply and restarts
-                    // with the full history (see ChatViewModel).
-                    when {
-                        sending && canSend -> {
-                            ComposerCircle(
-                                iconRes = R.drawable.ic_keyline_circle_stop,
-                                contentDescription = stringResource(R.string.chat_stop),
-                                onClick = onStop,
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            ComposerCircle(
-                                iconRes = R.drawable.ic_keyline_arrow_up,
-                                contentDescription = stringResource(R.string.chat_send),
-                                onClick = onSend,
-                                accent = true,
-                            )
-                        }
-                        sending -> ComposerCircle(
-                            iconRes = R.drawable.ic_keyline_circle_stop,
-                            contentDescription = stringResource(R.string.chat_stop),
-                            onClick = onStop,
-                        )
-                        canSend -> ComposerCircle(
-                            iconRes = R.drawable.ic_keyline_arrow_up,
-                            contentDescription = stringResource(R.string.chat_send),
-                            onClick = onSend,
-                            accent = true,
-                        )
-                    }
                 }
             }
         } else {
-            // Single-row pill (empty home): 52 dp tall with 40 dp
-            // discs — measured from the Kimi reference (composer
-            // 116 px = 51.9 dp tall, discs 88 px = 40 dp, side
-            // padding 27 px = 12.1 dp). So 6 dp vertical, 12 dp
-            // horizontal, not 8 dp both ways.
+            // Single-row Gemini capsule: 80 dp tall. + touch box
+            // 48 dp starting 15 dp in (glyph centre 39 dp, as
+            // measured), hint at 72 dp (15 + 48 + 9), then the
+            // plain mic and the 40 dp send disc 20 dp from the
+            // right edge, mic centre ~85 dp from that edge.
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth().height(80.dp)
+                    .padding(start = 15.dp, end = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // The + menu is anchored to this circle (the Box
-                // is the anchor): it opens above the composer, like
-                // the reference.
                 Box {
-                    ComposerCircle(
+                    ComposerPlainIcon(
                         iconRes = R.drawable.ic_keyline_plus,
                         contentDescription = stringResource(R.string.chat_attach),
                         onClick = onAttach,
-                        iconSize = 24.dp,
+                        iconSize = 32.dp,
                     )
                     if (attachMenu) {
                         AttachmentMenu(
@@ -2726,18 +2729,10 @@ private fun Composer(
                         )
                     }
                 }
-                // Hint position copied from Kimi: hint text starts
-                // 60 dp from the pill edge (x162 px vs pill x27 px
-                // at 2.236 px/dp) = 12 dp padding + 40 dp disc +
-                // 8 dp gap. A BasicTextField, because Material's
-                // TextField adds its own 16 dp content padding and
-                // pushed the hint ~8 dp too far right. Hint is
-                // 16 sp Regular in Kimi's grey, closest passing
-                // step #767676 (Kimi #7E7E7E measures 4.06:1).
                 BasicTextField(
                     value = input,
                     onValueChange = onInputChange,
-                    modifier = Modifier.weight(1f).padding(start = 8.dp, end = 8.dp)
+                    modifier = Modifier.weight(1f).padding(start = 9.dp, end = 4.dp)
                         .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                     maxLines = 5,
@@ -2758,71 +2753,121 @@ private fun Composer(
                         }
                     },
                 )
-                // Multi-message: while generating with text typed, both
-                // stop and send show — stop cancels, send appends a
-                // follow-up and restarts with the full history.
-                when {
-                    sending && input.isNotBlank() -> {
-                        ComposerCircle(
-                            iconRes = R.drawable.ic_keyline_circle_stop,
-                            contentDescription = stringResource(R.string.chat_stop),
-                            onClick = onStop,
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        ComposerCircle(
-                            iconRes = R.drawable.ic_keyline_arrow_up,
-                            contentDescription = stringResource(R.string.chat_send),
-                            onClick = onSend,
-                            accent = true,
-                        )
-                    }
-                    sending -> ComposerCircle(
-                        iconRes = R.drawable.ic_keyline_circle_stop,
-                        contentDescription = stringResource(R.string.chat_stop),
-                        onClick = onStop,
-                    )
-                    input.isNotBlank() -> ComposerCircle(
-                        iconRes = R.drawable.ic_keyline_arrow_up,
-                        contentDescription = stringResource(R.string.chat_send),
-                        onClick = onSend,
-                        accent = true,
-                    )
-                    else -> ComposerCircle(
-                        iconRes = R.drawable.ic_keyline_mic_wide,
-                        contentDescription = stringResource(R.string.chat_voice_input),
-                        onClick = onVoiceInput,
-                    )
-                }
+                ComposerTrailing(
+                    sending = sending,
+                    canSend = canSend,
+                    onSend = onSend,
+                    onStop = onStop,
+                    onVoiceInput = onVoiceInput,
+                )
             }
+        }
+    }
+    }
+}
+
+/**
+ * The Gemini trailing pair: plain mic (no disc, Keyline
+ * ic_keyline_mic_wide at 24 dp — glyph 14x19 dp, as measured) and
+ * the circular send disc, BOTH visible at once. The disc is grey
+ * (#E0E0E0, #8E8E8E arrow) and honestly disabled while there is
+ * nothing to send; with text it takes the theme accent fill.
+ * While generating, a stop disc joins the pair (and replaces the
+ * send disc when there is no follow-up text to send), so stop and
+ * send-a-follow-up stay possible without hiding the mic.
+ */
+@Composable
+private fun ComposerTrailing(
+    sending: Boolean,
+    canSend: Boolean,
+    onSend: () -> Unit,
+    onStop: () -> Unit,
+    onVoiceInput: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ComposerPlainIcon(
+            iconRes = R.drawable.ic_keyline_mic_wide,
+            contentDescription = stringResource(R.string.chat_voice_input),
+            onClick = onVoiceInput,
+            iconSize = 24.dp,
+            width = 44.dp,
+        )
+        Spacer(Modifier.width(3.dp))
+        if (sending) {
+            ComposerSendDisc(
+                iconRes = R.drawable.ic_keyline_circle_stop,
+                contentDescription = stringResource(R.string.chat_stop),
+                onClick = onStop,
+                enabled = true,
+                accent = true,
+            )
+            if (canSend) {
+                Spacer(Modifier.width(8.dp))
+                ComposerSendDisc(
+                    iconRes = R.drawable.ic_keyline_arrow_up,
+                    contentDescription = stringResource(R.string.chat_send),
+                    onClick = onSend,
+                    enabled = true,
+                    accent = true,
+                )
+            }
+        } else {
+            ComposerSendDisc(
+                iconRes = R.drawable.ic_keyline_arrow_up,
+                contentDescription = stringResource(R.string.chat_send),
+                onClick = onSend,
+                enabled = canSend,
+                accent = canSend,
+            )
         }
     }
 }
 
-/** A filled 40 dp circle inside the composer. Copied from Kimi:
- * the + and mic discs are near-white #F7F7F7 (measured; dark
- * #222222) with a near-black glyph — not the #E5E5E5 container
- * step. The send button uses the theme accent behind it
- * (primary / onPrimary), so it follows the selected Appearance
- * colour in light and dark. Glyph sizes match Kimi's: the +
- * glyph measures 14.8 dp (24 dp icon) and the mic 13x17 dp
- * (22 dp icon). */
+/** A plain Keyline glyph with no disc behind it (Gemini + and mic):
+ * a 48 dp tall touch box, glyph centred, near-black tint. */
 @Composable
-private fun ComposerCircle(
+private fun ComposerPlainIcon(
     @DrawableRes iconRes: Int,
     contentDescription: String?,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    accent: Boolean = false,
-    iconSize: androidx.compose.ui.unit.Dp = 22.dp,
+    iconSize: androidx.compose.ui.unit.Dp,
+    width: androidx.compose.ui.unit.Dp = 48.dp,
+) {
+    Box(
+        modifier = Modifier.size(width = width, height = 48.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = contentDescription,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+/** The Gemini send disc: 40 dp circle. Disabled is the measured
+ * #E0E0E0 with a #8E8E8E arrow; active is the theme accent fill
+ * (PEACH by default) with its on-colour arrow. */
+@Composable
+private fun ComposerSendDisc(
+    @DrawableRes iconRes: Int,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    enabled: Boolean,
+    accent: Boolean,
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.size(40.dp),
+        enabled = enabled,
+        modifier = Modifier.size(40.dp),
         shape = CircleShape,
         color = if (accent) {
             MaterialTheme.colorScheme.primary
         } else {
-            kimiSoftSurfaceColor()
+            geminiSendDiscColor()
         },
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -2832,9 +2877,9 @@ private fun ComposerCircle(
                 tint = if (accent) {
                     MaterialTheme.colorScheme.onPrimary
                 } else {
-                    MaterialTheme.colorScheme.onSurface
+                    geminiSendArrowColor()
                 },
-                modifier = Modifier.size(iconSize),
+                modifier = Modifier.size(24.dp),
             )
         }
     }

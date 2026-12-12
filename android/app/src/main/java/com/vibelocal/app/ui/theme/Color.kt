@@ -216,6 +216,16 @@ val KimiIconGreyDark = Color(0xFF9A9A9A)
 val KimiDividerLight = Color(0xFFF3F3F3)
 val KimiDividerDark = Color.White.copy(alpha = 0.08f)
 
+/** Gemini-capsule send disc, measured from the user's screenshots
+ * (1084 px wide, ~2.64 px/dp): the disabled disc is #E0E0E0 with a
+ * #8E8E8E up-arrow; dark keeps the same step above the #171717
+ * capsule (#333333 disc, #9A9A9A arrow). The active disc uses the
+ * theme accent instead (PEACH by default). */
+val GeminiSendDiscLight = Color(0xFFE0E0E0)
+val GeminiSendDiscDark = Color(0xFF333333)
+val GeminiSendArrowLight = Color(0xFF8E8E8E)
+val GeminiSendArrowDark = Color(0xFF9A9A9A)
+
 // ------------------------------------------------------------ brand
 /** Vibe Local brand yellow — logo / brand moments only, never a button. */
 val BrandYellow = Color(0xFFFDCC02)

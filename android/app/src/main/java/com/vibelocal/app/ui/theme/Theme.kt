@@ -72,6 +72,16 @@ fun kimiIconGreyColor(): Color =
 fun kimiDividerColor(): Color =
     if (LocalVibeDark.current) KimiDividerDark else KimiDividerLight
 
+/** Gemini-capsule disabled send disc (#E0E0E0 measured; dark #333333). */
+@Composable
+fun geminiSendDiscColor(): Color =
+    if (LocalVibeDark.current) GeminiSendDiscDark else GeminiSendDiscLight
+
+/** Gemini-capsule disabled send arrow (#8E8E8E measured; dark #9A9A9A). */
+@Composable
+fun geminiSendArrowColor(): Color =
+    if (LocalVibeDark.current) GeminiSendArrowDark else GeminiSendArrowLight
+
 /**
  * Kimi-copy shadow. Profiled from the reference: the shadow under
  * the composer pill, top discs and picker card peaks at about
