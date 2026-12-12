@@ -1076,6 +1076,17 @@
     <string name="drawer_import_failed">Could not import that file.</string>
     <string name="drawer_import_done">Imported %1$d chat(s).</string>
     <string name="drawer_models">Models</string>
+    <string name="models_tab_catalog">Catalog</string>
+    <string name="models_tab_installed">Installed</string>
+    <string name="models_tab_remote">Remote</string>
+    <string name="models_search_catalog_hint">Model, format or quant</string>
+    <string name="models_popular">Popular Models</string>
+    <string name="models_downloading">Downloading</string>
+    <string name="models_pause">Pause</string>
+    <string name="models_likely_run">Likely to run</string>
+    <string name="models_may_run">May run</string>
+    <string name="models_may_not_run">May not run</string>
+    <string name="models_add_model">Add model</string>
     <string name="drawer_search_chats">Search chats</string>
 
     <!-- Drawer live status strip -->

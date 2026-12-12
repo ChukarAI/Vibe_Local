@@ -286,6 +286,16 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /**
+     * Pause: stops the system download but keeps the pinned plan,
+     * so Resume restarts the same revision (the existing
+     * interrupted-download mechanism — DownloadManager has no true
+     * byte-level pause, and this does not pretend otherwise).
+     */
+    fun pauseDownload(filename: String) {
+        container.downloads.cancel(filename)
+    }
+
+    /**
      * Re-enqueues a failed download. The candidate lives in the
      * [DownloadController] (the detail sheet that started it is closed by
      * the time a download fails), so this works from the downloads list.

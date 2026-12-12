@@ -6,6 +6,10 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +26,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,6 +53,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -66,15 +79,17 @@ import com.vibelocal.app.data.HfFile
 import com.vibelocal.app.data.HfModel
 import com.vibelocal.app.data.HfSort
 import com.vibelocal.app.core.makerFromModelName
-import com.vibelocal.app.ui.common.ChipLabel
 import com.vibelocal.app.ui.common.MakerIcon
 import com.vibelocal.app.ui.common.VibeDropdownMenu
 import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.ExternalLinkRow
-import com.vibelocal.app.ui.common.BackTopBar
 import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.ui.onboarding.MOBILE_CATALOG_ANDROID
 import com.vibelocal.app.ui.onboarding.MobileCatalogEntry
+import com.vibelocal.app.ui.theme.hairlineColor
+import com.vibelocal.app.ui.theme.kimiMutedTextColor
+import com.vibelocal.app.ui.theme.kimiSoftShadow
+import com.vibelocal.app.ui.theme.kimiSoftSurfaceColor
 import com.vibelocal.app.ui.theme.statusWarningColor
 import com.vibelocal.app.ui.theme.vibeSwitchColors
 
@@ -177,324 +192,441 @@ fun HubScreen(
     val catalog = MOBILE_CATALOG_ANDROID.filter { entry ->
         (catalogQuery.isEmpty() ||
             entry.name.lowercase().contains(catalogQuery) ||
-            entry.description.lowercase().contains(catalogQuery)) &&
+            entry.description.lowercase().contains(catalogQuery) ||
+            entry.filename.lowercase().contains(catalogQuery) ||
+            "gguf".contains(catalogQuery)) &&
             (!state.catalogFitOnly || viewModel.entryFits(entry))
     }.sortedByDescending { it.isOnboarding }
 
+    // Models page (user, 2026-12-12: "make our Models page like
+    // this" — reference 1000057959_11_1w8f.png): back arrow, big
+    // Models title, + top-right; Catalog / Installed / Remote
+    // segmented control; search; tag chips; model cards.
+    // Honest tab mapping to what exists: Catalog = the curated
+    // mobile catalog; Installed = the on-device models folder +
+    // downloads; Remote = Hugging Face search + the remote-server
+    // config (there is no remote model list surface to show).
+    var tab by remember { mutableStateOf(ModelsTab.CATALOG) }
+    var addMenu by remember { mutableStateOf(false) }
+    var tagFilter by remember { mutableStateOf<String?>(null) }
+    var installedQuery by remember { mutableStateOf("") }
+
+    // Tag chips only for badges the catalog actually carries
+    // (vision, thinking, fast, everyday, agentic, multilingual,
+    // efficient, MTP, Q4_K_M) — no invented "Uncensored" tag.
+    val catalogTags = remember {
+        MOBILE_CATALOG_ANDROID.flatMap { it.badges }
+            .groupingBy { it }.eachCount().entries
+            .sortedByDescending { it.value }
+    }
+    val visibleCatalog = catalog.filter { entry ->
+        tagFilter == null || tagFilter in entry.badges
+    }
+
     LazyColumn(
-        modifier = modifier.fillMaxSize().padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            BackTopBar(
-                title = stringResource(R.string.hub_title),
-                onBack = onBack,
-            )
-            Text(
-                text = stringResource(R.string.hub_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
-
-        item {
-            ModelsFolderCard(
-                folderInfo = state.folderInfo,
-                onChange = { pickFolder.launch(null) },
-                onAllowAccess = { openAllFilesSettings(context) },
-                onUseDefault = viewModel::clearModelsFolder,
-            )
-        }
-
-        item {
-            SectionCard(title = stringResource(R.string.hub_catalog_title)) {
-                OutlinedTextField(
-                    value = state.catalogQuery,
-                    onValueChange = viewModel::setCatalogQuery,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.hub_search_hint)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_arrow_left),
+                    contentDescription = stringResource(R.string.common_back),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clickable(onClick = onBack),
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.hub_fit_only),
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(
-                        checked = state.catalogFitOnly,
-                        onCheckedChange = viewModel::setCatalogFitOnly,
-                        colors = vibeSwitchColors(),
-                    )
-                }
+                Spacer(Modifier.width(14.dp))
                 Text(
-                    text = stringResource(
-                        R.string.hub_fit_ram,
-                        state.freeRamMb,
+                    text = stringResource(R.string.drawer_models),
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 30.sp,
                     ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
                 )
-                if (catalog.isEmpty()) {
-                    // The reference's own wording when the fit filter
-                    // hides everything (spec §2.3); the generic line
-                    // stays for an actual search with no matches.
-                    EmptyHint(
-                        stringResource(
-                            if (state.catalogFitOnly && catalogQuery.isEmpty()) {
-                                R.string.hub_no_fit_all
-                            } else {
-                                R.string.hub_no_match
-                            },
-                        ),
+                Box {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_keyline_plus),
+                        contentDescription = stringResource(R.string.models_add_model),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clickable { addMenu = true },
                     )
-                }
-            }
-        }
-
-        items(catalog, key = { it.id }) { entry ->
-            val downloaded = state.models.any { it.name == entry.filename }
-            Column {
-                CatalogRow(
-                    entry = entry,
-                    downloaded = downloaded,
-                    fits = viewModel.entryFits(entry),
-                    expanded = expandedCatalogId == entry.id,
-                    onToggleDetail = {
-                        expandedCatalogId = if (expandedCatalogId == entry.id) null else entry.id
-                    },
-                    onLoad = {
-                        val path = state.models.firstOrNull { it.name == entry.filename }?.path
-                        if (path != null) {
-                            loadingPath = path
-                            viewModel.loadModel(path) { ok ->
-                                loadingPath = null
-                                if (ok) onNavigateChat()
-                            }
-                        }
-                    },
-                )
-                // Inline detail, directly below its row — the reference's
-                // expanded-row flow (see the file KDoc).
-                if (expandedCatalogId == entry.id) {
-                    CatalogDetailCard(
-                        entry = entry,
-                        downloaded = downloaded,
-                        fits = viewModel.entryFits(entry),
-                        freeRamMb = state.freeRamMb,
-                        onDownload = { withVision -> viewModel.downloadCatalogEntry(entry, withVision) },
-                        onCollapse = { expandedCatalogId = null },
-                    )
-                }
-            }
-        }
-
-        item {
-            SectionCard(title = stringResource(R.string.models_ready_title)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(onClick = {
-                        viewModel.refreshModels()
-                        viewModel.refreshFreeRam()
-                    }) {
-                        Text(stringResource(R.string.common_refresh))
-                    }
-                }
-                if (state.folderInfo?.state == DataDirManager.ModelsFolderState.UNAVAILABLE) {
-                    // Never show another folder's models — or an empty
-                    // list with no reason — when the saved folder is
-                    // gone. The folder card above carries the fix.
-                    Text(
-                        text = stringResource(R.string.models_folder_unavailable_body),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                } else if (state.models.isEmpty()) {
-                    Text(stringResource(R.string.models_ready_empty))
-                } else {
-                    state.models.forEach { model ->
-                        ReadyRow(
-                            model = model,
-                            loading = loadingPath == model.path,
-                            onLoad = {
-                                loadingPath = model.path
-                                viewModel.loadModel(model.path) { ok ->
-                                    loadingPath = null
-                                    if (ok) onNavigateChat()
-                                }
+                    VibeDropdownMenu(
+                        expanded = addMenu,
+                        onDismissRequest = { addMenu = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.models_add_local)) },
+                            onClick = {
+                                addMenu = false
+                                pickLocal.launch("*/*")
                             },
-                            onInspect = {
-                                inspectModel = model
-                                viewModel.inspect(model.path)
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.models_load_from_file)) },
+                            onClick = {
+                                addMenu = false
+                                loadFromFile.launch(arrayOf("*/*"))
                             },
-                            onDelete = { deleteModel = model },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.models_add_remote)) },
+                            onClick = {
+                                addMenu = false
+                                showRemoteSheet = true
+                            },
                         )
                     }
                 }
             }
         }
 
-        if (state.downloads.isNotEmpty()) {
+        item {
+            ModelsSegmented(tab = tab, onTab = { tab = it })
+        }
+
+        if (tab != ModelsTab.REMOTE) {
             item {
-                SectionCard(title = stringResource(R.string.models_downloads_title)) {
-                    state.downloads.forEach { download ->
-                        DownloadRow(
-                            download = download,
-                            onCancel = { viewModel.cancelDownload(download.filename) },
-                            onRetry = { viewModel.retryDownload(download.filename) },
-                            onResume = { viewModel.resumeDownload(download.filename) },
-                        )
-                    }
-                    TextButton(onClick = viewModel::clearFinishedDownloads) {
-                        Text(stringResource(R.string.models_downloads_clear))
-                    }
-                }
+                ModelsSearchField(
+                    value = if (tab == ModelsTab.CATALOG) state.catalogQuery else installedQuery,
+                    onValueChange = {
+                        if (tab == ModelsTab.CATALOG) viewModel.setCatalogQuery(it)
+                        else installedQuery = it
+                    },
+                )
             }
         }
 
-        item {
-            SectionCard(title = stringResource(R.string.hub_hf_title)) {
-                var sortExpanded by remember { mutableStateOf(false) }
-                // The query lives in the ViewModel, not in a local remember:
-                // this card is a LazyColumn item, so local state would be
-                // lost when it scrolls off-screen and typed text would
-                // vanish before Search is pressed.
-                OutlinedTextField(
-                    value = state.searchQuery,
-                    onValueChange = viewModel::setSearchQuery,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.models_search_hint)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { viewModel.search() }),
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(top = 8.dp),
-                ) {
-                    Box {
-                        TextButton(onClick = { sortExpanded = true }) {
-                            Text(
-                                stringResource(
-                                    R.string.models_sort_label,
-                                    sortLabel(state.searchSort),
-                                ),
+        when (tab) {
+            ModelsTab.CATALOG -> {
+                item {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        catalogTags.forEach { (tag, count) ->
+                            TagChip(
+                                label = "$tag · $count",
+                                selected = tagFilter == tag,
+                                onClick = {
+                                    tagFilter = if (tagFilter == tag) null else tag
+                                },
                             )
                         }
-                        VibeDropdownMenu(
-                            expanded = sortExpanded,
-                            onDismissRequest = { sortExpanded = false },
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = 10.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.hub_fit_only),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = stringResource(R.string.hub_fit_ram, state.freeRamMb),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = kimiMutedTextColor(),
+                        )
+                        Switch(
+                            checked = state.catalogFitOnly,
+                            onCheckedChange = viewModel::setCatalogFitOnly,
+                            colors = vibeSwitchColors(),
+                        )
+                    }
+                }
+                item {
+                    Text(
+                        text = stringResource(R.string.models_popular),
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                        color = kimiMutedTextColor(),
+                    )
+                }
+                if (visibleCatalog.isEmpty()) {
+                    item {
+                        EmptyHint(
+                            stringResource(
+                                if (state.catalogFitOnly && catalogQuery.isEmpty()) {
+                                    R.string.hub_no_fit_all
+                                } else {
+                                    R.string.hub_no_match
+                                },
+                            ),
+                        )
+                    }
+                }
+                items(visibleCatalog, key = { it.id }) { entry ->
+                    val downloaded = state.models.any { it.name == entry.filename }
+                    val download = state.downloads.firstOrNull {
+                        it.filename == entry.filename
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CatalogCard(
+                            entry = entry,
+                            downloaded = downloaded,
+                            download = download,
+                            freeRamMb = state.freeRamMb,
+                            expanded = expandedCatalogId == entry.id,
+                            onToggleDetail = {
+                                expandedCatalogId =
+                                    if (expandedCatalogId == entry.id) null else entry.id
+                            },
+                            onDownload = {
+                                viewModel.downloadCatalogEntry(
+                                    entry,
+                                    withVision = entry.mmprojId != null,
+                                )
+                            },
+                            onLoad = {
+                                val path = state.models
+                                    .firstOrNull { it.name == entry.filename }?.path
+                                if (path != null) {
+                                    loadingPath = path
+                                    viewModel.loadModel(path) { ok ->
+                                        loadingPath = null
+                                        if (ok) onNavigateChat()
+                                    }
+                                }
+                            },
+                            onCancelDownload = {
+                                viewModel.cancelDownload(entry.filename)
+                            },
+                            onPauseDownload = {
+                                viewModel.pauseDownload(entry.filename)
+                            },
+                            onResumeDownload = {
+                                viewModel.resumeDownload(entry.filename)
+                            },
+                        )
+                        if (expandedCatalogId == entry.id) {
+                            CatalogDetailCard(
+                                entry = entry,
+                                downloaded = downloaded,
+                                fits = viewModel.entryFits(entry),
+                                freeRamMb = state.freeRamMb,
+                                onDownload = { withVision ->
+                                    viewModel.downloadCatalogEntry(entry, withVision)
+                                },
+                                onCollapse = { expandedCatalogId = null },
+                            )
+                        }
+                    }
+                }
+            }
+
+            ModelsTab.INSTALLED -> {
+                item {
+                    ModelsFolderCard(
+                        folderInfo = state.folderInfo,
+                        onChange = { pickFolder.launch(null) },
+                        onAllowAccess = { openAllFilesSettings(context) },
+                        onUseDefault = viewModel::clearModelsFolder,
+                    )
+                }
+                if (state.downloads.isNotEmpty()) {
+                    item {
+                        SectionCard(title = stringResource(R.string.models_downloads_title)) {
+                            state.downloads.forEach { download ->
+                                DownloadRow(
+                                    download = download,
+                                    onCancel = { viewModel.cancelDownload(download.filename) },
+                                    onRetry = { viewModel.retryDownload(download.filename) },
+                                    onResume = { viewModel.resumeDownload(download.filename) },
+                                )
+                            }
+                            TextButton(onClick = viewModel::clearFinishedDownloads) {
+                                Text(stringResource(R.string.models_downloads_clear))
+                            }
+                        }
+                    }
+                }
+                item {
+                    SectionCard(title = stringResource(R.string.models_ready_title)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
                         ) {
-                            HfSort.entries.forEach { sort ->
-                                DropdownMenuItem(
-                                    text = { Text(sortLabel(sort)) },
-                                    onClick = {
-                                        sortExpanded = false
-                                        viewModel.setSearchSort(sort)
+                            TextButton(onClick = {
+                                viewModel.refreshModels()
+                                viewModel.refreshFreeRam()
+                            }) {
+                                Text(stringResource(R.string.common_refresh))
+                            }
+                        }
+                        val installed = state.models.filter {
+                            installedQuery.isBlank() ||
+                                it.name.contains(installedQuery, ignoreCase = true)
+                        }
+                        if (state.folderInfo?.state ==
+                            DataDirManager.ModelsFolderState.UNAVAILABLE
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.models_folder_unavailable_body,
+                                ),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        } else if (installed.isEmpty()) {
+                            Text(stringResource(R.string.models_ready_empty))
+                        } else {
+                            installed.forEach { model ->
+                                ReadyRow(
+                                    model = model,
+                                    loading = loadingPath == model.path,
+                                    onLoad = {
+                                        loadingPath = model.path
+                                        viewModel.loadModel(model.path) { ok ->
+                                            loadingPath = null
+                                            if (ok) onNavigateChat()
+                                        }
                                     },
+                                    onInspect = {
+                                        inspectModel = model
+                                        viewModel.inspect(model.path)
+                                    },
+                                    onDelete = { deleteModel = model },
                                 )
                             }
                         }
                     }
-                    Spacer(Modifier.weight(1f))
-                    Button(onClick = { viewModel.search() }) { Text(stringResource(R.string.models_search_go)) }
                 }
-                if (state.searching) {
-                    CircularProgressIndicator(modifier = Modifier.padding(top = 8.dp))
-                }
-                if (state.searchNeedsToken) {
-                    Text(
-                        text = stringResource(R.string.models_search_needs_token),
-                        color = statusWarningColor(),
-                        modifier = Modifier.padding(top = 8.dp),
+                item {
+                    AddModelCard(
+                        state = state,
+                        onPickLocal = { pickLocal.launch("*/*") },
+                        onLoadFromFile = { loadFromFile.launch(arrayOf("*/*")) },
+                        onAddRemote = { showRemoteSheet = true },
                     )
                 }
-                state.searchError?.let { error ->
-                    Text(
-                        text = error,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
+            }
+
+            ModelsTab.REMOTE -> {
+                item {
+                    SectionCard(title = stringResource(R.string.models_add_remote)) {
+                        if (state.remoteHost.isNotBlank()) {
+                            Text(
+                                text = state.remoteHost,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        FilledTonalButton(onClick = { showRemoteSheet = true }) {
+                            Text(stringResource(R.string.models_add_remote))
+                        }
+                    }
                 }
-                state.searchResults.forEach { model ->
-                    SearchRow(
-                        model = model,
-                        expanded = state.detailRepoId == model.id,
-                        onToggleDetail = {
-                            if (state.detailRepoId == model.id) viewModel.closeDetail()
-                            else viewModel.openDetail(model.id)
-                        },
-                    )
-                    // Inline detail, directly below its row — the
-                    // reference's expanded-row flow (see the file KDoc).
-                    if (state.detailRepoId == model.id) {
-                        ModelDetailCard(
-                            repoId = model.id,
-                            files = state.detailFiles,
-                            loading = state.detailLoading,
-                            error = state.detailError,
-                            needsToken = state.detailNeedsToken,
-                            onDownload = { file -> viewModel.downloadFile(model.id, file) },
-                            onDownloadWithVision = { file, mmproj ->
-                                viewModel.downloadFile(model.id, file)
-                                if (mmproj != null) viewModel.downloadFile(model.id, mmproj)
+                item {
+                    SectionCard(title = stringResource(R.string.hub_hf_title)) {
+                        var sortExpanded by remember { mutableStateOf(false) }
+                        OutlinedTextField(
+                            value = state.searchQuery,
+                            onValueChange = viewModel::setSearchQuery,
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = {
+                                Text(stringResource(R.string.models_search_hint))
                             },
-                            onCollapse = viewModel::closeDetail,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = { viewModel.search() },
+                            ),
                         )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = 8.dp),
+                        ) {
+                            Box {
+                                TextButton(onClick = { sortExpanded = true }) {
+                                    Text(
+                                        stringResource(
+                                            R.string.models_sort_label,
+                                            sortLabel(state.searchSort),
+                                        ),
+                                    )
+                                }
+                                VibeDropdownMenu(
+                                    expanded = sortExpanded,
+                                    onDismissRequest = { sortExpanded = false },
+                                ) {
+                                    HfSort.entries.forEach { sort ->
+                                        DropdownMenuItem(
+                                            text = { Text(sortLabel(sort)) },
+                                            onClick = {
+                                                sortExpanded = false
+                                                viewModel.setSearchSort(sort)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.weight(1f))
+                            Button(onClick = { viewModel.search() }) {
+                                Text(stringResource(R.string.models_search_go))
+                            }
+                        }
+                        if (state.searching) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                        if (state.searchNeedsToken) {
+                            Text(
+                                text = stringResource(R.string.models_search_needs_token),
+                                color = statusWarningColor(),
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                        state.searchError?.let { error ->
+                            Text(
+                                text = error,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                        state.searchResults.forEach { model ->
+                            SearchRow(
+                                model = model,
+                                expanded = state.detailRepoId == model.id,
+                                onToggleDetail = {
+                                    if (state.detailRepoId == model.id) {
+                                        viewModel.closeDetail()
+                                    } else {
+                                        viewModel.openDetail(model.id)
+                                    }
+                                },
+                            )
+                            if (state.detailRepoId == model.id) {
+                                ModelDetailCard(
+                                    repoId = model.id,
+                                    files = state.detailFiles,
+                                    loading = state.detailLoading,
+                                    error = state.detailError,
+                                    needsToken = state.detailNeedsToken,
+                                    onDownload = { file ->
+                                        viewModel.downloadFile(model.id, file)
+                                    },
+                                    onDownloadWithVision = { file, mmproj ->
+                                        viewModel.downloadFile(model.id, file)
+                                        if (mmproj != null) {
+                                            viewModel.downloadFile(model.id, mmproj)
+                                        }
+                                    },
+                                    onCollapse = viewModel::closeDetail,
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
 
-        item {
-            SectionCard(title = stringResource(R.string.models_add_title)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = { pickLocal.launch("*/*") }) {
-                        Text(stringResource(R.string.models_add_local))
-                    }
-                    FilledTonalButton(onClick = { showRemoteSheet = true }) {
-                        Text(stringResource(R.string.models_add_remote))
-                    }
-                    FilledTonalButton(onClick = { loadFromFile.launch(arrayOf("*/*")) }) {
-                        Text(stringResource(R.string.models_load_from_file))
-                    }
-                }
-                // Direct USB/SD load or copy-then-load, in progress:
-                // the message always says which it is, and a copy
-                // shows real progress instead of a silent wait.
-                state.fileLoadMessage?.let { message ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(top = 8.dp),
-                    ) {
-                        if (state.fileLoadProgress == null) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp))
-                        }
-                        Text(
-                            text = message,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    state.fileLoadProgress?.let { progress ->
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        )
-                    }
-                }
-                Text(
-                    text = stringResource(R.string.models_add_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-        }
+        item { Spacer(Modifier.height(16.dp)) }
     }
 
     state.message?.let { message ->
@@ -707,69 +839,6 @@ private fun sortLabel(sort: HfSort): String = when (sort) {
     HfSort.LIKES -> stringResource(R.string.models_sort_likes)
     HfSort.LAST_MODIFIED -> stringResource(R.string.models_sort_recent)
     HfSort.NEWEST -> stringResource(R.string.models_sort_newest)
-}
-
-/** One curated-catalog row: name, what it is good for, size + badges. */
-@Composable
-@OptIn(ExperimentalLayoutApi::class)
-private fun CatalogRow(
-    entry: MobileCatalogEntry,
-    downloaded: Boolean,
-    fits: Boolean,
-    expanded: Boolean,
-    onToggleDetail: () -> Unit,
-    onLoad: () -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            makerFromModelName(entry.name)?.let { m ->
-                MakerIcon(maker = m, size = 22.dp)
-                Spacer(Modifier.width(10.dp))
-            }
-            Text(
-                text = entry.name,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!fits) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_keyline_triangle_alert),
-                    contentDescription = stringResource(R.string.hub_no_fit),
-                    tint = statusWarningColor(),
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-        Text(
-            text = entry.description,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.padding(top = 4.dp),
-        ) {
-            ChipLabel(formatSize(entry.totalSizeBytes))
-            if (entry.isOnboarding) ChipLabel(stringResource(R.string.hub_recommended_badge))
-            if (downloaded) ChipLabel(stringResource(R.string.common_downloaded))
-            entry.badges.forEach { ChipLabel(it) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (downloaded) {
-                Button(onClick = onLoad) { Text(stringResource(R.string.models_load)) }
-            }
-            TextButton(onClick = onToggleDetail) {
-                Text(
-                    if (expanded) stringResource(R.string.common_close)
-                    else stringResource(R.string.hub_detail),
-                )
-            }
-        }
-    }
 }
 
 /** Catalog model detail, expanded inline below its row (see the file KDoc). */
@@ -1085,4 +1154,462 @@ private fun formatSize(bytes: Long): String = when {
     bytes >= 1_048_576L -> "%.0f MB".format(bytes / 1_048_576.0)
     bytes >= 1_024L -> "%.0f KB".format(bytes / 1_024.0)
     else -> "$bytes B"
+}
+
+private enum class ModelsTab { CATALOG, INSTALLED, REMOTE }
+
+/**
+ * Catalog / Installed / Remote segmented control, reference-style:
+ * a soft pill track, the selected segment a raised pill. Light:
+ * #F2F2F2 track, white selected; dark: soft surface track,
+ * lighter selected — derived from our surfaces, not inverted.
+ */
+@Composable
+private fun ModelsSegmented(tab: ModelsTab, onTab: (ModelsTab) -> Unit) {
+    val labels = listOf(
+        ModelsTab.CATALOG to R.string.models_tab_catalog,
+        ModelsTab.INSTALLED to R.string.models_tab_installed,
+        ModelsTab.REMOTE to R.string.models_tab_remote,
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(kimiSoftSurfaceColor())
+            .padding(4.dp),
+    ) {
+        labels.forEach { (value, labelRes) ->
+            val selected = tab == value
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.surface
+                        else Color.Transparent,
+                    )
+                    .clickable { onTab(value) }
+                    .padding(vertical = 10.dp),
+            ) {
+                Text(
+                    text = stringResource(labelRes),
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 15.sp,
+                        fontWeight = if (selected) FontWeight.Normal
+                        else FontWeight.Light,
+                    ),
+                    color = if (selected) MaterialTheme.colorScheme.onSurface
+                    else kimiMutedTextColor(),
+                )
+            }
+        }
+    }
+}
+
+/** Reference search field: soft rounded field, magnifier, hint. */
+@Composable
+private fun ModelsSearchField(value: String, onValueChange: (String) -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = kimiSoftSurfaceColor(),
+        border = BorderStroke(0.5.dp, hairlineColor()),
+        shadowElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                fontSize = 15.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+            ),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            decorationBox = { inner ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_keyline_search),
+                        contentDescription = null,
+                        tint = kimiMutedTextColor(),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.weight(1f)) {
+                        if (value.isEmpty()) {
+                            Text(
+                                text = stringResource(
+                                    R.string.models_search_catalog_hint,
+                                ),
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontSize = 15.sp,
+                                ),
+                                color = kimiMutedTextColor(),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        inner()
+                    }
+                }
+            },
+        )
+    }
+}
+
+/** One catalog tag filter chip ("vision · 7"), reference-style. */
+@Composable
+private fun TagChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+        else Color.Transparent,
+        border = BorderStroke(0.5.dp, hairlineColor()),
+        shadowElevation = 0.dp,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+        )
+    }
+}
+
+/**
+ * Run verdict from the real estimate: the candidate's estimated
+ * RAM need (file size + 512 MB, see MobileCatalogEntry) against
+ * the phone's currently free RAM. Likely to run at <=70% of free
+ * RAM (headroom for KV cache + the app), May run at <=100%,
+ * May not run above that. Unknown free RAM (0) shows no chip.
+ */
+private enum class RunVerdict { LIKELY, MAY, MAY_NOT }
+
+private fun runVerdict(entry: MobileCatalogEntry, freeRamMb: Long): RunVerdict? {
+    if (freeRamMb <= 0L) return null
+    val need = entry.toCandidate().estRamMb
+    return when {
+        need <= freeRamMb * 0.7 -> RunVerdict.LIKELY
+        need <= freeRamMb -> RunVerdict.MAY
+        else -> RunVerdict.MAY_NOT
+    }
+}
+
+@Composable
+private fun VerdictChip(verdict: RunVerdict) {
+    val (labelRes, fg, bg) = when (verdict) {
+        RunVerdict.LIKELY -> Triple(
+            R.string.models_likely_run, Color(0xFF1E7B4F), Color(0xFFDFF2E6),
+        )
+        RunVerdict.MAY -> Triple(
+            R.string.models_may_run, Color(0xFF8A6D1A), Color(0xFFF7ECD2),
+        )
+        RunVerdict.MAY_NOT -> Triple(
+            R.string.models_may_not_run, Color(0xFF9C3B32), Color(0xFFF9E3E0),
+        )
+    }
+    Surface(shape = RoundedCornerShape(8.dp), color = bg, shadowElevation = 0.dp) {
+        Text(
+            text = stringResource(labelRes),
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Normal,
+            ),
+            color = fg,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        )
+    }
+}
+
+/** Capability tag chip (thinking/vision/… from real catalog badges). */
+@Composable
+private fun CapabilityChip(label: String) {
+    val (fg, bg) = when (label) {
+        "thinking" -> Color(0xFF5B4BC4) to Color(0xFFE7E3FA)
+        "vision" -> Color(0xFF14708C) to Color(0xFFDFF0F5)
+        else -> kimiMutedTextColor() to kimiSoftSurfaceColor()
+    }
+    Surface(shape = RoundedCornerShape(8.dp), color = bg, shadowElevation = 0.dp) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+            color = fg,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        )
+    }
+}
+
+/**
+ * One catalog model card, reference layout in our light design:
+ * maker icon + name, size at right, GGUF chip + quant selector
+ * row (chevron expands the existing inline detail), description
+ * from the catalog, capability chips + run verdict, then the
+ * Download pill — or Downloading with progress + Cancel/Pause,
+ * or Load when already on the device.
+ */
+@Composable
+private fun CatalogCard(
+    entry: MobileCatalogEntry,
+    downloaded: Boolean,
+    download: DownloadController.DownloadState?,
+    freeRamMb: Long,
+    expanded: Boolean,
+    onToggleDetail: () -> Unit,
+    onDownload: () -> Unit,
+    onLoad: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onPauseDownload: () -> Unit,
+    onResumeDownload: () -> Unit,
+) {
+    val quant = entry.toCandidate().quant
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.5.dp, hairlineColor()),
+        shadowElevation = 0.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(kimiSoftShadow(RoundedCornerShape(24.dp), 10.dp, strength = 0.6f)),
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                makerFromModelName(entry.name)?.let { maker ->
+                    MakerIcon(maker = maker, size = 24.dp)
+                    Spacer(Modifier.width(12.dp))
+                }
+                Text(
+                    text = entry.name,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "· " + formatSize(entry.totalSizeBytes),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    color = kimiMutedTextColor(),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onToggleDetail)
+                    .padding(vertical = 2.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(0.5.dp, hairlineColor()),
+                    shadowElevation = 0.dp,
+                ) {
+                    Text(
+                        text = "GGUF",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Normal,
+                        ),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = quant,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_chevron_right),
+                    contentDescription = stringResource(R.string.hub_detail),
+                    tint = kimiMutedTextColor(),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = entry.description,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Light,
+                ),
+                color = kimiMutedTextColor(),
+            )
+            Spacer(Modifier.height(14.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(0.5.dp)
+                    .background(hairlineColor()),
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    entry.badges.take(3).forEach { CapabilityChip(it) }
+                }
+                runVerdict(entry, freeRamMb)?.let { VerdictChip(it) }
+            }
+            Spacer(Modifier.height(14.dp))
+            val active = download != null && download.status in listOf(
+                DownloadController.Status.RUNNING,
+                DownloadController.Status.QUEUED,
+                DownloadController.Status.IMPORTING,
+            )
+            when {
+                active && download != null -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.models_downloading),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        download.progress?.let { progress ->
+                            Text(
+                                text = "${(progress * 100).toInt()}%",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = kimiMutedTextColor(),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        progress = { download.progress ?: 0f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ModelsPillButton(
+                            label = stringResource(R.string.models_dl_cancel),
+                            color = MaterialTheme.colorScheme.error,
+                            onClick = onCancelDownload,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ModelsPillButton(
+                            label = stringResource(R.string.models_pause),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            onClick = onPauseDownload,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                download?.status == DownloadController.Status.PAUSED -> {
+                    ModelsPillButton(
+                        label = stringResource(R.string.download_resume),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        onClick = onResumeDownload,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                downloaded -> {
+                    ModelsPillButton(
+                        label = stringResource(R.string.models_load),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        onClick = onLoad,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                else -> {
+                    ModelsPillButton(
+                        label = stringResource(R.string.common_download),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        onClick = onDownload,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Full-width soft pill button (Download / Load / Cancel / Pause). */
+@Composable
+private fun ModelsPillButton(
+    label: String,
+    color: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = kimiSoftSurfaceColor(),
+        shadowElevation = 0.dp,
+        modifier = modifier.height(48.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Normal,
+                ),
+                color = color,
+            )
+        }
+    }
+}
+
+/** Add-a-model card (Installed tab): local import + load-from-file. */
+@Composable
+@OptIn(ExperimentalLayoutApi::class)
+private fun AddModelCard(
+    state: ModelsUiState,
+    onPickLocal: () -> Unit,
+    onLoadFromFile: () -> Unit,
+    onAddRemote: () -> Unit,
+) {
+    SectionCard(title = stringResource(R.string.models_add_title)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = onPickLocal) {
+                Text(stringResource(R.string.models_add_local))
+            }
+            FilledTonalButton(onClick = onAddRemote) {
+                Text(stringResource(R.string.models_add_remote))
+            }
+            FilledTonalButton(onClick = onLoadFromFile) {
+                Text(stringResource(R.string.models_load_from_file))
+            }
+        }
+        state.fileLoadMessage?.let { message ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 8.dp),
+            ) {
+                if (state.fileLoadProgress == null) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                }
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            state.fileLoadProgress?.let { progress ->
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.models_add_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
 }
