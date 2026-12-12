@@ -284,3 +284,22 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF OR IN CONNECTION WITH THE FONT SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
+
+## Maker brand icons (model list / chat pill)
+
+Small brand marks shown next to model names purely to identify each
+model's maker (nominative use). Each mark is the trademark of its
+owner; no endorsement is implied. Fetched 2026-12-12:
+
+- Qwen, Meta, Mistral AI, DeepSeek, NVIDIA, Hugging Face — vector
+  paths from Simple Icons (https://simpleicons.org, CC0 1.0 icon
+  set; the underlying marks remain their owners' trademarks),
+  converted to Android vector drawables (`ic_maker_*.xml`).
+- Liquid AI, Prism ML, Microsoft, IBM — the makers' own official
+  organisation avatars from Hugging Face
+  (huggingface.co/LiquidAI, /prism-ml, /microsoft, /ibm-granite),
+  resized to 96 px PNG (`ic_maker_*.png`). Microsoft and IBM are
+  not in Simple Icons (brand-policy removal), hence the avatars.
+- Google — Google's official multicolour "G" from Google's own
+  branding CDN (gstatic.com, googleg_standard_color_128dp),
+  resized to 96 px PNG.

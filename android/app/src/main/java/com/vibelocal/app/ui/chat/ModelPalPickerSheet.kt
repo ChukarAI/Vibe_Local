@@ -62,7 +62,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vibelocal.app.R
+import com.vibelocal.app.core.makerForModel
 import com.vibelocal.app.core.parseModelDisplayName
+import com.vibelocal.app.ui.common.MakerIcon
 import com.vibelocal.app.core.splitQuantHeadTail
 import com.vibelocal.app.data.DataDirManager
 import com.vibelocal.app.ui.theme.kimiDividerColor
@@ -548,6 +550,11 @@ private fun ModelPickerRow(
             .clickable(onClick = onClick)
             .padding(vertical = 14.dp),
     ) {
+        // Maker mark beside the model, like the reference list.
+        makerForModel(maker, modelName)?.let { m ->
+            MakerIcon(maker = m, size = 22.dp)
+            Spacer(Modifier.width(12.dp))
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = parsed.short,

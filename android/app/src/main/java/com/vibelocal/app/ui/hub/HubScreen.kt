@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -64,7 +65,9 @@ import com.vibelocal.app.data.DownloadController
 import com.vibelocal.app.data.HfFile
 import com.vibelocal.app.data.HfModel
 import com.vibelocal.app.data.HfSort
+import com.vibelocal.app.core.makerFromModelName
 import com.vibelocal.app.ui.common.ChipLabel
+import com.vibelocal.app.ui.common.MakerIcon
 import com.vibelocal.app.ui.common.VibeDropdownMenu
 import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.ExternalLinkRow
@@ -719,6 +722,10 @@ private fun CatalogRow(
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            makerFromModelName(entry.name)?.let { m ->
+                MakerIcon(maker = m, size = 22.dp)
+                Spacer(Modifier.width(10.dp))
+            }
             Text(
                 text = entry.name,
                 style = MaterialTheme.typography.titleMedium,

@@ -165,7 +165,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import com.vibelocal.app.core.Maker
+import com.vibelocal.app.core.makerForModel
 import com.vibelocal.app.ui.common.CircleIconButton
+import com.vibelocal.app.ui.common.MakerIcon
 import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.PalColorDot
 import com.vibelocal.app.ui.common.SectionCard
@@ -535,6 +538,13 @@ fun ChatScreen(
                         ?.takeIf { it.isNotEmpty() }
                         ?.let(::parseModelDisplayName)
                 ModelPill(
+                    // Maker mark before the name, like the
+                    // reference: GGUF organization when known,
+                    // else the family prefix; unknown = no icon.
+                    maker = makerForModel(
+                        pillModel?.path?.let { state.makers[it] },
+                        pillModel?.name ?: pillParsed?.short,
+                    ),
                     shortName = pillParsed?.short
                         ?: stringResource(R.string.chat_select_model),
                     size = pillParsed?.size,
@@ -1052,6 +1062,7 @@ private fun HomeGreeting(fontScale: Float, modifier: Modifier = Modifier) {
  */
 @Composable
 private fun ModelPill(
+    maker: Maker?,
     shortName: String,
     size: String?,
     onClick: () -> Unit,
@@ -1066,7 +1077,15 @@ private fun ModelPill(
         border = BorderStroke(0.5.dp, kimiDividerColor()),
         shadowElevation = 0.dp,
     ) {
-        Text(
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+        ) {
+            if (maker != null) {
+                MakerIcon(maker = maker, size = 18.dp)
+                Spacer(Modifier.width(7.dp))
+            }
+            Text(
             text = buildAnnotatedString {
                 append(shortName)
                 if (size != null) {
@@ -1081,8 +1100,8 @@ private fun ModelPill(
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
-        )
+            )
+        }
     }
 }
 
