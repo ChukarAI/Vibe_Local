@@ -1009,9 +1009,9 @@ private fun PalChip(pal: Pal, onClear: () -> Unit, modifier: Modifier = Modifier
 
 /**
  * Home empty state (redesign): the centered greeting only. The type
- * is the app's titleLarge scale (18sp) in Poppins Regular (400) —
- * measured from the Kimi reference: cap height 29 px at 2.236 px/dp
- * is 18.1sp, line pitch 63 px is 28.2 dp. No mascot, no Upgrade Plan
+ * is 15 sp Poppins Light (17 sp Regular before the 2026-12-12
+ * size+weight round; Poppins reads bigger than Kimi's face
+ * sp-for-sp, so the visual match sits below the measured em). No mascot, no Upgrade Plan
  * pill, no suggested-prompt chips — the pal's prompts stay in the
  * pal itself.
  *
@@ -1037,9 +1037,9 @@ private fun HomeGreeting(fontScale: Float, modifier: Modifier = Modifier) {
             text = stringResource(R.string.chat_home_greeting),
             style = MaterialTheme.typography.titleLarge.copy(
                 fontFamily = PoppinsBody,
-                fontWeight = FontWeight.Normal,
-                fontSize = 17.sp * fontScale,
-                lineHeight = 28.sp,
+                fontWeight = FontWeight.Light,
+                fontSize = 15.sp * fontScale,
+                lineHeight = 24.sp,
             ),
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
@@ -1053,7 +1053,7 @@ private fun HomeGreeting(fontScale: Float, modifier: Modifier = Modifier) {
  * white pill next to the hamburger (not a wide centred bar), 44 dp
  * tall, 12 dp side padding (Kimi: pill x161..434 px, text
  * x191..405 px = 13.4/13.0 dp of padding at 2.236 px/dp, text
- * 16 sp Regular), barely-there #F3F3F3 edge and the wide soft
+ * 14.5 sp Light after the size round), barely-there #F3F3F3 edge and the wide soft
  * shadow. The short name is near-black and the size grey
  * ("LFM3" + "1.7B", like Kimi's "Kimi" + "K3.1 Pro"); the grey is
  * #767676, the closest step to Kimi's that passes 4.5:1. With no
@@ -1094,8 +1094,8 @@ private fun ModelPill(
                 }
             },
             style = MaterialTheme.typography.bodyLarge.copy(
-                fontWeight = FontWeight.Normal,
-                lineHeight = 22.sp,
+                fontWeight = FontWeight.Light,
+                lineHeight = 20.sp,
             ),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
@@ -2156,7 +2156,7 @@ private fun MessageContent(text: String, fontScale: Float, onShareText: (String)
                             Text(
                                 text = inlineAnnotated(block.text),
                                 style = style.copy(
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Medium,
                                     fontSize = style.fontSize * fontScale,
                                 ),
                             )
@@ -2321,7 +2321,7 @@ private fun inlineAnnotated(text: String): AnnotatedString {
         if (bold || italic) {
             builder.pushStyle(
                 SpanStyle(
-                    fontWeight = if (bold) FontWeight.SemiBold else null,
+                    fontWeight = if (bold) FontWeight.Medium else null,
                     fontStyle = if (italic) FontStyle.Italic else null,
                 ),
             )
@@ -2497,7 +2497,7 @@ private fun Composer(
     // tap can explain why it cannot be sent.
     val canSend = input.isNotBlank() || textFiles.isNotEmpty() || videos.isNotEmpty()
     val inputStyle = MaterialTheme.typography.bodyLarge.copy(
-        fontSize = 18.sp * fontScale,
+        fontSize = 16.sp * fontScale,
         color = MaterialTheme.colorScheme.onSurface,
     )
     // Gemini grow-on-keyboard, driven by the IME insets, with the

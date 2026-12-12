@@ -82,7 +82,7 @@ internal fun ChatHistoryThreadRow(
                     },
                     onLongClick = { menuExpanded = true },
                 )
-                .padding(vertical = 11.dp),
+                .padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (selectionMode) {
@@ -93,9 +93,8 @@ internal fun ChatHistoryThreadRow(
             }
             Text(
                 text = session.title,
-                // Drawer history item: Light 16 sp on the drawer's
-                // 47 dp pitch (11 + 24 line + 11 = 46, centres 47
-                // apart with the row above) — same lightened label
+                // Drawer history item: Light 14.5 sp on the drawer's
+                // pitch (12 + 21 line + 12 = 45 dp) — same lightened label
                 // language as the menu rows.
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Light,

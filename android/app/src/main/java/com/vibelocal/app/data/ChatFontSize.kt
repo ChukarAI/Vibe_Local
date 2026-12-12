@@ -9,14 +9,16 @@ import com.vibelocal.app.R
  * by the same factor, so the type hierarchy keeps its proportions —
  * the setting scales the base size, it does not flatten it. Stored
  * as the sp value in [AppPrefs.chatFontSizeSp]; the default is
- * MEDIUM (16 sp, the current body size).
+ * MEDIUM (14.5 sp, the current body size — reduced from 16 sp in
+ * the 2026-12-12 size+weight round; [AppPrefs] migrates a stored
+ * old stop to the same position on the new scale, once).
  */
 enum class ChatFontSize(val bodySp: Float, val labelRes: Int, val shortLabel: String) {
-    EXTRA_SMALL(13f, R.string.font_size_extra_small, "XS"),
-    SMALL(14.5f, R.string.font_size_small, "S"),
-    MEDIUM(16f, R.string.font_size_medium, "M"),
-    LARGE(18f, R.string.font_size_large, "L"),
-    EXTRA_LARGE(20f, R.string.font_size_extra_large, "XL"),
+    EXTRA_SMALL(12f, R.string.font_size_extra_small, "XS"),
+    SMALL(13.5f, R.string.font_size_small, "S"),
+    MEDIUM(14.5f, R.string.font_size_medium, "M"),
+    LARGE(16f, R.string.font_size_large, "L"),
+    EXTRA_LARGE(18f, R.string.font_size_extra_large, "XL"),
     ;
 
     companion object {

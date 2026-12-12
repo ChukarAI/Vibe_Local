@@ -363,7 +363,7 @@ fun ModelPalPickerSheet(
                     Text(
                         text = stringResource(R.string.picker_more_models),
                         style = MaterialTheme.typography.bodyLarge.copy(
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Normal,
                         ),
                         modifier = Modifier.weight(1f),
                     )
@@ -406,7 +406,7 @@ fun ModelPalPickerSheet(
                         Text(
                             text = stringResource(R.string.picker_thinking_effort),
                             style = MaterialTheme.typography.bodyLarge.copy(
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                             ),
                         )
                         Text(
@@ -420,10 +420,10 @@ fun ModelPalPickerSheet(
                             if (state.generation.thinkHarder) R.string.picker_thinking_harder
                             else R.string.picker_thinking_standard,
                         ),
-                        // Kimi's value: 16 sp Regular grey (cap
-                        // ~25 px), same size as the label.
+                        // Value: 14.5 sp Light grey, same size as the label
+                        // (16 sp Regular before the size round).
                         style = MaterialTheme.typography.bodyLarge.copy(
-                            fontWeight = FontWeight.Normal,
+                            fontWeight = FontWeight.Light,
                         ),
                         color = kimiMutedTextColor(),
                     )
@@ -449,7 +449,7 @@ fun ModelPalPickerSheet(
                     Text(
                         text = stringResource(R.string.model_settings_ctx),
                         style = MaterialTheme.typography.bodyLarge.copy(
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Normal,
                         ),
                         modifier = Modifier.weight(1f),
                     )
@@ -459,7 +459,7 @@ fun ModelPalPickerSheet(
                             "%,d".format(state.ctx),
                         ),
                         style = MaterialTheme.typography.bodyLarge.copy(
-                            fontWeight = FontWeight.Normal,
+                            fontWeight = FontWeight.Light,
                         ),
                         color = kimiMutedTextColor(),
                     )
@@ -509,14 +509,15 @@ fun ModelPalPickerSheet(
 /**
  * One model in the picker, copied from Kimi's rows: the name flush
  * left at the card's 24 dp padding (Kimi text x91 px, card x36 px),
- * Medium 16 sp on every row (SemiBold until the 2026-12-12 weight round), and underneath the description in
- * 13 sp / 19 sp grey (Kimi desc cap ~20 px, line pitch ~42 px),
+ * Regular 14.5 sp on every row (Medium 16 sp until the 2026-12-12
+ * size+weight round), and underneath the description in
+ * 12 sp / 17 sp Light grey,
  * two lines max. Our description is real metadata only — maker ·
  * size · quant (`LiquidAI · 1.7B · Q4_K_M`), the quant's tail
  * (`_K_M`) smaller than its head (`Q4`); unknown maker is omitted,
- * never invented. Row pitch copies Kimi's 71 dp for a one-line
- * description (name pitch 158 px): 14 dp vertical padding +
- * 24 sp name line + 19 sp desc line = 71 dp.
+ * never invented. Row pitch is 60 dp for a one-line description
+ * (71 dp before the size round): 11 dp vertical padding +
+ * 21 sp name line + 17 sp desc line = 60 dp.
  *
  * The right slot (where Kimi puts its model avatar, x780..801 px —
  * never an avatar here) carries the ONE action icon in the whole
@@ -554,12 +555,12 @@ private fun ModelPickerRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 14.dp),
+            .padding(vertical = 11.dp),
     ) {
         // Maker mark on our soft silver disc (38 dp, mark 22 dp):
         // the small differentiation from the Atomic-like bare
         // mark the user asked for 2026-12-12. The disc is shorter
-        // than the name+detail column, so the 71 dp row pitch and
+        // than the name+detail column, so the 60 dp row pitch and
         // the 12 dp gap he approved do not move.
         makerForModel(maker, modelName)?.let { m ->
             MakerDisc(maker = m, discSize = 38.dp, iconSize = 22.dp)
@@ -570,7 +571,7 @@ private fun ModelPickerRow(
                 Text(
                     text = parsed.short,
                     style = MaterialTheme.typography.bodyLarge.copy(
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Normal,
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -602,8 +603,9 @@ private fun ModelPickerRow(
                 Text(
                     text = detail,
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        fontWeight = FontWeight.Light,
                     ),
                     color = kimiMutedTextColor(),
                     maxLines = 2,

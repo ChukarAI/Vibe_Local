@@ -235,7 +235,41 @@ class AppPrefs(context: Context) {
      * input scale by the same factor.
      */
     var chatFontSizeSp: Float
-        get() = sp.getFloat(KEY_CHAT_FONT_SIZE_SP, ChatFontSize.MEDIUM.bodySp)
+        get() {
+            // One-time migration (2026-12-12 size+weight round): the
+            // slider stops moved down (13/14.5/16/18/20 ->
+            // 12/13.5/14.5/16/18). A stored old stop maps to the
+            // SAME position on the new scale, so a user who never
+            // touched the slider (or left it at M) gets the new
+            // smaller base instead of silently keeping 16 sp. The
+            // flag makes it run once — 16 sp is also the new L stop
+            // and must not be remapped on later reads.
+            if (!sp.getBoolean(KEY_CHAT_FONT_SIZE_V2, false)) {
+                // No stored value = never touched the slider: the
+                // new MEDIUM, NOT a remap of it (14.5 was the old S
+                // stop and would otherwise drop to 13.5).
+                val stored = if (sp.contains(KEY_CHAT_FONT_SIZE_SP)) {
+                    sp.getFloat(KEY_CHAT_FONT_SIZE_SP, ChatFontSize.MEDIUM.bodySp)
+                } else {
+                    null
+                }
+                val migrated = when (stored) {
+                    null -> ChatFontSize.MEDIUM.bodySp
+                    13f -> 12f
+                    14.5f -> 13.5f
+                    16f -> 14.5f
+                    18f -> 16f
+                    20f -> 18f
+                    else -> stored
+                }
+                sp.edit()
+                    .putFloat(KEY_CHAT_FONT_SIZE_SP, migrated)
+                    .putBoolean(KEY_CHAT_FONT_SIZE_V2, true)
+                    .apply()
+                return migrated
+            }
+            return sp.getFloat(KEY_CHAT_FONT_SIZE_SP, ChatFontSize.MEDIUM.bodySp)
+        }
         set(value) = sp.edit().putFloat(KEY_CHAT_FONT_SIZE_SP, value).apply()
 
     // ------------------------------------------------------------ reactions
@@ -420,6 +454,7 @@ class AppPrefs(context: Context) {
         private const val KEY_TEMP_WARNING = "temp_warning_enabled"
         private const val KEY_AVATAR_SIZE = "avatar_size"
         private const val KEY_CHAT_FONT_SIZE_SP = "chat_font_size_sp"
+        private const val KEY_CHAT_FONT_SIZE_V2 = "chat_font_size_v2"
         private const val KEY_DOUBLE_TAP_LIKE = "double_tap_like_enabled"
         private const val KEY_DOUBLE_TAP_EMOJI = "double_tap_emoji"
         private const val KEY_REACTION_SKIN_TONE = "reaction_skin_tone"

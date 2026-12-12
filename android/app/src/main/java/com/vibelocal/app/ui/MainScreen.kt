@@ -667,15 +667,15 @@ private fun SafetyBanners(container: AppContainer) {
  * height 33 px with a 4 px stem — a ~20 sp em at a stem/em ratio
  * between Poppins Light and Regular, and Poppins is far wider
  * than Kimi's face (matching cap height would make labels ~40%
- * too wide), so labels are Poppins Light 16 sp: same cap height
- * as before, stem ~2.7 px instead of Medium's ~4.5 px. Section
- * headers cap 24–26 px = 15 sp Regular, core grey ~#505050 read
+ * too wide), so labels were Poppins Light 16 sp; the 2026-12-12
+ * size round ("too big, and thick", third time) took them to
+ * Light 14.5 sp on a 44 dp pitch, headers to Light 13.5 sp. core grey ~#505050 read
  * through 2 px stems; ours #6E6E6E (4.68:1 on the sheet — the
  * old #767676 measured only 4.17:1 there). Search pill/discs
  * ~103–105 px = 46–47 dp tall, 16 dp from the edge, 8 dp apart.
  *
- * ONE spacing system (his margin note): 47 dp row pitch
- * everywhere; a section break adds 13 dp (60 dp centre-to-centre,
+ * ONE spacing system (his margin note): 44 dp row pitch
+ * everywhere (47 before the size round); a section break adds 10 dp (54 dp centre-to-centre,
  * Kimi 134 px); 24 dp side padding; 10 dp icon-to-label; 46 dp
  * top row / search pill / discs; stats block 20 dp below the top
  * row and 28 dp above the first menu row (was 12; user asked for
@@ -878,22 +878,22 @@ private fun DrawerContent(
             // when open. Tapping expands or collapses. Collapsed by
             // default. (The Chat history header keeps NO chevron.)
             item(key = "projects_row") {
-                // Section header, Kimi "Project" style: grey 15 sp
+                // Section header, Kimi "Project" style: grey 13.5 sp Light
                 // Regular label (cap 24–26 px measured), chevron
-                // immediately after it. Spacing system: 47 dp row
-                // pitch + a 13 dp section break = 60 dp centre to
+                // immediately after it. Spacing system: 44 dp row
+                // pitch + a 10 dp section break = 54 dp centre to
                 // centre (Kimi: 134 px).
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 13.dp)
-                        .height(47.dp)
+                        .padding(top = 10.dp)
+                        .height(44.dp)
                         .clickable { projectsExpanded = !projectsExpanded },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = stringResource(R.string.drawer_workspace),
-                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 13.5.sp),
                         color = kimiDrawerMutedTextColor(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -915,7 +915,7 @@ private fun DrawerContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(47.dp)
+                            .height(44.dp)
                             .clickable { showCreateProject = true },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -967,14 +967,14 @@ private fun DrawerContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 13.dp)
-                        .height(47.dp)
+                        .padding(top = 10.dp)
+                        .height(44.dp)
                         .clickable { chatHistoryExpanded = !chatHistoryExpanded },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = stringResource(R.string.drawer_chat_history),
-                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 13.5.sp),
                         color = kimiDrawerMutedTextColor(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1099,12 +1099,11 @@ private fun DrawerContent(
                         }
                         .padding(horizontal = 18.dp, vertical = 12.dp),
                     singleLine = true,
-                    // 15 sp Regular: Kimi's "Search" cap height
-                    // measures 27 px = 12 dp, a ~15–16 sp em in a
-                    // narrower face; Poppins at 15 sp matches the
-                    // width without the old 16 sp bulk.
+                    // 13.5 sp Light (15 sp Regular before the
+                    // 2026-12-12 size round): Poppins reads bigger
+                    // than Kimi's face sp-for-sp.
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 15.sp,
+                        fontSize = 13.5.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                     ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
@@ -1122,7 +1121,7 @@ private fun DrawerContent(
                                     Text(
                                         text = stringResource(R.string.drawer_search_chats),
                                         style = MaterialTheme.typography.bodyLarge.copy(
-                                            fontSize = 15.sp,
+                                            fontSize = 13.5.sp,
                                         ),
                                         color = kimiMutedTextColor(),
                                         maxLines = 1,
@@ -1368,7 +1367,7 @@ private fun DrawerTopDisc(
  * over a second pill). Theme-following primary fill — silver-grey
  * #67707A with white text under the default SILVER theme
  * (5.03:1), light silver with dark text in dark. Label Regular
- * 16 sp, icon 19 dp, centred.
+ * 14.5 sp Light, icon 19 dp, centred.
  */
 @Composable
 private fun DrawerTopCapsule(
@@ -1408,10 +1407,10 @@ private fun DrawerTopCapsule(
 
 /**
  * One Kimi-style drawer row: a plain icon + label, no card, no
- * selected pill. Measured from the Kimi drawer reference: 47 dp
+ * selected pill. Measured from the Kimi drawer reference: 44 dp pitch (47 before the size round),
  * pitch (row centres 106 px apart), icon glyph ~16 dp (a 19 dp
  * Keyline box), label at 53 dp from the sheet edge (24 dp padding
- * + 19 dp icon + 10 dp gap). Label Poppins Light 16 sp — Kimi's
+ * + 19 dp icon + 10 dp gap). Label Poppins Light 14.5 sp — Kimi's
  * stem/em ratio sits between Poppins Light and Regular, and
  * Medium's stem measured ~4.5 px against Kimi's 4 px at a larger
  * em, which is why the rows read thick. The current destination
@@ -1429,7 +1428,7 @@ private fun DrawerPlainRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(47.dp)
+            .height(44.dp)
             .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1522,8 +1521,8 @@ private fun DrawerPlainRow(
  * number centred inside it and clear space around the digits,
  * 6 dp gap, the icon fully below the ring (16 dp, muted), 2 dp
  * gap, the label. Ring stroke 3.5% of D (~1.4 dp at four cells,
- * was 4% of a larger ring ~1.9 dp), number Regular at 40% of D
- * (~16 sp, was Medium ~21 sp), arc/track colours lightened in
+ * was 4% of a larger ring ~1.9 dp), number Light at 36% of D
+ * (~14.4 sp Light, was Regular ~16 sp), arc/track colours lightened in
  * Color.kt. The bottom gap, round caps and bare numbers of his
  * ring language stay. The NPU cell has no number: its icon stays
  * centred in the ring (nothing to collide with) and the icon row
@@ -1541,7 +1540,7 @@ private fun StatusCell(
     // All sizes are proportions of the ring diameter (see the KDoc).
     val stroke = ringDiameter * 0.03f
     val iconSize = 16.dp
-    val numberSize = (ringDiameter.value * 0.40f).sp
+    val numberSize = (ringDiameter.value * 0.36f).sp
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1586,7 +1585,7 @@ private fun StatusCell(
                     text = value,
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontSize = numberSize,
-                        fontWeight = FontWeight.Normal,
+                        fontWeight = FontWeight.Light,
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,

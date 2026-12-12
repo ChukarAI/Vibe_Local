@@ -172,7 +172,7 @@ internal fun ProjectRow(
             )
             Text(
                 text = project.name,
-                // Light 16 sp, matching the drawer's lightened row
+                // Light 14.5 sp, matching the drawer's lightened row
                 // labels (this row renders in the drawer too).
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Light,

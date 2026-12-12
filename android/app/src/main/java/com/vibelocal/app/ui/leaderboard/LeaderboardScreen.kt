@@ -230,7 +230,7 @@ private fun EntryCard(
                     text = String.format("%.1f", entry.vibeQualityScore),
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Normal,
                 )
                 Text(
                     text = stringResource(R.string.lb_quality_score),
@@ -304,7 +304,7 @@ private fun EntryCard(
                             text = score?.let { String.format("%.1f", it) }
                                 ?: stringResource(R.string.common_not_available),
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Normal,
                         )
                     }
                     if (score != null) {

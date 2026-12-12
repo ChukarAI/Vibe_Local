@@ -245,7 +245,7 @@ fun HubScreen(
                     text = stringResource(R.string.drawer_models),
                     style = MaterialTheme.typography.headlineMedium.copy(
                         fontWeight = FontWeight.Normal,
-                        fontSize = 30.sp,
+                        fontSize = 24.sp,
                     ),
                     modifier = Modifier.weight(1f),
                 )
@@ -1195,7 +1195,7 @@ private fun ModelsSegmented(tab: ModelsTab, onTab: (ModelsTab) -> Unit) {
                 Text(
                     text = stringResource(labelRes),
                     style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 15.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = if (selected) FontWeight.Normal
                         else FontWeight.Light,
                     ),
@@ -1222,7 +1222,7 @@ private fun ModelsSearchField(value: String, onValueChange: (String) -> Unit) {
             onValueChange = onValueChange,
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyLarge.copy(
-                fontSize = 15.sp,
+                fontSize = 13.5.sp,
                 color = MaterialTheme.colorScheme.onSurface,
             ),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
@@ -1243,7 +1243,7 @@ private fun ModelsSearchField(value: String, onValueChange: (String) -> Unit) {
                                     R.string.models_search_catalog_hint,
                                 ),
                                 style = MaterialTheme.typography.bodyLarge.copy(
-                                    fontSize = 15.sp,
+                                    fontSize = 13.5.sp,
                                 ),
                                 color = kimiMutedTextColor(),
                                 maxLines = 1,
@@ -1271,7 +1271,7 @@ private fun TagChip(label: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
         )
@@ -1316,7 +1316,7 @@ private fun VerdictChip(verdict: RunVerdict) {
             text = stringResource(labelRes),
             style = MaterialTheme.typography.bodySmall.copy(
                 fontSize = 12.sp,
-                fontWeight = FontWeight.Normal,
+                fontWeight = FontWeight.Light,
             ),
             color = fg,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1377,7 +1377,7 @@ private fun CatalogCard(
             .fillMaxWidth()
             .then(kimiSoftShadow(RoundedCornerShape(20.dp), 10.dp, strength = 0.6f)),
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Maker mark on our soft silver disc (40 dp,
                 // mark 24 dp) — same signature as the picker.
@@ -1388,8 +1388,8 @@ private fun CatalogCard(
                 Text(
                     text = entry.name,
                     style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Normal,
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1397,11 +1397,11 @@ private fun CatalogCard(
                 )
                 Text(
                     text = "· " + formatSize(entry.totalSizeBytes),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                     color = kimiMutedTextColor(),
                 )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             // Format + quant as ONE soft silver pill ("GGUF ·
             // Q4_K_M" + chevron) instead of the reference's
             // outlined GGUF chip beside bare quant text — the
@@ -1420,7 +1420,7 @@ private fun CatalogCard(
                         text = "GGUF",
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal,
+                            fontWeight = FontWeight.Light,
                         ),
                     )
                     // Separator at full text colour: muted grey
@@ -1428,11 +1428,11 @@ private fun CatalogCard(
                     // 4.5:1 text rule.
                     Text(
                         text = " · ",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                     )
                     Text(
                         text = quant,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                     )
                     Spacer(Modifier.width(4.dp))
                     Icon(
@@ -1443,24 +1443,24 @@ private fun CatalogCard(
                     )
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = entry.description,
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
                     fontWeight = FontWeight.Light,
                 ),
                 color = kimiMutedTextColor(),
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
             Box(
                 Modifier
                     .fillMaxWidth()
                     .height(0.5.dp)
                     .background(hairlineColor()),
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1470,7 +1470,7 @@ private fun CatalogCard(
                 }
                 runVerdict(entry, freeRamMb)?.let { VerdictChip(it) }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
             val active = download != null && download.status in listOf(
                 DownloadController.Status.RUNNING,
                 DownloadController.Status.QUEUED,
@@ -1500,7 +1500,7 @@ private fun CatalogCard(
                             .height(6.dp)
                             .clip(CircleShape),
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         ModelsPillButton(
                             label = stringResource(R.string.models_dl_cancel),
@@ -1558,13 +1558,13 @@ private fun ModelsPillButton(
         shape = CircleShape,
         color = kimiSoftSurfaceColor(),
         shadowElevation = 0.dp,
-        modifier = modifier.height(48.dp),
+        modifier = modifier.height(44.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 15.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.Normal,
                 ),
                 color = color,

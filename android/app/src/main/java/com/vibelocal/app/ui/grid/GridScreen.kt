@@ -241,7 +241,7 @@ private fun FleetCard(state: GridUiState) {
         state.nodes.forEach { n ->
             Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(n.name.ifEmpty { n.id }, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    Text(n.name.ifEmpty { n.id }, fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.width(8.dp))
                     GuardBadge(
                         text = if (n.online) "online" else "offline",
@@ -292,7 +292,7 @@ private fun GuardBadge(text: String, color: Color) {
     Text(
         text,
         fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.Normal,
         color = textColor,
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
@@ -438,7 +438,7 @@ private fun JobsCard(state: GridUiState, vm: GridViewModel) {
         state.jobs.forEach { j ->
             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${j.id} · ${j.kind}${if (j.replicate) " ×2" else ""}", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text("${j.id} · ${j.kind}${if (j.replicate) " ×2" else ""}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.width(8.dp))
                     GuardBadge(
                         j.status,
