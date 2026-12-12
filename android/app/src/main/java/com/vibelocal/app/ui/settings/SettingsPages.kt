@@ -5,11 +5,17 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import android.os.StatFs
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -42,6 +48,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +66,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
@@ -93,11 +107,14 @@ import java.util.Date
 import java.util.Locale
 import com.vibelocal.app.data.VoiceModel
 import com.vibelocal.app.ui.chat.GenerationSettingsSheet
+import com.vibelocal.app.ui.common.EaseOutQuint
 import com.vibelocal.app.ui.common.InfoBanner
+import com.vibelocal.app.ui.common.rememberReducedMotion
 import com.vibelocal.app.ui.common.VibeDropdownMenu
 import com.vibelocal.app.ui.common.KeyValueRow
 import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.ui.theme.VibeSpacing
+import com.vibelocal.app.ui.theme.kimiSoftSurfaceColor
 import com.vibelocal.app.ui.theme.vibeSwitchColors
 import com.vibelocal.app.util.DeviceProfile
 import kotlin.math.roundToInt
@@ -1138,37 +1155,153 @@ private fun ReactionSection(state: SettingsUiState, viewModel: SettingsViewModel
         )
         if (state.reactionOrderManual) {
             Spacer(Modifier.height(4.dp))
-            for ((index, emoji) in state.reactionManualOrder.withIndex()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = displayReaction(emoji, state.reactionSkinTone, state.reactionHeartColour),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .padding(start = 12.dp),
-                    )
-                    Spacer(Modifier.weight(1f))
-                    IconButton(
-                        onClick = { viewModel.moveReactionInManualOrder(emoji, up = true) },
-                        enabled = index > 0,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_keyline_arrow_up),
-                            contentDescription = stringResource(R.string.settings_reactions_move_up),
-                            modifier = Modifier.size(24.dp),
+            // Drag to reorder (micro-interactions round): drag a row
+            // by its handle; the gap follows the dragged row and the
+            // rows it passes glide one slot over 250 ms
+            // ease-out-quint. Layout order only changes on drop, so
+            // the glide is a pure offset; on drop the offsets snap
+            // as the new layout lands exactly where the visuals
+            // already are, and on cancel everything settles back.
+            // The up/down arrows stay — drag is not reachable for
+            // TalkBack/switch users, so the buttons remain the
+            // accessible path. The order persists through the same
+            // prefs path as the arrows.
+            val rowHeight = 48.dp
+            val rowHeightPx = with(LocalDensity.current) { rowHeight.toPx() }
+            var draggedEmoji by remember { mutableStateOf<String?>(null) }
+            var settlingEmoji by remember { mutableStateOf<String?>(null) }
+            var dropSnap by remember { mutableStateOf(false) }
+            var dragStartIndex by remember { mutableStateOf(0) }
+            var dragOffsetPx by remember { mutableFloatStateOf(0f) }
+            val order = state.reactionManualOrder
+            val targetIndex = (dragStartIndex +
+                (dragOffsetPx / rowHeightPx).roundToInt())
+                .coerceIn(order.indices)
+            // The gesture detector is keyed by emoji only (re-keying
+            // mid-drag would cancel it), so its callbacks read the
+            // latest values through updated-state holders.
+            val currentOrder by rememberUpdatedState(order)
+            val currentTarget by rememberUpdatedState(targetIndex)
+            val currentStart by rememberUpdatedState(dragStartIndex)
+            Column {
+                for ((index, emoji) in order.withIndex()) {
+                    key(emoji) {
+                        val isDragged = draggedEmoji == emoji
+                        val shift = when {
+                            draggedEmoji == null || isDragged -> 0
+                            dragStartIndex < targetIndex &&
+                                index in (dragStartIndex + 1)..targetIndex -> -1
+                            targetIndex < dragStartIndex &&
+                                index in targetIndex until dragStartIndex -> 1
+                            else -> 0
+                        }
+                        val offsetTargetPx = when {
+                            isDragged -> dragOffsetPx
+                            emoji == settlingEmoji -> 0f
+                            else -> shift * rowHeightPx
+                        }
+                        val reduced = rememberReducedMotion()
+                        val animatedOffsetPx by animateFloatAsState(
+                            targetValue = offsetTargetPx,
+                            animationSpec = if (isDragged || dropSnap || reduced) {
+                                snap()
+                            } else {
+                                tween(250, easing = EaseOutQuint)
+                            },
+                            label = "reactionRowOffset",
                         )
-                    }
-                    IconButton(
-                        onClick = { viewModel.moveReactionInManualOrder(emoji, up = false) },
-                        enabled = index < state.reactionManualOrder.lastIndex,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_keyline_arrow_up),
-                            contentDescription = stringResource(R.string.settings_reactions_move_down),
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
-                                .size(24.dp)
-                                .rotate(180f),
-                        )
+                                .fillMaxWidth()
+                                .height(rowHeight)
+                                .zIndex(if (isDragged) 1f else 0f)
+                                .offset { IntOffset(0, animatedOffsetPx.roundToInt()) }
+                                .background(
+                                    if (isDragged) kimiSoftSurfaceColor()
+                                    else Color.Transparent,
+                                    RoundedCornerShape(12.dp),
+                                ),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_keyline_more_vertical),
+                                contentDescription = stringResource(
+                                    R.string.settings_reactions_drag,
+                                ),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .padding(10.dp)
+                                    .pointerInput(emoji) {
+                                        detectVerticalDragGestures(
+                                            onDragStart = {
+                                                draggedEmoji = emoji
+                                                settlingEmoji = null
+                                                dropSnap = false
+                                                dragStartIndex = currentOrder.indexOf(emoji)
+                                                dragOffsetPx = 0f
+                                            },
+                                            onDragEnd = {
+                                                if (currentTarget != currentStart) {
+                                                    val reordered = currentOrder.toMutableList().apply {
+                                                        removeAt(currentStart)
+                                                        add(currentTarget, emoji)
+                                                    }
+                                                    dropSnap = true
+                                                    viewModel.setReactionManualOrder(reordered)
+                                                } else {
+                                                    settlingEmoji = emoji
+                                                }
+                                                draggedEmoji = null
+                                            },
+                                            onDragCancel = {
+                                                settlingEmoji = emoji
+                                                draggedEmoji = null
+                                            },
+                                            onVerticalDrag = { change, dragAmount ->
+                                                change.consume()
+                                                dragOffsetPx += dragAmount
+                                            },
+                                        )
+                                    },
+                            )
+                            Text(
+                                text = displayReaction(
+                                    emoji,
+                                    state.reactionSkinTone,
+                                    state.reactionHeartColour,
+                                ),
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.size(44.dp).padding(start = 12.dp),
+                            )
+                            Spacer(Modifier.weight(1f))
+                            IconButton(
+                                onClick = { viewModel.moveReactionInManualOrder(emoji, up = true) },
+                                enabled = index > 0,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_keyline_arrow_up),
+                                    contentDescription = stringResource(
+                                        R.string.settings_reactions_move_up,
+                                    ),
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = { viewModel.moveReactionInManualOrder(emoji, up = false) },
+                                enabled = index < order.lastIndex,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_keyline_arrow_up),
+                                    contentDescription = stringResource(
+                                        R.string.settings_reactions_move_down,
+                                    ),
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .rotate(180f),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1439,12 +1572,49 @@ private fun FontSizeSlider(
     val stops = ChatFontSize.STOPS
     val current = ChatFontSize.nearest(bodySp)
     val index = stops.indexOf(current)
-    Text(
-        text = "${stringResource(current.labelRes)} · ${current.bodySp.toInt()} sp",
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
-    )
+    // Edge-aware value label (micro-interactions round): the label
+    // rides above the thumb, but its offset is clamped so it never
+    // leaves the slider's container at either end stop.
+    val density = LocalDensity.current
+    var labelWidthPx by remember { mutableFloatStateOf(0f) }
+    val reduced = rememberReducedMotion()
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+    ) {
+        val containerPx = with(density) { maxWidth.toPx() }
+        // The M3 thumb centre travels inset by ~10 dp at each end.
+        val insetPx = with(density) { 10.dp.toPx() }
+        val fraction = if (stops.size > 1) index.toFloat() / (stops.size - 1) else 0f
+        val thumbCentrePx = insetPx + fraction * (containerPx - 2 * insetPx)
+        val targetOffsetPx = (thumbCentrePx - labelWidthPx / 2f)
+            .coerceIn(0f, (containerPx - labelWidthPx).coerceAtLeast(0f))
+        val labelOffsetPx by animateFloatAsState(
+            targetValue = targetOffsetPx,
+            animationSpec = if (reduced) snap() else tween(160, easing = EaseOutQuint),
+            label = "fontSizeLabel",
+        )
+        // 14.5 stays "14.5 sp" (was truncated to "14 sp" by toInt()).
+        val spText = if (current.bodySp % 1f == 0f) {
+            current.bodySp.toInt().toString()
+        } else {
+            current.bodySp.toString()
+        }
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(labelOffsetPx.roundToInt(), 0) }
+                .clip(RoundedCornerShape(999.dp))
+                .background(kimiSoftSurfaceColor())
+                .onSizeChanged { labelWidthPx = it.width.toFloat() }
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+        ) {
+            Text(
+                text = "${stringResource(current.labelRes)} · $spText sp",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+            )
+        }
+    }
     Slider(
         value = index.toFloat(),
         onValueChange = { value ->

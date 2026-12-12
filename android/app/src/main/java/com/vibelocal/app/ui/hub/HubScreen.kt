@@ -12,6 +12,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -45,6 +48,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -54,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
@@ -79,7 +86,11 @@ import com.vibelocal.app.data.HfFile
 import com.vibelocal.app.data.HfModel
 import com.vibelocal.app.data.HfSort
 import com.vibelocal.app.core.makerFromModelName
+import com.vibelocal.app.ui.common.EaseOutQuint
+import com.vibelocal.app.ui.common.HoldToConfirmButton
 import com.vibelocal.app.ui.common.MakerDisc
+import com.vibelocal.app.ui.common.SwapText
+import com.vibelocal.app.ui.common.rememberReducedMotion
 import com.vibelocal.app.ui.common.VibeDropdownMenu
 import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.ExternalLinkRow
@@ -710,10 +721,17 @@ fun HubScreen(
             title = { Text(stringResource(R.string.models_delete_title)) },
             text = { Text(stringResource(R.string.models_delete_body, model.name)) },
             confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deleteModel(model)
-                    deleteModel = null
-                }) { Text(stringResource(R.string.models_delete_confirm)) }
+                // Hold-to-confirm (1200 ms; early release cancels).
+                // TalkBack/switch users activate the same pill via
+                // its semantics click — hold is never the only path.
+                HoldToConfirmButton(
+                    label = stringResource(R.string.hold_to_delete),
+                    onConfirm = {
+                        viewModel.deleteModel(model)
+                        deleteModel = null
+                    },
+                    modifier = Modifier.width(168.dp),
+                )
             },
             dismissButton = {
                 TextButton(onClick = { deleteModel = null }) {
@@ -1161,9 +1179,10 @@ private enum class ModelsTab { CATALOG, INSTALLED, REMOTE }
 
 /**
  * Catalog / Installed / Remote segmented control, reference-style:
- * a soft pill track, the selected segment a raised pill. Light:
- * #F2F2F2 track, white selected; dark: soft surface track,
- * lighter selected — derived from our surfaces, not inverted.
+ * a soft pill track, the selected segment a raised pill that
+ * slides between tabs (250 ms ease-out-quint). Light: #F2F2F2
+ * track, white selected; dark: soft surface track, lighter
+ * selected — derived from our surfaces, not inverted.
  */
 @Composable
 private fun ModelsSegmented(tab: ModelsTab, onTab: (ModelsTab) -> Unit) {
@@ -1172,37 +1191,57 @@ private fun ModelsSegmented(tab: ModelsTab, onTab: (ModelsTab) -> Unit) {
         ModelsTab.INSTALLED to R.string.models_tab_installed,
         ModelsTab.REMOTE to R.string.models_tab_remote,
     )
-    Row(
+    // Tab indicator slide (micro-interactions round): one raised
+    // pill glides to the chosen tab over 250 ms ease-out-quint;
+    // the labels themselves never move. Reduced motion snaps.
+    val reduced = rememberReducedMotion()
+    val indicator by animateFloatAsState(
+        targetValue = labels.indexOfFirst { it.first == tab }.toFloat(),
+        animationSpec = if (reduced) snap() else tween(250, easing = EaseOutQuint),
+        label = "modelsTabIndicator",
+    )
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
+            .height(44.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(kimiSoftSurfaceColor())
-            .padding(4.dp),
+            .background(kimiSoftSurfaceColor()),
     ) {
-        labels.forEach { (value, labelRes) ->
-            val selected = tab == value
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        if (selected) MaterialTheme.colorScheme.surface
-                        else Color.Transparent,
+        val segmentWidth = (maxWidth - 8.dp) / labels.size
+        Box(
+            modifier = Modifier
+                .offset(x = 4.dp + segmentWidth * indicator, y = 4.dp)
+                .width(segmentWidth)
+                .height(36.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surface),
+        )
+        Row(modifier = Modifier.fillMaxSize().padding(4.dp)) {
+            labels.forEach { (value, labelRes) ->
+                val selected = tab == value
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(12.dp))
+                        .selectable(
+                            selected = selected,
+                            role = Role.Tab,
+                            onClick = { onTab(value) },
+                        ),
+                ) {
+                    Text(
+                        text = stringResource(labelRes),
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 13.5.sp,
+                            fontWeight = if (selected) FontWeight.Normal
+                            else FontWeight.Light,
+                        ),
+                        color = if (selected) MaterialTheme.colorScheme.onSurface
+                        else kimiMutedTextColor(),
                     )
-                    .clickable { onTab(value) }
-                    .padding(vertical = 10.dp),
-            ) {
-                Text(
-                    text = stringResource(labelRes),
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 13.5.sp,
-                        fontWeight = if (selected) FontWeight.Normal
-                        else FontWeight.Light,
-                    ),
-                    color = if (selected) MaterialTheme.colorScheme.onSurface
-                    else kimiMutedTextColor(),
-                )
+                }
             }
         }
     }
@@ -1562,8 +1601,19 @@ private fun ModelsPillButton(
         modifier = modifier.height(44.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
+            // Text swap (220 ms in / 160 ms out, ease-out-quint):
+            // Download / Pause / Resume / Load / Cancel share one
+            // reserved width (the widest label), so the pill never
+            // jumps when its state — and label — changes.
+            SwapText(
+                label = label,
+                reserveLabels = listOf(
+                    stringResource(R.string.common_download),
+                    stringResource(R.string.models_pause),
+                    stringResource(R.string.download_resume),
+                    stringResource(R.string.models_load),
+                    stringResource(R.string.models_dl_cancel),
+                ),
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Normal,

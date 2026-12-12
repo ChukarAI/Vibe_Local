@@ -320,6 +320,15 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         _state.update { it.copy(reactionManualOrder = order) }
     }
 
+    /** Persists a whole manual quick-row order (drag-to-reorder
+     * drop). Same prefs path as the arrow moves; an order that is
+     * not exactly the fixed emoji set is ignored. */
+    fun setReactionManualOrder(order: List<String>) {
+        if (order.size != QUICK_REACTIONS.size || order.toSet() != QUICK_REACTIONS.toSet()) return
+        container.prefs.reactionManualOrder = encodeManualOrder(order)
+        _state.update { it.copy(reactionManualOrder = order) }
+    }
+
     /** AI reactions (model trailing marker). Default OFF — see AppPrefs. */
     fun setAiReactionsEnabled(value: Boolean) {
         container.prefs.aiReactionsEnabled = value

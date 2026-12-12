@@ -4,9 +4,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -61,6 +65,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.vibelocal.app.ui.common.EaseOutExpo
+import com.vibelocal.app.ui.common.rememberReducedMotion
 import com.vibelocal.app.R
 import com.vibelocal.app.core.makerForModel
 import com.vibelocal.app.core.parseModelDisplayName
@@ -354,11 +360,31 @@ fun ModelPalPickerSheet(
                 )
 
                 // "More models": Hub/Downloads, where models are added.
+                // Navigation, not expansion, so the chevron morph is
+                // on press: it extends 4 dp toward the destination
+                // while pressed (190 ms ease-out-expo) and settles
+                // back on release.
+                val moreModelsInteraction = remember { MutableInteractionSource() }
+                val moreModelsPressed by moreModelsInteraction.collectIsPressedAsState()
+                val reducedMotion = rememberReducedMotion()
+                val chevronShift by animateFloatAsState(
+                    targetValue = if (moreModelsPressed) 4f else 0f,
+                    animationSpec = if (reducedMotion) {
+                        snap()
+                    } else {
+                        tween(190, easing = EaseOutExpo)
+                    },
+                    label = "moreModelsChevron",
+                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(onClick = onManageModels)
+                        .clickable(
+                            interactionSource = moreModelsInteraction,
+                            indication = LocalIndication.current,
+                            onClick = onManageModels,
+                        )
                         .padding(vertical = 12.dp),
                 ) {
                     Text(
@@ -372,7 +398,9 @@ fun ModelPalPickerSheet(
                         painter = painterResource(R.drawable.ic_keyline_chevron_right),
                         contentDescription = null,
                         tint = kimiMutedTextColor(),
-                        modifier = Modifier.size(26.dp),
+                        modifier = Modifier
+                            .size(26.dp)
+                            .offset(x = chevronShift.dp),
                     )
                 }
 

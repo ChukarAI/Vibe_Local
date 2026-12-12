@@ -143,6 +143,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.vibelocal.app.ui.common.SwapText
 import com.vibelocal.app.R
 import com.vibelocal.app.core.ChatMessage
 import com.vibelocal.app.core.ChatRoles
@@ -2213,10 +2214,18 @@ private fun CodeBlock(content: String, fontScale: Float, onShareText: (String) -
                 clipboard.setText(AnnotatedString(content))
                 copied = true
             }) {
-                Text(
-                    stringResource(
+                // Text swap Copy -> Copied (220/160 ms ease-out-quint),
+                // widest label reserved so Share does not shift.
+                SwapText(
+                    label = stringResource(
                         if (copied) R.string.chat_code_copied else R.string.chat_code_copy,
                     ),
+                    reserveLabels = listOf(
+                        stringResource(R.string.chat_code_copy),
+                        stringResource(R.string.chat_code_copied),
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
                 )
             }
             TextButton(onClick = { onShareText(content) }) {

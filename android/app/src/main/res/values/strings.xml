@@ -762,6 +762,9 @@
     <string name="models_delete_title">Delete model</string>
     <string name="models_delete_body">Delete %1$s from this device?</string>
     <string name="models_delete_confirm">Delete</string>
+    <string name="hold_to_delete">Hold to delete</string>
+    <string name="chat_delete_selected_title">Delete chats</string>
+    <string name="chat_delete_selected_body">Delete the selected chats?</string>
     <string name="models_dl_queued">Queued…</string>
     <string name="models_dl_progress">Downloading… %1$d%%</string>
     <string name="models_dl_running">Downloading…</string>
@@ -917,9 +920,10 @@
     <string name="settings_reactions_order_auto">Automatic (by use)</string>
     <string name="settings_reactions_order_auto_body">Most-used first, then most recent.</string>
     <string name="settings_reactions_order_manual">Manual</string>
-    <string name="settings_reactions_order_manual_body">Arrange the quick row yourself with the arrows.</string>
+    <string name="settings_reactions_order_manual_body">Drag a row by its handle, or use the arrows.</string>
     <string name="settings_reactions_move_up">Move up</string>
     <string name="settings_reactions_move_down">Move down</string>
+    <string name="settings_reactions_drag">Drag to reorder</string>
     <string name="settings_reactions_ai">AI reactions (experimental)</string>
     <string name="settings_reactions_ai_body">Let the model react to your messages: it may end a reply with a marker, which the app shows as its reaction on your message. Off by default — small local models often ignore the marker, and a missing or wrong marker never shows a reaction.</string>
     <string name="avatar_size_small">Small</string>

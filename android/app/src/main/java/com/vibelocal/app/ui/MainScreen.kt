@@ -95,6 +95,8 @@ import com.vibelocal.app.ui.chat.ChatViewModel
 import com.vibelocal.app.ui.chats.ChatHistoryThreadRow
 import com.vibelocal.app.ui.chats.sortedChatSessions
 import com.vibelocal.app.ui.common.ErrorBanner
+import com.vibelocal.app.ui.common.HoldToConfirmButton
+import com.vibelocal.app.ui.common.MorphChevron
 import com.vibelocal.app.ui.common.WarningBanner
 import com.vibelocal.app.ui.connectors.ConnectorsScreen
 import com.vibelocal.app.ui.connectors.ConnectorsViewModel
@@ -739,6 +741,12 @@ private fun DrawerContent(
     var chatHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var showCreateProject by remember { mutableStateOf(false) }
     var renameTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Delete-chat confirm (micro-interactions round): the long-press
+    // menu's Delete opens this dialog instead of deleting at once;
+    // confirming is hold-to-confirm, with the semantics-click path
+    // for TalkBack/switch users (see HoldToConfirmButton).
+    var deleteTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteSelectedPending by rememberSaveable { mutableStateOf(false) }
     var renameText by rememberSaveable { mutableStateOf("") }
     // The projects list, read here (not in MainScreen) so its changes
     // recompose only the drawer subtree.
@@ -800,7 +808,7 @@ private fun DrawerContent(
             onArchiveSession = onArchiveSession,
             onExportSession = onExportSession,
             onToggleSelectionMode = onToggleSelectionMode,
-            onDeleteSession = onDeleteSession,
+            onDeleteSession = { id -> deleteTargetId = id },
         )
     }
 
@@ -900,12 +908,11 @@ private fun DrawerContent(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.width(4.dp))
-                    Icon(
-                        painter = painterResource(
-                            if (projectsExpanded) R.drawable.ic_keyline_chevron_down
-                            else R.drawable.ic_keyline_chevron_right,
-                        ),
-                        contentDescription = null,
+                    // Chevron morph (190 ms ease-out-expo): one
+                    // chevron rotates right -> down with the state,
+                    // instead of swapping drawables.
+                    MorphChevron(
+                        expanded = projectsExpanded,
                         tint = kimiDrawerMutedTextColor(),
                         modifier = Modifier.size(17.dp),
                     )
@@ -991,7 +998,7 @@ private fun DrawerContent(
                                 Text(stringResource(R.string.drawer_select_all))
                             }
                             TextButton(
-                                onClick = onDeleteSelected,
+                                onClick = { deleteSelectedPending = true },
                                 enabled = chatState.selectedSessionIds.isNotEmpty(),
                             ) { Text(stringResource(R.string.drawer_delete_selected)) }
                             TextButton(
@@ -1198,6 +1205,51 @@ private fun DrawerContent(
             },
             dismissButton = {
                 TextButton(onClick = { renameTargetId = null }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+
+    if (deleteTargetId != null) {
+        AlertDialog(
+            onDismissRequest = { deleteTargetId = null },
+            title = { Text(stringResource(R.string.chat_delete_title)) },
+            text = { Text(stringResource(R.string.chat_delete_body)) },
+            confirmButton = {
+                HoldToConfirmButton(
+                    label = stringResource(R.string.hold_to_delete),
+                    onConfirm = {
+                        deleteTargetId?.let(onDeleteSession)
+                        deleteTargetId = null
+                    },
+                    modifier = Modifier.width(168.dp),
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTargetId = null }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+    if (deleteSelectedPending) {
+        AlertDialog(
+            onDismissRequest = { deleteSelectedPending = false },
+            title = { Text(stringResource(R.string.chat_delete_selected_title)) },
+            text = { Text(stringResource(R.string.chat_delete_selected_body)) },
+            confirmButton = {
+                HoldToConfirmButton(
+                    label = stringResource(R.string.hold_to_delete),
+                    onConfirm = {
+                        onDeleteSelected()
+                        deleteSelectedPending = false
+                    },
+                    modifier = Modifier.width(168.dp),
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteSelectedPending = false }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             },
