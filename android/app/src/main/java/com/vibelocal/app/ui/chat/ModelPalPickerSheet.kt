@@ -64,7 +64,7 @@ import androidx.compose.ui.unit.sp
 import com.vibelocal.app.R
 import com.vibelocal.app.core.makerForModel
 import com.vibelocal.app.core.parseModelDisplayName
-import com.vibelocal.app.ui.common.MakerIcon
+import com.vibelocal.app.ui.common.MakerDisc
 import com.vibelocal.app.core.splitQuantHeadTail
 import com.vibelocal.app.data.DataDirManager
 import com.vibelocal.app.ui.theme.kimiDividerColor
@@ -529,6 +529,12 @@ fun ModelPalPickerSheet(
  * diagonal slash, hand-drawn in Keyline style — never an X, which
  * reads as delete). Two deliberate taps, so a model never loads by
  * accident; while it loads the slot shows a spinner instead.
+ *
+ * Differentiation (user, 2026-12-12: excellent but very similar to
+ * Atomic, change it a little): the maker mark sits on our soft
+ * silver disc and the loaded row carries a small accent dot
+ * beside its name. Nothing else moves — margins, weights, the
+ * single action icon and the detail line are as approved.
  */
 @Composable
 private fun ModelPickerRow(
@@ -550,20 +556,47 @@ private fun ModelPickerRow(
             .clickable(onClick = onClick)
             .padding(vertical = 14.dp),
     ) {
-        // Maker mark beside the model, like the reference list.
+        // Maker mark on our soft silver disc (38 dp, mark 22 dp):
+        // the small differentiation from the Atomic-like bare
+        // mark the user asked for 2026-12-12. The disc is shorter
+        // than the name+detail column, so the 71 dp row pitch and
+        // the 12 dp gap he approved do not move.
         makerForModel(maker, modelName)?.let { m ->
-            MakerIcon(maker = m, size = 22.dp)
+            MakerDisc(maker = m, discSize = 38.dp, iconSize = 22.dp)
             Spacer(Modifier.width(12.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = parsed.short,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontWeight = FontWeight.Medium,
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = parsed.short,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (loaded) {
+                    // Loaded mark: a 7 dp dot in the theme accent
+                    // (silver #67707A light, 5.03:1 on the white
+                    // card; #D9DDE2 dark on #171717) beside the
+                    // name. It stays when the single action icon
+                    // moves to another row, so the loaded model
+                    // never becomes invisible — and it is a dot,
+                    // not a second action icon or a check mark.
+                    val loadedLabel = stringResource(R.string.chat_loaded_model)
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .background(
+                                MaterialTheme.colorScheme.primary,
+                                CircleShape,
+                            )
+                            .semantics { contentDescription = loadedLabel },
+                    )
+                }
+            }
             val detail = modelDetailLine(maker, parsed.size, parsed.quant)
             if (detail != null) {
                 Text(

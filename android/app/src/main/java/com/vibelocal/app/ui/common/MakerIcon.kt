@@ -2,10 +2,12 @@ package com.vibelocal.app.ui.common
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -14,6 +16,8 @@ import androidx.compose.ui.unit.dp
 import com.vibelocal.app.R
 import com.vibelocal.app.core.Maker
 import com.vibelocal.app.ui.theme.LocalVibeDark
+import com.vibelocal.app.ui.theme.hairlineColor
+import com.vibelocal.app.ui.theme.kimiSoftSurfaceColor
 
 /**
  * A maker's real brand mark, shown next to the model name (chat
@@ -65,5 +69,34 @@ fun MakerIcon(
             contentDescription = maker.displayName,
             modifier = modifier.size(size),
         )
+    }
+}
+
+/**
+ * The maker mark on our own soft silver disc — the model-list
+ * signature (user, 2026-12-12: the list had become very similar
+ * to Atomic, change it a little). The disc is the Kimi soft
+ * surface (#F7F7F7 light, #222222 dark) with the 0.5 dp
+ * hairline edge, the same fill as the composer discs, so the
+ * mark reads as ours at a glance while
+ * the row layout he approved does not move. Used in the picker
+ * rows and the Models-page cards; the chat pill keeps the bare
+ * mark (too tight for a disc). Unknown maker = not called.
+ */
+@Composable
+fun MakerDisc(
+    maker: Maker,
+    modifier: Modifier = Modifier,
+    discSize: Dp = 38.dp,
+    iconSize: Dp = 22.dp,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(discSize)
+            .background(kimiSoftSurfaceColor(), CircleShape)
+            .border(0.5.dp, hairlineColor(), CircleShape),
+    ) {
+        MakerIcon(maker = maker, size = iconSize)
     }
 }

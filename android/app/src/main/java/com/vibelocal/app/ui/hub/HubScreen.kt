@@ -79,7 +79,7 @@ import com.vibelocal.app.data.HfFile
 import com.vibelocal.app.data.HfModel
 import com.vibelocal.app.data.HfSort
 import com.vibelocal.app.core.makerFromModelName
-import com.vibelocal.app.ui.common.MakerIcon
+import com.vibelocal.app.ui.common.MakerDisc
 import com.vibelocal.app.ui.common.VibeDropdownMenu
 import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.ExternalLinkRow
@@ -1310,7 +1310,8 @@ private fun VerdictChip(verdict: RunVerdict) {
             R.string.models_may_not_run, Color(0xFF9C3B32), Color(0xFFF9E3E0),
         )
     }
-    Surface(shape = RoundedCornerShape(8.dp), color = bg, shadowElevation = 0.dp) {
+    // Pill, not the reference's 8 dp chip (differentiation round).
+    Surface(shape = CircleShape, color = bg, shadowElevation = 0.dp) {
         Text(
             text = stringResource(labelRes),
             style = MaterialTheme.typography.bodySmall.copy(
@@ -1331,7 +1332,7 @@ private fun CapabilityChip(label: String) {
         "vision" -> Color(0xFF14708C) to Color(0xFFDFF0F5)
         else -> kimiMutedTextColor() to kimiSoftSurfaceColor()
     }
-    Surface(shape = RoundedCornerShape(8.dp), color = bg, shadowElevation = 0.dp) {
+    Surface(shape = CircleShape, color = bg, shadowElevation = 0.dp) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
@@ -1343,8 +1344,9 @@ private fun CapabilityChip(label: String) {
 
 /**
  * One catalog model card, reference layout in our light design:
- * maker icon + name, size at right, GGUF chip + quant selector
- * row (chevron expands the existing inline detail), description
+ * maker mark on its silver disc + name, size at right, one soft
+ * "GGUF · quant" pill (chevron expands the existing inline
+ * detail), description
  * from the catalog, capability chips + run verdict, then the
  * Download pill — or Downloading with progress + Cancel/Pause,
  * or Load when already on the device.
@@ -1364,19 +1366,23 @@ private fun CatalogCard(
     onResumeDownload: () -> Unit,
 ) {
     val quant = entry.toCandidate().quant
+    // 20 dp corners — the picker card's rhythm, a touch squarer
+    // than the reference's 24 dp (differentiation round).
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(0.5.dp, hairlineColor()),
         shadowElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .then(kimiSoftShadow(RoundedCornerShape(24.dp), 10.dp, strength = 0.6f)),
+            .then(kimiSoftShadow(RoundedCornerShape(20.dp), 10.dp, strength = 0.6f)),
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // Maker mark on our soft silver disc (40 dp,
+                // mark 24 dp) — same signature as the picker.
                 makerFromModelName(entry.name)?.let { maker ->
-                    MakerIcon(maker = maker, size = 24.dp)
+                    MakerDisc(maker = maker, discSize = 40.dp, iconSize = 24.dp)
                     Spacer(Modifier.width(12.dp))
                 }
                 Text(
@@ -1396,18 +1402,19 @@ private fun CatalogCard(
                 )
             }
             Spacer(Modifier.height(12.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onToggleDetail)
-                    .padding(vertical = 2.dp),
+            // Format + quant as ONE soft silver pill ("GGUF ·
+            // Q4_K_M" + chevron) instead of the reference's
+            // outlined GGUF chip beside bare quant text — the
+            // chevron still expands the inline detail.
+            Surface(
+                onClick = onToggleDetail,
+                shape = CircleShape,
+                color = kimiSoftSurfaceColor(),
+                shadowElevation = 0.dp,
             ) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color.Transparent,
-                    border = BorderStroke(0.5.dp, hairlineColor()),
-                    shadowElevation = 0.dp,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                 ) {
                     Text(
                         text = "GGUF",
@@ -1415,21 +1422,26 @@ private fun CatalogCard(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Normal,
                         ),
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                    )
+                    // Separator at full text colour: muted grey
+                    // on the soft fill measures 4.24:1, under the
+                    // 4.5:1 text rule.
+                    Text(
+                        text = " · ",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    )
+                    Text(
+                        text = quant,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        painter = painterResource(R.drawable.ic_keyline_chevron_right),
+                        contentDescription = stringResource(R.string.hub_detail),
+                        tint = kimiMutedTextColor(),
+                        modifier = Modifier.size(14.dp),
                     )
                 }
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = quant,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Icon(
-                    painter = painterResource(R.drawable.ic_keyline_chevron_right),
-                    contentDescription = stringResource(R.string.hub_detail),
-                    tint = kimiMutedTextColor(),
-                    modifier = Modifier.size(16.dp),
-                )
             }
             Spacer(Modifier.height(10.dp))
             Text(
