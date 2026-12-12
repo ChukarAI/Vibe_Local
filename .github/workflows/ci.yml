@@ -206,11 +206,19 @@ jobs:
             -DLLAMA_BUILD_TOOLS=ON \
             -DGGML_OPENMP=OFF \
             -G "Unix Makefiles"
-          cmake --build bitnet-build --target llama-server -j2
-          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" \
-            bitnet-build/bin/llama-server
+          # The fork's server target name varies by version
+          # (llama-server vs server): discover it, log candidates.
+          cmake --build bitnet-build --target help | grep -iE "server|llama" | head -40 || true
+          TARGET=$(cmake --build bitnet-build --target help | awk '$2=="llama-server" || $2=="server" {print $2; exit}')
+          echo "server target: ${TARGET:-<none>}"
+          test -n "$TARGET"
+          cmake --build bitnet-build --target "$TARGET" -j4
+          BIN=$(find bitnet-build -type f \( -name llama-server -o -name server \) | head -1)
+          echo "server binary: $BIN"
+          test -n "$BIN"
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" "$BIN"
           mkdir -p bitnet-out
-          cp bitnet-build/bin/llama-server bitnet-out/libbitnet_server.so
+          cp "$BIN" bitnet-out/libbitnet_server.so
           chmod 755 bitnet-out/libbitnet_server.so
           file bitnet-out/libbitnet_server.so
           "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" \
@@ -275,8 +283,10 @@ jobs:
             -DLLAMA_BUILD_SERVER=ON \
             -DLLAMA_BUILD_TESTS=OFF \
             -DLLAMA_BUILD_EXAMPLES=OFF \
-            -DLLAMA_BUILD_TOOLS=ON
-          cmake --build hexagon-build --target llama-server -j4
+            -DLLAMA_BUILD_TOOLS=ON \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build hexagon-build -j4
+          "$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" hexagon-build/bin/llama-server || true
           mkdir -p hexagon-out
           cp hexagon-build/bin/llama-server hexagon-out/libllama_server.so
           # HTP kernel libraries (DSP side), selected at runtime by
@@ -284,7 +294,6 @@ jobs:
           find hexagon-build -name 'libggml-htp-v*.so' -exec cp {} hexagon-out/ \;
           chmod 755 hexagon-out/*
           ls -la hexagon-out/
-          file hexagon-out/libllama_server.so
           test -f hexagon-out/libggml-htp-v73.so
           test -f hexagon-out/libggml-htp-v75.so
           test -f hexagon-out/libggml-htp-v79.so
