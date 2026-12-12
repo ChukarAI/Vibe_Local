@@ -120,7 +120,7 @@ fun reactionNote(emoji: String, assistantText: String): String {
  * The system-prompt paragraph that invites the model to react to the
  * user's message (AI reactions, item 3). Appended to the payload's
  * system message ONLY when the user enabled AI reactions in
- * Settings → Interface → Reactions (default OFF — see below).
+ * Settings → Customization → Reactions (default OFF — see below).
  * The paragraph is the whole mechanism: no keyword guessing, no
  * sentiment analysis, no app-side invention of a reaction.
  *

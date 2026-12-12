@@ -466,7 +466,7 @@ fun ChatScreen(
         }
     }
 
-    // Chat font size (Settings → Appearance): the body size in sp;
+    // Chat font size (Settings → Customization): the body size in sp;
     // everything in the chat scales by the same factor, so the
     // hierarchy keeps its proportions.
     val fontScale = state.chatFontSizeSp / ChatFontSize.MEDIUM.bodySp

@@ -83,7 +83,7 @@ data class MonitorUiState(
      * probe ran and the device reported nothing. GPU *usage* is never
      * shown: Android has no public API for it. */
     val gpuModel: String? = null,
-    /** Temperature display unit (Settings → Interface). The strip
+    /** Temperature display unit (Settings → Customization). The strip
      * shows the bare number in this unit; the System Monitor screen
      * shows the value with its symbol. */
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,

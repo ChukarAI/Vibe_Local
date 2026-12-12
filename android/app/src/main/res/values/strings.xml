@@ -823,7 +823,7 @@
     <string name="settings_archived_hint">Archived chats are hidden from the history list. Restore one to bring it back, or delete it permanently.</string>
     <string name="settings_archived_restore">Restore</string>
     <string name="settings_page_media">Media</string>
-    <string name="settings_page_interface">Appearance</string>
+    <string name="settings_page_interface">Customization</string>
     <string name="settings_page_privacy">Privacy</string>
     <string name="settings_page_shortcuts">Shortcuts</string>
     <string name="settings_page_hardware">Hardware</string>
@@ -896,8 +896,8 @@
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_font_note">Text size follows the system font size.</string>
 
-    <!-- Appearance (accent colour) -->
-    <string name="settings_appearance_title">Appearance</string>
+    <!-- Customization (accent colour) -->
+    <string name="settings_appearance_title">Customization</string>
     <string name="settings_appearance_body">Pick a colour for the app accent and your chat bubbles. It applies right away.</string>
     <string name="settings_chat_theme_title">Chat theme</string>
     <string name="settings_avatar_title">Avatar size</string>
@@ -948,7 +948,7 @@
     <string name="settings_temp_unit_celsius">Celsius (°C)</string>
     <string name="settings_temp_unit_fahrenheit">Fahrenheit (°F)</string>
     <string name="settings_temp_unit_kelvin">Kelvin (K)</string>
-    <string name="settings_interface_reset_title">Reset interface</string>
+    <string name="settings_interface_reset_title">Reset customization</string>
     <string name="settings_interface_reset_body">Restore the default theme (follow system) and display options.</string>
     <string name="settings_interface_reset">Reset to default</string>
     <string name="settings_privacy_body">Models run on-device; nothing is sent to a server unless you enable the LAN worker or point the app at a remote host.</string>

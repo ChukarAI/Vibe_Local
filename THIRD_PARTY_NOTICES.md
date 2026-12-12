@@ -55,7 +55,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Converted icons (121)
+### Converted icons (122)
 
 - `activity`
 - `arrow-down-to-line`
@@ -128,6 +128,7 @@ SOFTWARE.
 - `more-horizontal`
 - `more-vertical`
 - `package`
+- `palette`
 - `panel-left`
 - `paperclip`
 - `pause`

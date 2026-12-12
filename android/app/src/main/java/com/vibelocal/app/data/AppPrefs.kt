@@ -10,9 +10,9 @@ class AppPrefs(context: Context) {
     init {
         // One-time migration (2026-12-12): SILVER (grey/silver)
         // became the default Chat theme; the colour is changed
-        // from within Appearance itself. The old PEACH default was
+        // from within Customization itself. The old PEACH default was
         // never persisted by the app — `accent_color` is written
-        // only by an explicit Appearance pick (or the Interface
+        // only by an explicit Customization pick (or the Customization
         // reset) — so a stored value IS an explicit choice and is
         // never overridden here. Only a never-chosen default (no
         // stored value) is filled in as SILVER, exactly once; the
@@ -146,7 +146,7 @@ class AppPrefs(context: Context) {
         set(value) = sp.edit().putString(KEY_ONBOARDING_STEP, value.takeIf { it == "MODEL" } ?: "WELCOME").apply()
 
     /** Light/dark theme. AUTO (the default) follows the OS — the
-     * reference's default. Switched in Settings → Interface; the
+     * reference's default. Switched in Settings → Customization; the
      * preference is read by MainActivity + VibeLocalTheme, and the
      * activity is recreated when it changes. */
     var themeMode: ThemeMode
@@ -154,9 +154,9 @@ class AppPrefs(context: Context) {
             .getOrDefault(ThemeMode.AUTO)
         set(value) = sp.edit().putString(KEY_THEME_MODE, value.name).apply()
 
-    /** App accent colour (Settings → Interface → Appearance).
+    /** App accent colour (Settings → Customization).
      * SILVER is the default theme (2026-12-12), changed from
-     * within Appearance; the one-time migration in `init` fills
+     * within Customization; the one-time migration in `init` fills
      * in SILVER only when no colour was ever explicitly chosen.
      * Drives the app accent (`primary`) and the user chat bubble
      * (`primaryContainer`); the yellow-bird logo and brand marks
@@ -167,7 +167,7 @@ class AppPrefs(context: Context) {
             .getOrDefault(AccentColor.SILVER)
         set(value) = sp.edit().putString(KEY_ACCENT_COLOR, value.name).apply()
 
-    /** Temperature display unit (Settings → Interface). Celsius is
+    /** Temperature display unit (Settings → Customization). Celsius is
      * the default — the strip shows the bare number ("30" means
      * Celsius); the System Monitor screen shows the value with its
      * unit symbol. */
@@ -221,7 +221,7 @@ class AppPrefs(context: Context) {
 
     /**
      * Size of the assistant avatar next to assistant messages
-     * (Settings → Appearance). HIDDEN removes it entirely.
+     * (Settings → Customization). HIDDEN removes it entirely.
      */
     var avatarSize: AvatarSize
         get() = runCatching {
@@ -230,7 +230,7 @@ class AppPrefs(context: Context) {
         set(value) = sp.edit().putString(KEY_AVATAR_SIZE, value.name).apply()
 
     /**
-     * Chat font size in sp (Settings → Appearance, stepped slider).
+     * Chat font size in sp (Settings → Customization, stepped slider).
      * The body text size; the greeting, headers, code and composer
      * input scale by the same factor.
      */
@@ -273,7 +273,7 @@ class AppPrefs(context: Context) {
         set(value) = sp.edit().putFloat(KEY_CHAT_FONT_SIZE_SP, value).apply()
 
     // ------------------------------------------------------------ reactions
-    // Settings → Interface → Reactions. All variants are display-only:
+    // Settings → Customization → Reactions. All variants are display-only:
     // the stored reaction and the model's note always use the BASE
     // emoji (see core/Reactions.kt) — a tone or heart colour never
     // reaches storage or the model.

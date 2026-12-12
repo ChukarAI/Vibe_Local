@@ -127,13 +127,13 @@ data class ChatUiState(
     /** Read-aloud of new replies (the more menu's toggle; the Voice
      * page owns the same pref — one pref, two places to flip it). */
     val voiceAutoRead: Boolean = false,
-    /** Assistant avatar size (Settings → Appearance). */
+    /** Assistant avatar size (Settings → Customization). */
     val avatarSize: AvatarSize = AvatarSize.MEDIUM,
-    /** Chat font size in sp (Settings → Appearance). */
+    /** Chat font size in sp (Settings → Customization). */
     val chatFontSizeSp: Float = ChatFontSize.MEDIUM.bodySp,
     /** Temperature warning in chat (Settings → General, default ON). */
     val tempWarningEnabled: Boolean = true,
-    /** Temperature display unit (Settings → Interface). */
+    /** Temperature display unit (Settings → Customization). */
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     /** Double-tap an assistant message to like it (default ON). */
     val doubleTapLikeEnabled: Boolean = true,

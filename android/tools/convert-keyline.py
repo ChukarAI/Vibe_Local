@@ -82,7 +82,7 @@ exactly as the spec directs):
   "or" alternatives named in the spec are converted as well, because the
   spec lists both as verified: send + send-horizontal, square + circle-stop,
   list-sort + arrow-up-down.
-The full converted set is ICONS below (121 names: the 108-name spec set,
+The full converted set is ICONS below (122 names: the 108-name spec set,
 + chevron-right added in Wave C Job 2 for settings navigation rows,
 + bluetooth + circuit-board added in Wave J for the System Monitor,
 + menu + volume-x added in the Wave M follow-up for the chat top bar,
@@ -91,7 +91,10 @@ send button and the attachment panel — same Keyline stroke source, same
 style lock — + more-horizontal added in the UI audit round (the drawable
 existed and ChatScreen used it, but the name was never listed here, so
 the inventory count was wrong), + reply added in the same round for the
-swipe-to-reply arrow and the replied-to header, + message-circle added in
+swipe-to-reply arrow and the replied-to header, + palette added in the
+Customization rename round (the paint-palette icon for Settings ->
+Customization, replacing sun-moon there; sun-moon stays for the
+Mode -> System row), + message-circle added in
 the UI fix round for the Temporary chat button — house-drawn in the same
 style lock from the Kimi reference (the Keyline set has no message-circle;
 source lives in android/tools/keyline-source/, convert with --src).
@@ -120,7 +123,7 @@ ICONS = sorted(
     key key-round keyboard list list-filter list-nested list-sort
     loader-circle maximize menu message message-circle message-sparkles message-square
     message-square-plus mic mic-off monitor moon more-horizontal more-vertical package
-    panel-left paperclip pause pen pen-line pin play plug plug-zap plus
+    palette panel-left paperclip pause pen pen-line pin play plug plug-zap plus
     puzzle refresh-cw reply rocket rotate-ccw router scan scan-search search send
     send-horizontal server server-off settings share shield shield-alert
     shield-check sliders-horizontal smartphone sparkles square

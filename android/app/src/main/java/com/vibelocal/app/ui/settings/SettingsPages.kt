@@ -1015,7 +1015,7 @@ fun InterfacePage(
 }
 
 /**
- * Reactions (Settings → Interface). Placed here — not General —
+ * Reactions (Settings → Customization). Placed here — not General —
  * because reactions are chat-surface behaviour, grouped with the
  * other chat appearance settings (font size, theme). One section,
  * five controls:
@@ -1406,7 +1406,7 @@ private fun ThemeOption(
 }
 
 /**
- * Appearance colour picker: one circle per [AccentColor], showing
+ * Customization colour picker: one circle per [AccentColor], showing
  * its bubble colour, in a single row like the Muse app's. The
  * selected circle gets a thin ring in a slightly deeper shade of
  * itself ([AccentColor.ring]) with a gap — no checkmark, like

@@ -3,7 +3,7 @@ package com.vibelocal.app.data
 import androidx.compose.ui.graphics.Color
 
 /**
- * App accent colour (Settings → Interface → Appearance). SILVER is
+ * App accent colour (Settings → Customization). SILVER is
  * the main/default theme (user, 2026-12-12: "set the main theme to
  * silver for now"); PEACH and the rest stay pickable. One accent drives the app accent (`primary`), the
  * user chat bubble (`primaryContainer`), the strip ring arcs and the
@@ -59,7 +59,7 @@ import androidx.compose.ui.graphics.Color
  * [AppPrefs] falls back to SILVER — no crash, no stale accent.
  * When SILVER became the default, only a never-explicitly-chosen
  * default was filled in as SILVER (the old PEACH default was never
- * persisted, so any stored colour is an explicit Appearance
+ * persisted, so any stored colour is an explicit Customization
  * choice and stands) — see [AppPrefs].
  */
 enum class AccentColor(

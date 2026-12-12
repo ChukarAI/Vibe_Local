@@ -66,9 +66,9 @@ data class SettingsUiState(
     /** A folder pick that could not be used (shown under the Models row). */
     val folderError: String? = null,
     val themeMode: ThemeMode = ThemeMode.AUTO,
-    /** App accent colour (Settings → Interface → Appearance). */
+    /** App accent colour (Settings → Customization). */
     val accentColor: AccentColor = AccentColor.SILVER,
-    /** Temperature display unit (Settings → Interface). */
+    /** Temperature display unit (Settings → Customization). */
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     val appVersion: String = "?",
     val attachmentsEnabled: Boolean = true,
@@ -93,11 +93,11 @@ data class SettingsUiState(
     val sttFolderDisplay: String = "",
     /** Temperature warning in chat (Settings → General, default ON). */
     val tempWarningEnabled: Boolean = true,
-    /** Assistant avatar size (Settings → Appearance). */
+    /** Assistant avatar size (Settings → Customization). */
     val avatarSize: AvatarSize = AvatarSize.MEDIUM,
-    /** Chat font size in sp (Settings → Appearance). */
+    /** Chat font size in sp (Settings → Customization). */
     val chatFontSizeSp: Float = ChatFontSize.MEDIUM.bodySp,
-    /** Double-tap a reply to like it (Settings → Interface → Reactions). */
+    /** Double-tap a reply to like it (Settings → Customization → Reactions). */
     val doubleTapLikeEnabled: Boolean = true,
     /** The emoji a double-tap attaches (one of the 7 fixed). */
     val doubleTapEmoji: String = "❤️",
@@ -271,7 +271,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     // ------------------------------------------------------------ reactions
 
-    /** Double-tap to like (Settings → Interface → Reactions). */
+    /** Double-tap to like (Settings → Customization → Reactions). */
     fun setDoubleTapLikeEnabled(value: Boolean) {
         container.prefs.doubleTapLikeEnabled = value
         _state.update { it.copy(doubleTapLikeEnabled = value) }
@@ -326,7 +326,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         _state.update { it.copy(aiReactionsEnabled = value) }
     }
 
-    /** Assistant avatar size (Settings → Appearance). Applies on the
+    /** Assistant avatar size (Settings → Customization). Applies on the
      * next visit to Chat (the chat screen re-reads prefs then). */
     fun setAvatarSize(size: AvatarSize) {
         container.prefs.avatarSize = size
@@ -342,7 +342,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         _state.update { it.copy(chatFontSizeSp = value) }
     }
 
-    /** Font size (Settings → Appearance): persists and updates state. */
+    /** Font size (Settings → Customization): persists and updates state. */
     fun setChatFontSizeSp(value: Float) {
         container.prefs.chatFontSizeSp = value
         _state.update { it.copy(chatFontSizeSp = value) }
@@ -387,7 +387,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         _state.update { it.copy(preloadLastModel = value) }
     }
 
-    /** Theme (Settings → Interface). The caller recreates the activity
+    /** Theme (Settings → Customization). The caller recreates the activity
      * after this returns, so MainActivity re-reads the preference. */
     fun setThemeMode(mode: ThemeMode) {
         container.prefs.themeMode = mode

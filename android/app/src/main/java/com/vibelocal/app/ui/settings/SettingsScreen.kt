@@ -51,7 +51,7 @@ import com.vibelocal.app.ui.theme.hairlineColor
 /**
  * Settings (parity spec §2.5): a landing page plus one sub-page per
  * section, in the reference's grouping — Preferences (general,
- * attachments, interface, shortcuts, hardware), Workspace (assistant,
+ * attachments, customization, shortcuts, hardware), Workspace (assistant,
  * connectors, skills), Engine & network (providers, voice, media,
  * privacy, extensions, local API server, MCP servers, HTTPS proxy,
  * remote LAN). Assistant / Connectors / Skills are the same surfaces
@@ -62,7 +62,7 @@ import com.vibelocal.app.ui.theme.hairlineColor
  * defaults + advanced load params + HF token → Providers; idle +
  * storage + version → General; remote host → Remote LAN; the LAN
  * worker card → Local API server (+ Remote LAN); generation preset →
- * General; show-RAM → Interface.
+ * General; show-RAM → Customization.
  */
 enum class SettingsPage {
     GENERAL, PROVIDERS, ATTACHMENTS, VOICE, MEDIA, INTERFACE, PRIVACY,
@@ -143,7 +143,7 @@ fun SettingsScreen(
                 rows = listOf(
                     LandingRow(R.drawable.ic_keyline_sliders_horizontal, R.string.settings_page_general, onClick = { page = SettingsPage.GENERAL }),
                     LandingRow(R.drawable.ic_keyline_paperclip, R.string.settings_page_attachments, onClick = { page = SettingsPage.ATTACHMENTS }),
-                    LandingRow(R.drawable.ic_keyline_sun_moon, R.string.settings_page_interface, onClick = { page = SettingsPage.INTERFACE }),
+                    LandingRow(R.drawable.ic_keyline_palette, R.string.settings_page_interface, onClick = { page = SettingsPage.INTERFACE }),
                     LandingRow(R.drawable.ic_keyline_keyboard, R.string.settings_page_shortcuts, onClick = { page = SettingsPage.SHORTCUTS }),
                     LandingRow(R.drawable.ic_keyline_cpu, R.string.settings_page_hardware, onClick = { page = SettingsPage.HARDWARE }),
                 ),
