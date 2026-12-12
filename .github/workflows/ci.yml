@@ -203,6 +203,7 @@ jobs:
             -DLLAMA_BUILD_TESTS=OFF \
             -DLLAMA_BUILD_EXAMPLES=ON \
             -DLLAMA_BUILD_SERVER=ON \
+            -DLLAMA_BUILD_TOOLS=ON \
             -DGGML_OPENMP=OFF \
             -G "Unix Makefiles"
           cmake --build bitnet-build --target llama-server -j2
@@ -238,7 +239,7 @@ jobs:
     name: llama-server-hexagon (Snapdragon NPU arm64)
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/snapdragon-toolchain/arm64-android:v0.8
+      image: ghcr.io/snapdragon-toolchain/arm64-android:v0.7
     steps:
       - name: Check out Vibe Local
         uses: actions/checkout@v4
@@ -255,29 +256,27 @@ jobs:
           # The toolchain container has no make (first run: CMake
           # "unable to find a build program corresponding to Unix
           # Makefiles") — pick Ninja if present, else install make.
-          if command -v ninja >/dev/null 2>&1; then GEN=Ninja;
-          elif command -v make >/dev/null 2>&1; then GEN="Unix Makefiles";
-          else apt-get update -qq && apt-get install -y -qq make && GEN="Unix Makefiles"; fi
-          echo "generator: $GEN"
+          # Upstream's documented route is its CMake preset inside
+          # the toolchain container (v0.7 / Hexagon SDK 6.6 matches
+          # the pinned llama.cpp; v0.8's SDK 6.7 hexagon_fun.cmake
+          # breaks configure). Rewrite the preset's hardcoded SDK/
+          # NDK paths to this container's, then override to a
+          # static server-only build like the packaged CPU binary.
+          cp llama-upstream/docs/backend/snapdragon/CMakeUserPresets.json llama-upstream/
+          sed -i "s|/opt/hexagon/[0-9.]*|$HEXAGON_SDK_ROOT|g; s|/opt/android-ndk[^\"]*|$ANDROID_NDK_ROOT|g" llama-upstream/CMakeUserPresets.json
+          cat llama-upstream/CMakeUserPresets.json
           cmake -S llama-upstream -B hexagon-build \
-            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a \
+            --preset arm64-android-snapdragon-release \
             -DANDROID_PLATFORM=android-26 \
             -DANDROID_STL=c++_static \
             -DBUILD_SHARED_LIBS=OFF \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DGGML_HEXAGON=ON \
-            -DHEXAGON_SDK_ROOT="$HEXAGON_SDK_ROOT" \
-            -DHEXAGON_TOOLS_ROOT="$HEXAGON_TOOLS_ROOT" \
+            -DGGML_OPENCL=OFF \
+            -DGGML_VULKAN=OFF \
             -DLLAMA_BUILD_SERVER=ON \
             -DLLAMA_BUILD_TESTS=OFF \
             -DLLAMA_BUILD_EXAMPLES=OFF \
-            -DLLAMA_BUILD_TOOLS=ON \
-            -DGGML_OPENMP=OFF \
-            -DGGML_OPENCL=OFF \
-            -DGGML_VULKAN=OFF \
-            -G "$GEN"
-          cmake --build hexagon-build --target llama-server -j2
+            -DLLAMA_BUILD_TOOLS=ON
+          cmake --build hexagon-build --target llama-server -j4
           mkdir -p hexagon-out
           cp hexagon-build/bin/llama-server hexagon-out/libllama_server.so
           # HTP kernel libraries (DSP side), selected at runtime by
