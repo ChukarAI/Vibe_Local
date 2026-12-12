@@ -128,6 +128,7 @@ import com.vibelocal.app.ui.settings.SettingsScreen
 import com.vibelocal.app.ui.settings.SettingsViewModel
 import com.vibelocal.app.ui.skills.SkillsScreen
 import com.vibelocal.app.ui.skills.SkillsViewModel
+import com.vibelocal.app.ui.theme.VibeSpacing
 import com.vibelocal.app.ui.theme.hairlineColor
 import com.vibelocal.app.ui.theme.kimiDrawerMutedTextColor
 import com.vibelocal.app.ui.theme.kimiDrawerBottomSurfaceColor
@@ -675,11 +676,14 @@ private fun SafetyBanners(container: AppContainer) {
  * ~103–105 px = 46–47 dp tall, 16 dp from the edge, 8 dp apart.
  *
  * ONE spacing system (his margin note): 44 dp row pitch
- * everywhere (47 before the size round); a section break adds 10 dp (54 dp centre-to-centre,
- * Kimi 134 px); 24 dp side padding; 10 dp icon-to-label; 46 dp
- * top row / search pill / discs; stats block 20 dp below the top
- * row and 28 dp above the first menu row (was 12; user asked for
- * more air between the stats and Models, 2026-12-12), ring/icon/label each
+ * everywhere (47 before the size round); a section break adds
+ * 14 dp (58 dp centre-to-centre; breathing-space step
+ * 2026-12-12, was 10/54); 24 dp side padding; 10 dp
+ * icon-to-label; 46 dp top row / search pill / discs; stats
+ * block 24 dp below the top row and 32 dp above the first menu
+ * row (was 20/28, before that 12; user asked for more air
+ * between the stats and Models, then app-wide breathing space,
+ * 2026-12-12), ring/icon/label each
  * in its own space (see StatusCell). Content is ours only — no
  * Upgrade Plan, no invented Kimi rows, no bell.
  * Everything else that used to live here now lives in Settings
@@ -847,16 +851,13 @@ private fun DrawerContent(
             }
             item(key = "status_strip") {
                 // The stats directly below the top row, no divider
-                // (Kimi's drawer has no rules between rows): 20 dp
-                // of air above the rings, and — user, 2026-12-12,
-                // "make the distance between Models and these
-                // stats bigger" — 28 dp below the labels before
-                // the first menu row (was 12 dp; 28 keeps the
-                // rhythm: 20 above the stats, a visibly larger
-                // break before the menu proper).
+                // (Kimi's drawer has no rules between rows): 24 dp
+                // of air above the rings and 32 dp below the labels
+                // before the first menu row (breathing-space step
+                // 2026-12-12; was 20/28, originally 12 below).
                 LiveStatusStrip(
                     state = monitorState,
-                    modifier = Modifier.padding(top = 20.dp, bottom = 28.dp),
+                    modifier = Modifier.padding(top = 24.dp, bottom = 32.dp),
                 )
             }
             // Kimi-style plain rows: icon + label, no card, no
@@ -881,12 +882,12 @@ private fun DrawerContent(
                 // Section header, Kimi "Project" style: grey 13.5 sp Light
                 // Regular label (cap 24–26 px measured), chevron
                 // immediately after it. Spacing system: 44 dp row
-                // pitch + a 10 dp section break = 54 dp centre to
-                // centre (Kimi: 134 px).
+                // pitch + a 14 dp section break = 58 dp centre to
+                // centre (breathing-space step, was 10/54).
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 10.dp)
+                        .padding(top = VibeSpacing.sectionBreak)
                         .height(44.dp)
                         .clickable { projectsExpanded = !projectsExpanded },
                     verticalAlignment = Alignment.CenterVertically,
@@ -967,7 +968,7 @@ private fun DrawerContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 10.dp)
+                        .padding(top = VibeSpacing.sectionBreak)
                         .height(44.dp)
                         .clickable { chatHistoryExpanded = !chatHistoryExpanded },
                     verticalAlignment = Alignment.CenterVertically,
@@ -1070,7 +1071,7 @@ private fun DrawerContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 8.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(

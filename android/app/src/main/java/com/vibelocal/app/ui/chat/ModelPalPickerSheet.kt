@@ -202,10 +202,11 @@ fun ModelPalPickerSheet(
                     .verticalScroll(rememberScrollState())
                     // 24 dp side padding, measured: Kimi's row text
                     // starts at x91 px, card edge x36 px = 24.6 dp.
-                    // Bottom 24 dp: Kimi leaves a large quiet space
-                    // under its last row.
+                    // Top 24 / bottom 28 dp (breathing-space step
+                    // 2026-12-12, was 20/24): Kimi leaves a large
+                    // quiet space under its last row.
                     .padding(horizontal = 24.dp)
-                    .padding(top = 20.dp, bottom = 24.dp),
+                    .padding(top = 24.dp, bottom = 28.dp),
             ) {
                 // No header row (user's note): the card starts
                 // directly with the model rows, like Kimi. Exactly
@@ -555,13 +556,14 @@ private fun ModelPickerRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 11.dp),
+            .padding(vertical = 13.dp),
     ) {
         // Maker mark on our soft silver disc (38 dp, mark 22 dp):
         // the small differentiation from the Atomic-like bare
         // mark the user asked for 2026-12-12. The disc is shorter
-        // than the name+detail column, so the 60 dp row pitch and
-        // the 12 dp gap he approved do not move.
+        // than the name+detail column, so the row pitch (64 dp
+        // after the breathing-space step; 60 before) and the
+        // 12 dp gap he approved do not move.
         makerForModel(maker, modelName)?.let { m ->
             MakerDisc(maker = m, discSize = 38.dp, iconSize = 22.dp)
             Spacer(Modifier.width(12.dp))

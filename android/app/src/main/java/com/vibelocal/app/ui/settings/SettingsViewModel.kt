@@ -334,9 +334,11 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /**
-     * Font size while the slider is being dragged: updates the live
-     * preview (and the in-memory state) without writing prefs on
-     * every tick — [setChatFontSizeSp] persists on release.
+     * Font size while the slider is being dragged: updates the
+     * in-memory state (the slider's label/value) without writing
+     * prefs on every tick — [setChatFontSizeSp] persists on
+     * release. The preview frame's bubbles are empty, so there
+     * is no in-frame size preview to update.
      */
     fun previewChatFontSizeSp(value: Float) {
         _state.update { it.copy(chatFontSizeSp = value) }

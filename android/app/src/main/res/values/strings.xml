@@ -890,7 +890,6 @@
     <string name="settings_search_no_results">No settings match your search.</string>
     <string name="settings_media_unavailable">Image generation is not available on this phone yet. No image engine is installed, so there is nothing to configure here.</string>
     <string name="settings_theme_title">Theme</string>
-    <string name="settings_theme_body">Choose light, dark, or match the OS.</string>
     <string name="settings_theme_system">System</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
@@ -904,7 +903,7 @@
     <string name="settings_avatar_body">Size of the assistant avatar next to replies. Hidden removes it.</string>
     <string name="settings_mode_title">Mode</string>
     <string name="settings_font_size_title">Font size</string>
-    <string name="settings_font_size_body">Chat text and composer input. Drag to a stop — the preview above shows the size.</string>
+    <string name="settings_font_size_body">Chat text and composer input. Drag to a stop — it applies in chat.</string>
     <string name="settings_reactions_title">Reactions</string>
     <string name="settings_reactions_body">React to replies with emoji. The model only learns about a reaction when you send your next message — a reaction alone sends nothing.</string>
     <string name="settings_reactions_double_tap">Double-tap to like</string>

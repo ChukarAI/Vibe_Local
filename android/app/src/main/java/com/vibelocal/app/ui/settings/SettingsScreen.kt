@@ -46,6 +46,7 @@ import com.vibelocal.app.R
 import com.vibelocal.app.data.DataDirManager
 import com.vibelocal.app.ui.common.CircleIconButton
 import com.vibelocal.app.ui.theme.LocalVibeDark
+import com.vibelocal.app.ui.theme.VibeSpacing
 import com.vibelocal.app.ui.theme.hairlineColor
 
 /**
@@ -485,7 +486,7 @@ private fun SettingsSubPage(
             )
             Spacer(Modifier.size(44.dp))
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(VibeSpacing.headerGap))
         Box(modifier = Modifier.weight(1f)) {
             when (page) {
                 SettingsPage.GENERAL -> GeneralPage(state, viewModel)

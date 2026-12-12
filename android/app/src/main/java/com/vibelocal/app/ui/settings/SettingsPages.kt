@@ -5,7 +5,6 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import android.os.StatFs
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,7 +48,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +71,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -87,6 +97,7 @@ import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.VibeDropdownMenu
 import com.vibelocal.app.ui.common.KeyValueRow
 import com.vibelocal.app.ui.common.SectionCard
+import com.vibelocal.app.ui.theme.VibeSpacing
 import com.vibelocal.app.ui.theme.vibeSwitchColors
 import com.vibelocal.app.util.DeviceProfile
 import kotlin.math.roundToInt
@@ -109,7 +120,7 @@ fun GeneralPage(state: SettingsUiState, viewModel: SettingsViewModel) {
     var showReset by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
-    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(VibeSpacing.sectionGap)) {
         item {
             SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_general_version)) {
                 KeyValueRow(
@@ -265,7 +276,7 @@ fun ProvidersPage(
     viewModel: SettingsViewModel,
     onOpenDetail: () -> Unit = {},
 ) {
-    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(VibeSpacing.sectionGap)) {
         item {
             // No card title here: the SettingsRow inside already carries
             // the provider name, and repeating it as the card title was
@@ -539,7 +550,7 @@ fun ProvidersPage(
  */
 @Composable
 fun ProviderDetailPage(state: SettingsUiState) {
-    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(VibeSpacing.sectionGap)) {
         item {
             // No card title here: the sub-page scaffold already shows
             // "llama.cpp (built in)" above, and repeating it as the
@@ -587,7 +598,7 @@ fun ProviderDetailPage(state: SettingsUiState) {
 
 @Composable
 fun AttachmentsPage(state: SettingsUiState, viewModel: SettingsViewModel) {
-    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(VibeSpacing.sectionGap)) {
         item {
             SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_page_attachments)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -641,7 +652,7 @@ fun VoicePage(state: SettingsUiState, viewModel: SettingsViewModel) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(VibeSpacing.sectionGap),
     ) {
         item {
             SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_voice_engine_title)) {
@@ -802,7 +813,7 @@ private fun VoiceModelRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onSelect)
-            .padding(vertical = 6.dp),
+            .padding(vertical = VibeSpacing.rowVertical),
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(text = name, style = MaterialTheme.typography.bodyLarge)
@@ -836,14 +847,17 @@ fun InterfacePage(
     onOpenVoice: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(VibeSpacing.sectionGap)) {
         // Live preview: a miniature phone showing a chat in the
-        // selected theme colour and font size — bubbles only, no
-        // model pill, no avatar (there is no avatar anywhere in
-        // the app any more). It uses the real theme tokens, so it
-        // updates live when the user taps a colour or drags the
-        // font slider. (The Mode card applies after the restart
-        // it asks for.)
+        // selected theme colour — empty bubbles only, no text,
+        // no model pill, no avatar (there is no avatar anywhere
+        // in the app any more). It uses the real theme tokens, so
+        // it recolours live when the user taps a colour. The
+        // bubbles carry no text (user's instruction, like the
+        // Muse reference), so the Font size slider below has no
+        // size preview in the frame — its label/value is the
+        // feedback while dragging. (The Mode card applies after
+        // the restart it asks for.)
         item {
             AppearancePreview(state = state)
         }
@@ -880,12 +894,10 @@ fun InterfacePage(
             }
         }
         item {
+            // Mode: header + options only — no descriptive
+            // subtitle (user, 2026-12-12: remove the
+            // "choose light..." text).
             SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_mode_title)) {
-                Text(
-                    text = stringResource(R.string.settings_theme_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 ThemeOption(
                     iconRes = R.drawable.ic_keyline_sun_moon,
                     label = stringResource(R.string.settings_theme_system),
@@ -1216,35 +1228,77 @@ private fun ReactionChoiceChip(
  * 6 dp apart) — but with NO mascot and no name label, by the
  * user's instruction. Inside, the reference's bubble arrangement:
  * grey assistant, accent user, grey pill, accent pill, and a grey
- * bubble cut off at the frame's bottom edge. Ours carry sample
- * text (the reference's are blank) so the Font size slider below
- * previews live at 75% of the chosen size; the frame outline and
- * user bubbles recolour live with the Chat theme. Without the
- * mascot zone the frame is 210 dp tall instead of the reference's
- * 228 dp visible height, so the bottom bubble still cuts at
- * ~32 dp. Real theme tokens throughout (assistant
- * surfaceContainerHigh, user primaryContainer = the accent
- * bubble), so what the user sees is what the chat will look like.
+ * bubble cut off at the frame's bottom edge. The bubbles are
+ * EMPTY, like the reference (user, 2026-12-12: remove the texts
+ * from inside it, fade its bottom too, no bottom border) — so
+ * the Font size slider below no longer previews size in the
+ * frame; its label/value updates live instead. The outline is
+ * drawn on the top and sides ONLY (no bottom border segment),
+ * and the whole frame — outline, background and bubbles — fades
+ * out over its bottom 60 dp via an alpha mask, so the side
+ * lines dissolve instead of ending in a hard cut. The frame
+ * outline and user bubbles recolour live with the Chat theme.
+ * Without the mascot zone the frame is 210 dp tall instead of
+ * the reference's 228 dp visible height, so the bottom bubble
+ * still cuts at ~32 dp (inside the fade). Real theme tokens
+ * throughout (assistant surfaceContainerHigh, user
+ * primaryContainer = the accent bubble), so what the user sees
+ * is what the chat will look like.
  */
 @Composable
 private fun AppearancePreview(state: SettingsUiState) {
-    // The preview is a miniature: text at 75% of the chosen size.
-    val fontScale = state.chatFontSizeSp / ChatFontSize.MEDIUM.bodySp * 0.75f
     val frameShape = RoundedCornerShape(
         topStart = 30.dp,
         topEnd = 30.dp,
         bottomStart = 0.dp,
         bottomEnd = 0.dp,
     )
+    // ring, not bubble: the SILVER bubble (#D9DDE2) is
+    // near-invisible as an outline on the light page; the ring
+    // is the same colour a shade deeper.
+    val ring = state.accentColor.ring
+    val frameSurface = MaterialTheme.colorScheme.surface
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Surface(
-            shape = frameShape,
-            color = MaterialTheme.colorScheme.surface,
-            // ring, not bubble: the SILVER bubble (#D9DDE2) is
-            // near-invisible as an outline on the light page;
-            // the ring is the same colour a shade deeper.
-            border = BorderStroke(2.5.dp, state.accentColor.ring),
-            modifier = Modifier.width(190.dp).height(210.dp),
+        Box(
+            modifier = Modifier
+                .width(190.dp)
+                .height(210.dp)
+                .previewBottomFade(60.dp)
+                .background(frameSurface, frameShape)
+                .drawBehind {
+                    // Top + sides only — deliberately NO bottom
+                    // segment. Inset by half the stroke so the
+                    // line sits inside the frame bounds; the
+                    // corner arcs keep the outer radius at 30 dp.
+                    val stroke = 2.5.dp.toPx()
+                    val inset = stroke / 2f
+                    val corner = 30.dp.toPx()
+                    val arc = corner - inset
+                    val path = Path().apply {
+                        moveTo(inset, size.height)
+                        lineTo(inset, corner)
+                        arcTo(
+                            rect = Rect(inset, inset, inset + 2f * arc, inset + 2f * arc),
+                            startAngleDegrees = 180f,
+                            sweepAngleDegrees = 90f,
+                            forceMoveTo = false,
+                        )
+                        lineTo(size.width - corner, inset)
+                        arcTo(
+                            rect = Rect(
+                                size.width - inset - 2f * arc,
+                                inset,
+                                size.width - inset,
+                                inset + 2f * arc,
+                            ),
+                            startAngleDegrees = 270f,
+                            sweepAngleDegrees = 90f,
+                            forceMoveTo = false,
+                        )
+                        lineTo(size.width - inset, size.height)
+                    }
+                    drawPath(path = path, color = ring, style = Stroke(width = stroke))
+                },
         ) {
             Column(
                 modifier = Modifier
@@ -1253,51 +1307,41 @@ private fun AppearancePreview(state: SettingsUiState) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 PreviewBubble(
-                    text = "Hey there! How can I help you today?",
                     width = 163.dp,
                     height = 59.dp,
                     radius = 16.dp,
                     accent = false,
-                    fontScale = fontScale,
                     modifier = Modifier.align(Alignment.Start),
                 )
                 PreviewBubble(
-                    text = "Tell me a joke",
                     width = 134.dp,
                     height = 42.dp,
                     radius = 16.dp,
                     accent = true,
-                    fontScale = fontScale,
                     modifier = Modifier.align(Alignment.End),
                 )
                 PreviewBubble(
-                    text = "Sure \u2014 here is one:",
                     width = 147.dp,
                     height = 21.dp,
                     radius = 11.dp,
                     accent = false,
-                    fontScale = fontScale,
                     modifier = Modifier.align(Alignment.Start),
                 )
                 PreviewBubble(
-                    text = "Ha, nice one",
                     width = 131.dp,
                     height = 20.dp,
                     radius = 10.dp,
                     accent = true,
-                    fontScale = fontScale,
                     modifier = Modifier.align(Alignment.End),
                 )
                 // Cut off by the frame's bottom edge, like the
-                // reference: taller than the space left (32 dp).
+                // reference: taller than the space left (32 dp),
+                // and dissolving into the bottom fade.
                 PreviewBubble(
-                    text = "Want another one?",
                     width = 163.dp,
                     height = 64.dp,
                     radius = 16.dp,
                     accent = false,
-                    fontScale = fontScale,
-                    alignTop = true,
                     modifier = Modifier.align(Alignment.Start),
                 )
             }
@@ -1305,55 +1349,54 @@ private fun AppearancePreview(state: SettingsUiState) {
     }
 }
 
-/** One fixed-size sample bubble in the [AppearancePreview] frame. */
+/**
+ * Fades the bottom [fadeHeight] of the preview frame to fully
+ * transparent — outline, frame background and bubbles together —
+ * with an alpha mask drawn into an offscreen layer (the same
+ * pattern as the chat list's fading edges), so it dissolves into
+ * whatever page background sits behind it in either theme
+ * instead of ending in a hard cut or a bottom border line.
+ */
+private fun Modifier.previewBottomFade(fadeHeight: Dp): Modifier = drawWithContent {
+    val fadePx = fadeHeight.toPx()
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(Rect(0f, 0f, size.width, size.height), Paint())
+        drawContent()
+        drawRect(
+            brush = Brush.verticalGradient(
+                0f to Color.Black,
+                1f to Color.Transparent,
+                startY = size.height - fadePx,
+                endY = size.height,
+            ),
+            blendMode = BlendMode.DstIn,
+        )
+        canvas.restore()
+    }
+}
+
+/** One fixed-size EMPTY bubble in the [AppearancePreview] frame. */
 @Composable
 private fun PreviewBubble(
-    text: String,
-    width: androidx.compose.ui.unit.Dp,
-    height: androidx.compose.ui.unit.Dp,
-    radius: androidx.compose.ui.unit.Dp,
+    width: Dp,
+    height: Dp,
+    radius: Dp,
     accent: Boolean,
-    fontScale: Float,
-    alignTop: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        shape = RoundedCornerShape(radius),
-        color = if (accent) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        modifier = modifier.width(width).height(height),
-    ) {
-        Box(
-            // The cut-off bottom bubble top-aligns its text so it
-            // stays visible above the frame's bottom edge.
-            contentAlignment = if (alignTop) Alignment.TopStart else Alignment.CenterStart,
-            modifier = Modifier.padding(
-                start = 10.dp,
-                end = 10.dp,
-                top = if (alignTop) 8.dp else 2.dp,
-                bottom = 2.dp,
-            ),
-        ) {
-            val base = MaterialTheme.typography.bodyMedium
-            Text(
-                text = text,
-                style = base.copy(
-                    fontSize = base.fontSize * fontScale,
-                    lineHeight = base.fontSize * fontScale * 1.35f,
-                ),
-                color = if (accent) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
+    Box(
+        modifier = modifier
+            .width(width)
+            .height(height)
+            .clip(RoundedCornerShape(radius))
+            .background(
+                if (accent) {
+                    MaterialTheme.colorScheme.primaryContainer
                 } else {
-                    MaterialTheme.colorScheme.onSurface
+                    MaterialTheme.colorScheme.surfaceContainerHigh
                 },
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+            ),
+    )
 }
 
 /** A label + radio row with no icon (reactions order). */
@@ -1368,7 +1411,7 @@ private fun OptionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onSelect)
-            .padding(vertical = 6.dp),
+            .padding(vertical = VibeSpacing.rowVertical),
     ) {
         Text(
             text = label,
@@ -1382,8 +1425,10 @@ private fun OptionRow(
  * Font size as a horizontal bar with five named stops (XS / S / M /
  * L / XL). The thumb snaps to the nearest stop; the current size
  * name is shown above the bar, and the stops are labelled below it.
- * Dragging previews live (the preview above moves with it); the
- * value is persisted when the thumb is released.
+ * Dragging updates the label/value above the bar live (the
+ * preview frame's bubbles are empty, so it cannot show the
+ * size); the value is persisted when the thumb is released and
+ * applies to chat text and the composer input.
  */
 @Composable
 private fun FontSizeSlider(
@@ -1453,7 +1498,7 @@ private fun ThemeOption(
                 onClick = onSelect,
                 role = Role.RadioButton,
             )
-            .padding(vertical = 6.dp),
+            .padding(vertical = VibeSpacing.rowVertical),
     ) {
         Icon(
             painter = painterResource(iconRes),
@@ -1800,7 +1845,7 @@ fun HttpsProxyPage(state: SettingsUiState, viewModel: SettingsViewModel) {
 
 @Composable
 fun RemoteLanPage(state: SettingsUiState, viewModel: SettingsViewModel) {
-    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(VibeSpacing.sectionGap)) {
         item {
             SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_remote_title)) {
                 var host by remember(state.remoteHost) { mutableStateOf(state.remoteHost) }
@@ -1876,7 +1921,7 @@ fun ArchivedChatsPage(
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(VibeSpacing.sectionGap),
     ) {
         if (chatState.archivedSessions.isEmpty()) {
             item {

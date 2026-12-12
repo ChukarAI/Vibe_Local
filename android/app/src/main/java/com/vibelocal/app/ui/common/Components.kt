@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.vibelocal.app.R
+import com.vibelocal.app.ui.theme.VibeSpacing
 import com.vibelocal.app.ui.theme.kimiDividerColor
 import com.vibelocal.app.ui.theme.kimiSoftShadow
 import com.vibelocal.app.ui.theme.statusWarningColor
@@ -85,8 +86,8 @@ fun SectionCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(VibeSpacing.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(VibeSpacing.cardContentGap),
         ) {
             if (title != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

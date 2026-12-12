@@ -86,6 +86,7 @@ import com.vibelocal.app.ui.common.ExternalLinkRow
 import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.ui.onboarding.MOBILE_CATALOG_ANDROID
 import com.vibelocal.app.ui.onboarding.MobileCatalogEntry
+import com.vibelocal.app.ui.theme.VibeSpacing
 import com.vibelocal.app.ui.theme.hairlineColor
 import com.vibelocal.app.ui.theme.kimiMutedTextColor
 import com.vibelocal.app.ui.theme.kimiSoftShadow
@@ -225,7 +226,7 @@ fun HubScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(VibeSpacing.sectionGap),
     ) {
         item {
             Row(
@@ -323,7 +324,7 @@ fun HubScreen(
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 10.dp),
+                        modifier = Modifier.padding(top = 12.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.hub_fit_only),
@@ -1377,7 +1378,7 @@ private fun CatalogCard(
             .fillMaxWidth()
             .then(kimiSoftShadow(RoundedCornerShape(20.dp), 10.dp, strength = 0.6f)),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(VibeSpacing.cardPadding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Maker mark on our soft silver disc (40 dp,
                 // mark 24 dp) — same signature as the picker.

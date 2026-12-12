@@ -662,10 +662,11 @@ fun ChatScreen(
                         fadeTop = listState.canScrollBackward,
                         fadeBottom = listState.canScrollForward,
                     ),
-                // In-group gap is 2 dp; the 6 dp bottom padding on a
-                // group-ending bubble (below) restores the 8 dp gap
-                // between groups and before the composer.
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                // In-group gap is 3 dp; the 9 dp bottom padding on a
+                // group-ending bubble (below) restores the 12 dp gap
+                // between groups and before the composer
+                // (breathing-space step, 2026-12-12; was 2/6/8).
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 if (state.messages.isEmpty()) {
                     // Home empty state: the centered greeting fills the list
@@ -703,7 +704,7 @@ fun ChatScreen(
                         avatarSize = state.avatarSize,
                         fontScale = fontScale,
                         groupPosition = groupPosition,
-                        modifier = Modifier.padding(bottom = if (nextSame) 0.dp else 6.dp),
+                        modifier = Modifier.padding(bottom = if (nextSame) 0.dp else 9.dp),
                         showDetails = expandedDetailIndex == index,
                         onToggleDetails = {
                             expandedDetailIndex = if (expandedDetailIndex == index) null else index

@@ -31,6 +31,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.vibelocal.app.ui.theme.VibeSpacing
 import com.vibelocal.app.R
 
 /** A settings-landing row: stroke icon, title, optional subtitle, chevron. */
@@ -47,7 +48,7 @@ fun SettingsRow(
             .fillMaxWidth()
             .heightIn(min = 44.dp)
             .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -90,7 +91,7 @@ fun SettingsGroupLabel(text: String, modifier: Modifier = Modifier) {
         text = text,
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(top = 10.dp, bottom = 4.dp),
+        modifier = modifier.padding(top = 14.dp, bottom = 6.dp),
     )
 }
 
@@ -114,7 +115,7 @@ fun SettingsGroupCard(
         shadowElevation = 2.dp,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = VibeSpacing.cardPadding, vertical = 6.dp),
             content = content,
         )
     }
