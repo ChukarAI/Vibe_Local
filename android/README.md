@@ -190,26 +190,41 @@ This drops `libvibe_local_jni.so` into
 `android/app/src/main/jniLibs/{arm64-v8a,armeabi-v7a}/`, which the Gradle build
 packages automatically.
 
-### bitnet.cpp sidecar binary (packaging contract)
+### bitnet.cpp sidecar binary (second engine)
 
-`bitnet.cpp` is **not** linked into the JNI library — it runs as a
-separate sidecar executable, the same process-isolation pattern as
-`llama-server` on desktop (linking it in would collide with llama.cpp's
-`ggml_*` symbols). On Android ARM64 the executable is packaged as a
-shared library so the APK loader accepts it:
+`bitnet.cpp` (microsoft/BitNet, MIT) is the second real engine. It is
+**not** linked into the JNI library — it runs as a separate sidecar
+executable, the same process-isolation pattern as `llama-server`
+(linking it in would collide with llama.cpp's `ggml_*` symbols). Its
+server speaks the same OpenAI-compatible API (`/health`,
+`/v1/chat/completions`), so the supervisor spawns/health-checks/proxies
+it exactly like llama-server and reports `engine: "bitnet-server"`.
 
-- Build `bitnet-server` for `aarch64-linux-android` (NDK r27) and copy
-  it to `android/app/src/main/jniLibs/arm64-v8a/libbitnet_server.so`.
-- At runtime the app executes it from its `nativeLibraryDir`
-  (`context.applicationInfo.nativeLibraryDir + "/libbitnet_server.so"`).
-  The file needs the executable bit; if the app cannot execute it, the
-  engine reports the bitnet backend as unavailable — it never falls
-  back to running a ternary model on llama-server.
-- The Rust side resolves it via `BitnetBackend::resolve_server_path`
-  (engine crate, `backend-bitnet` feature): `VIBE_BITNET_SERVER` env
-  first, then `nativeLibraryDir/libbitnet_server.so` (path supplied by
-  the JNI layer), then `bitnet-server` on `PATH`. Spawning, health
-  checks and the chat proxy are not wired yet (Phase-1 scaffolding).
+- **Pinned upstream:** microsoft/BitNet commit
+  `0b341e582afbf9e1011f24744b554c96a3477eb5` (main, 2026-12-12);
+  its `3rdparty/llama.cpp` submodule is the isHuangXin fork at
+  `390c307752ab78fd8189f359d6954c9ba1be74af`.
+- **Build:** the `bitnet-server-android` CI job builds it with NDK
+  r27c, `arm64-v8a`, `android-26`, `c++_static`, static, Release,
+  I2_S kernels (`BITNET_ARM_TL1=OFF` — I2_S runs on every ARM64 CPU;
+  TL1 needs model-shape codegen and is a follow-up), strips it, and
+  uploads `libbitnet_server.so`. Commit that artifact into
+  `android/app/src/main/jniLibs/arm64-v8a/` (mode 755) like
+  `libllama_server.so`. **Until that binary is committed, BitNet
+  models fail at load with an honest "binary not found" error** —
+  they never fall back to llama-server or micro-eval.
+- **Routing** (`crate::bitnet::route_backend`): GGUF architecture
+  `bitnet`, or bitnet.cpp file conventions (`ggml-model-i2_s.gguf`,
+  `*-tl1.gguf`, `BitNet-b1.58-*`) go to bitnet.cpp. Everything else
+  stays on llama.cpp — including ternary TQ1_0/TQ2_0 and Bonsai
+  Q1_0/Q2_0 files, which are llama.cpp packings bitnet.cpp cannot
+  read.
+- **Resolution** (`crate::bitnet::resolve_server_path`, mirrors
+  llama): explicit path > `VIBE_BITNET_SERVER` env > packaged
+  `nativeLibraryDir/libbitnet_server.so` > `bitnet-server` on `PATH`.
+- **Limits:** no vision/draft/embedding loads on bitnet.cpp (honest
+  load error), CPU-only. On-device BitNet inference is unverified
+  until the packaged binary boots on a phone.
 
 ### Graceful fallback (no native lib)
 

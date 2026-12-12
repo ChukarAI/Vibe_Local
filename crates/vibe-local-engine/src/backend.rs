@@ -19,9 +19,10 @@ use vibe_local_core::quant::QuantFormat;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BackendKind {
-    /// External `llama-server` (llama.cpp). The only fully wired backend.
+    /// External `llama-server` (llama.cpp).
     Llama,
     /// External `bitnet.cpp` sidecar binary (BitNet b1.58, CPU ternary).
+    /// Fully wired: supervisor spawns it like llama-server.
     Bitnet,
     /// SDT (Surgical Dual-Ternary) kernel — stub only until Phase 2.
     Sdt,
@@ -112,9 +113,13 @@ pub trait InferenceBackend {
     fn describe(&self) -> String;
 }
 
-/// Whether the bitnet.cpp backend was compiled in (`backend-bitnet`).
+/// Whether the bitnet.cpp backend was compiled in. Always true now:
+/// bitnet.cpp is the second real engine, wired unconditionally (the
+/// old `backend-bitnet` feature remains as a no-op for compatibility).
+/// Whether it can RUN still depends on the sidecar binary being
+/// present — see `crate::bitnet::resolve_server_path`.
 pub fn bitnet_compiled() -> bool {
-    cfg!(feature = "backend-bitnet")
+    true
 }
 
 /// Whether the SDT stub backend was compiled in

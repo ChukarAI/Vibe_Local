@@ -154,3 +154,68 @@ jobs:
           name: vibe-local-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  # bitnet.cpp sidecar (second engine): builds microsoft/BitNet's
+  # llama-server for Android arm64-v8a and uploads it as
+  # libbitnet_server.so. The artifact is committed into
+  # android/app/src/main/jniLibs/arm64-v8a/ by hand (like
+  # libllama_server.so) after a green run; until then BitNet models
+  # fail honestly at load ("binary not found"), never fall back.
+  # I2_S kernels (BITNET_ARM_TL1=OFF): I2_S runs on every ARM64 CPU;
+  # TL1 needs model-shape-specific codegen headers and is a follow-up.
+  bitnet-server-android:
+    name: bitnet-server-android (bitnet.cpp arm64)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Vibe Local
+        uses: actions/checkout@v4
+
+      - name: Check out microsoft/BitNet (pinned)
+        uses: actions/checkout@v4
+        with:
+          repository: microsoft/BitNet
+          ref: 0b341e582afbf9e1011f24744b554c96a3477eb5
+          path: bitnet-upstream
+          submodules: recursive
+
+      - name: Install Android NDK r27
+        run: |
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          export PATH="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin:$PATH"
+          yes | sdkmanager --licenses > /dev/null
+          yes | sdkmanager "ndk;27.2.12479018"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Build bitnet.cpp server (arm64-v8a, I2_S, static)
+        run: |
+          cmake -S bitnet-upstream -B bitnet-build \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DANDROID_STL=c++_static \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBITNET_ARM_TL1=OFF \
+            -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DGGML_OPENMP=OFF \
+            -G "Unix Makefiles"
+          cmake --build bitnet-build --target llama-server -j2
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" \
+            bitnet-build/bin/llama-server
+          mkdir -p bitnet-out
+          cp bitnet-build/bin/llama-server bitnet-out/libbitnet_server.so
+          chmod 755 bitnet-out/libbitnet_server.so
+          file bitnet-out/libbitnet_server.so
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" \
+            -h bitnet-out/libbitnet_server.so | grep -i machine
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" \
+            -d bitnet-out/libbitnet_server.so | grep NEEDED || true
+          ls -la bitnet-out/
+
+      - name: Upload libbitnet_server.so
+        uses: actions/upload-artifact@v4
+        with:
+          name: libbitnet-server-android-arm64
+          path: bitnet-out/libbitnet_server.so
+          if-no-files-found: error

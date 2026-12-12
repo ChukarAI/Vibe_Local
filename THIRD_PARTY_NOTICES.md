@@ -303,3 +303,36 @@ owner; no endorsement is implied. Fetched 2026-12-12:
 - Google — Google's official multicolour "G" from Google's own
   branding CDN (gstatic.com, googleg_standard_color_128dp),
   resized to 96 px PNG.
+
+## bitnet.cpp (microsoft/BitNet)
+
+The bitnet.cpp sidecar server (`libbitnet_server.so`, built by the
+`bitnet-server-android` CI job) is built from microsoft/BitNet at
+commit `0b341e582afbf9e1011f24744b554c96a3477eb5`, including its
+`3rdparty/llama.cpp` submodule (isHuangXin/llama.cpp fork at
+`390c307752ab78fd8189f359d6954c9ba1be74af`). BitNet is distributed
+under the MIT License:
+
+```
+MIT License
+
+Copyright (c) Microsoft Corporation.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

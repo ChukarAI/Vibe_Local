@@ -63,10 +63,11 @@ pub struct LoadRequest {
     /// loads never set it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pooling: Option<String>,
-    /// Which runtime serves this model. `None` (default) = the legacy
-    /// llama-server path. Any non-`Llama` kind is rejected by `load_model`
-    /// until that backend's execution is wired: the supervisor only knows
-    /// how to spawn llama-server.
+    /// Which runtime serves this model. `None` (default) = auto-route
+    /// from the GGUF (BitNet models to bitnet.cpp, everything else to
+    /// llama.cpp — see `crate::bitnet::route_backend`). An explicit
+    /// `Bitnet`/`Llama` forces that engine; other kinds are rejected
+    /// honestly until their execution is wired.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backend_kind: Option<BackendKind>,
     /// Prompt batch size (`--batch-size`, 1..=4096). None = llama-server
@@ -761,6 +762,10 @@ enum EngineCommand {
 
 pub struct EngineConfig {
     pub llama_server_path: Option<PathBuf>,
+    /// Explicit bitnet.cpp sidecar path. Resolution mirrors llama:
+    /// explicit > `VIBE_BITNET_SERVER` env > packaged
+    /// `nativeLibraryDir/libbitnet_server.so` > `PATH`.
+    pub bitnet_server_path: Option<PathBuf>,
     /// Android app's `nativeLibraryDir` (None on desktop). When set, the
     /// packaged `libllama_server.so` is the Android default: explicit path
     /// and `VIBE_LLAMA_SERVER` still win, but the packaged binary is
@@ -775,6 +780,7 @@ impl Default for EngineConfig {
     fn default() -> Self {
         Self {
             llama_server_path: None,
+            bitnet_server_path: None,
             android_lib_dir: None,
             internal_port: DEFAULT_INTERNAL_PORT,
             idle_secs: DEFAULT_IDLE_SECS,
@@ -792,7 +798,7 @@ pub struct Engine {
 struct LoadedModel {
     req: LoadRequest,
     child: Option<Child>,
-    /// "llama-server" or "builtin-microeval"
+    /// "llama-server", "bitnet-server" or "builtin-microeval"
     engine: String,
     last_activity: Instant,
 }
@@ -1328,21 +1334,26 @@ fn load_model(
 ) -> anyhow::Result<LoadedModel> {
     // Fail fast on a bad advanced parameter before touching the disk.
     req.validate()?;
-    // The supervisor only spawns llama-server. A non-Llama backend kind
-    // is a configuration error here, not a fallback to llama-server:
-    // silently serving an SDT/bitnet/NPU model on the wrong runtime would
-    // produce wrong results.
+    // SDT/NPU kinds are a configuration error here, not a fallback:
+    // silently serving a model on the wrong runtime would produce
+    // wrong results. Llama and Bitnet are both real sidecar engines.
     if let Some(kind) = &req.backend_kind
-        && *kind != BackendKind::Llama
+        && !matches!(kind, BackendKind::Llama | BackendKind::Bitnet)
     {
         anyhow::bail!(
-            "backend {kind} is not served by llama-server; its execution is not wired yet"
+            "backend {kind} execution is not wired yet; only llama.cpp and bitnet.cpp serve models"
         );
     }
     let path = PathBuf::from(&req.path);
     anyhow::ensure!(path.is_file(), "model file not found: {}", req.path);
     // Validate the GGUF header before committing to a load.
     let info = vibe_local_core::gguf::parse_file(&path)?;
+    // Auto-route when the caller did not force an engine: BitNet
+    // models to bitnet.cpp, everything else (incl. ternary TQ/Bonsai
+    // llama.cpp packings) to llama.cpp.
+    let kind = req
+        .backend_kind
+        .unwrap_or_else(|| crate::bitnet::route_backend(&info, &path));
     let mut req = req.clone();
     if req.ctx == 0 {
         req.ctx = auto_context(
@@ -1363,6 +1374,10 @@ fn load_model(
         vibe_local_core::gguf::parse_file(&mmproj_path)?;
     }
     let _ = micro.ingest(&info.architecture);
+
+    if kind == BackendKind::Bitnet {
+        return load_bitnet_model(req, config);
+    }
 
     let Some(binary) = find_llama_server(
         config.llama_server_path.as_ref(),
@@ -1430,6 +1445,73 @@ fn load_model(
         req,
         child: Some(child),
         engine: "llama-server".into(),
+        last_activity: Instant::now(),
+    })
+}
+
+/// Load a BitNet model on the bitnet.cpp sidecar. Same spawn/health
+/// pattern as llama-server (bitnet.cpp's server speaks the same
+/// OpenAI-compatible API), with honest failure: no binary, an
+/// unsupported request shape, or an unhealthy server is a load
+/// error — never a fallback to llama-server or micro-eval.
+fn load_bitnet_model(mut req: LoadRequest, config: &EngineConfig) -> anyhow::Result<LoadedModel> {
+    if req.mmproj_path.is_some() || req.draft_model_path.is_some() || req.embedding {
+        anyhow::bail!(
+            "bitnet.cpp does not serve vision/draft/embedding loads;              load this model on llama.cpp instead"
+        );
+    }
+    let Some(binary) = crate::bitnet::resolve_server_path(
+        config.bitnet_server_path.as_ref(),
+        config.android_lib_dir.as_deref(),
+    ) else {
+        anyhow::bail!(
+            "bitnet.cpp server binary not found: this is a BitNet model and              only bitnet.cpp can serve it. Set {}, put {} on PATH, or use              an APK with the packaged {}",
+            crate::bitnet::BITNET_SERVER_ENV,
+            crate::bitnet::BITNET_SERVER_BIN,
+            crate::bitnet::BITNET_SERVER_ANDROID_LIB
+        );
+    };
+    #[cfg(unix)]
+    ensure_executable(&binary);
+    let mut cmd = Command::new(&binary);
+    for arg in crate::bitnet::server_args(&req.path, config.internal_port, req.ctx, req.n_threads) {
+        cmd.arg(arg);
+    }
+    cmd.stdout(Stdio::null()).stderr(Stdio::null());
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| anyhow::anyhow!("failed to spawn bitnet.cpp server: {e}"))?;
+    let health_url = format!("http://127.0.0.1:{}/health", config.internal_port);
+    let deadline = Instant::now() + Duration::from_secs(150);
+    let agent = ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(3))
+        .build();
+    let mut healthy = false;
+    while Instant::now() < deadline {
+        if let Some(status) = child.try_wait().ok().flatten() {
+            anyhow::bail!("bitnet.cpp server exited during load (status {status})");
+        }
+        if let Ok(resp) = agent.get(&health_url).call()
+            && resp.status() == 200
+        {
+            healthy = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    if !healthy {
+        let _ = child.kill();
+        let _ = child.wait();
+        anyhow::bail!("bitnet.cpp server did not become healthy within 150s");
+    }
+    // Status/chat surfaces read `backend` + `engine`: name the real
+    // engine so Settings/System Monitor show bitnet, not llama.
+    req.backend = "bitnet".into();
+    req.backend_kind = Some(BackendKind::Bitnet);
+    Ok(LoadedModel {
+        req,
+        child: Some(child),
+        engine: "bitnet-server".into(),
         last_activity: Instant::now(),
     })
 }
@@ -1502,7 +1584,7 @@ fn chat_with(
 ) -> anyhow::Result<ChatReply> {
     let start = Instant::now();
     // (reply text, completion tokens, prompt tokens, prompt tok/s).
-    let (text, tokens, prompt_tokens, prompt_speed) = if model.engine == "llama-server" {
+    let (text, tokens, prompt_tokens, prompt_speed) = if model.engine != "builtin-microeval" {
         let url = format!("http://127.0.0.1:{port}/v1/chat/completions");
         // The model id for the Gemma 4 QAT overlay is the file stem of
         // the loaded model (e.g. `gemma-4-4b-it-qat-Q4_0`); the full
@@ -1574,7 +1656,7 @@ fn probe(
     micro: &MicroEval,
     port: u16,
 ) -> anyhow::Result<ProbeOutcome> {
-    if model.engine == "llama-server" {
+    if model.engine != "builtin-microeval" {
         let url = format!("http://127.0.0.1:{port}/completion");
         let body = serde_json::json!({
             "prompt": prompt,
@@ -1670,6 +1752,9 @@ fn probe(
 }
 
 fn embed_with(model: &LoadedModel, inputs: &[String], port: u16) -> anyhow::Result<EmbeddingReply> {
+    if model.engine == "bitnet-server" {
+        anyhow::bail!("embeddings are not served by bitnet.cpp; load the model on llama.cpp");
+    }
     let prompt_tokens: usize = inputs.iter().map(|t| tokenize(t).len()).sum();
     let vectors = if model.engine == "llama-server" {
         let url = format!("http://127.0.0.1:{port}/v1/embeddings");
@@ -1779,6 +1864,7 @@ mod tests {
         let engine = Engine::start(EngineConfig {
             // Force builtin mode even if llama-server exists on PATH.
             llama_server_path: None,
+            bitnet_server_path: None,
             android_lib_dir: None,
             internal_port: 20199,
             idle_secs: 300,
@@ -2555,6 +2641,118 @@ mod tests {
             },
         ];
         info
+    }
+
+    fn synthetic_gguf(dir: &Path, name: &str, arch: &str) -> PathBuf {
+        let model_path = dir.join(name);
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&vibe_local_core::gguf::GGUF_MAGIC.to_le_bytes());
+        bytes.extend_from_slice(&3u32.to_le_bytes());
+        bytes.extend_from_slice(&0u64.to_le_bytes());
+        bytes.extend_from_slice(&1u64.to_le_bytes());
+        let key = b"general.architecture";
+        bytes.extend_from_slice(&(key.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(key);
+        bytes.extend_from_slice(&8u32.to_le_bytes());
+        bytes.extend_from_slice(&(arch.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(arch.as_bytes());
+        std::fs::write(&model_path, bytes).unwrap();
+        model_path
+    }
+
+    #[test]
+    fn bitnet_model_without_binary_fails_honestly() {
+        let dir = tempfile::tempdir().unwrap();
+        let model_path = synthetic_gguf(dir.path(), "ggml-model-i2_s.gguf", "bitnet");
+        let engine = Engine::start(EngineConfig {
+            llama_server_path: None,
+            bitnet_server_path: Some(dir.path().join("no-such-bitnet-server")),
+            android_lib_dir: Some(dir.path().join("no-lib-dir")),
+            internal_port: 20197,
+            idle_secs: 300,
+        });
+        // PATH could theoretically carry a real bitnet-server on a dev
+        // machine; the honest-error path only applies when none resolves.
+        if crate::bitnet::resolve_server_path(
+            Some(&dir.path().join("no-such-bitnet-server")),
+            Some(&dir.path().join("no-lib-dir")),
+        )
+        .is_some()
+        {
+            engine.shutdown();
+            return;
+        }
+        let err = engine
+            .load(LoadRequest {
+                path: model_path.to_string_lossy().into_owned(),
+                ..req_for(2048, 0, "cpu")
+            })
+            .unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("bitnet.cpp server binary not found"),
+            "got {err}"
+        );
+        // Never silently loaded on micro-eval/llama.
+        assert!(engine.status().unwrap().loaded_model.is_none());
+        engine.shutdown();
+    }
+
+    /// Spawn/health/chat wiring against a fake bitnet server speaking
+    /// the same HTTP API: proves routing, spawn, /health polling and
+    /// the chat proxy without the real ARM binary.
+    #[cfg(unix)]
+    #[test]
+    fn bitnet_model_spawns_sidecar_and_chats() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let model_path = synthetic_gguf(dir.path(), "ggml-model-i2_s.gguf", "bitnet");
+        let fake = dir.path().join("bitnet-server");
+        std::fs::write(
+            &fake,
+            "#!/usr/bin/env python3\n\
+             import sys, json\n\
+             from http.server import BaseHTTPRequestHandler, HTTPServer\n\
+             port = int(sys.argv[sys.argv.index('--port') + 1])\n\
+             class H(BaseHTTPRequestHandler):\n\
+             \x20   def log_message(self, *a): pass\n\
+             \x20   def do_GET(self):\n\
+             \x20       body = b'{\"status\":\"ok\"}'\n\
+             \x20       self.send_response(200); self.send_header('Content-Type','application/json')\n\
+             \x20       self.send_header('Content-Length', str(len(body))); self.end_headers()\n\
+             \x20       self.wfile.write(body)\n\
+             \x20   def do_POST(self):\n\
+             \x20       n = int(self.headers.get('Content-Length', 0)); self.rfile.read(n)\n\
+             \x20       body = json.dumps({'choices':[{'message':{'content':'bitnet hello'}}],\n\
+             \x20           'usage':{'prompt_tokens':3,'completion_tokens':2}}).encode()\n\
+             \x20       self.send_response(200); self.send_header('Content-Type','application/json')\n\
+             \x20       self.send_header('Content-Length', str(len(body))); self.end_headers()\n\
+             \x20       self.wfile.write(body)\n\
+             HTTPServer(('127.0.0.1', port), H).serve_forever()\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let engine = Engine::start(EngineConfig {
+            llama_server_path: None,
+            bitnet_server_path: Some(fake),
+            android_lib_dir: None,
+            internal_port: 20196,
+            idle_secs: 300,
+        });
+        engine
+            .load(LoadRequest {
+                path: model_path.to_string_lossy().into_owned(),
+                ..req_for(2048, 0, "cpu")
+            })
+            .unwrap();
+        let status = engine.status().unwrap();
+        assert_eq!(status.engine, "bitnet-server");
+        assert_eq!(status.backend, "bitnet");
+        assert!(status.server_pid.is_some());
+        let reply = engine.chat("hi", true, 32).unwrap();
+        assert_eq!(reply.text, "bitnet hello");
+        assert_eq!(reply.engine, "bitnet-server");
+        engine.shutdown();
     }
 
     fn req_for(ctx: u32, ngl: u32, backend: &str) -> LoadRequest {
