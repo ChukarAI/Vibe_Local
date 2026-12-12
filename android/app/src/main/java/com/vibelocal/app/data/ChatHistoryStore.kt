@@ -155,6 +155,7 @@ class ChatHistoryStore(private val dataDirs: DataDirManager) {
                                     role = role,
                                     text = text,
                                     modelName = r.optString("model").takeIf { it.isNotBlank() },
+                                    isExcerpt = r.optBoolean("excerpt", false),
                                 )
                             } else {
                                 null
@@ -220,6 +221,7 @@ class ChatHistoryStore(private val dataDirs: DataDirManager) {
             m.replyTo?.let { ref ->
                 val ro = JSONObject().put("role", ref.role).put("text", ref.text)
                 ref.modelName?.let { ro.put("model", it) }
+                if (ref.isExcerpt) ro.put("excerpt", true)
                 mo.put("reply_to", ro)
             }
             arr.put(mo)

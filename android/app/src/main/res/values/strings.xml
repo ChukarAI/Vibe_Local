@@ -360,6 +360,8 @@
     <string name="chat_msg_title">Message</string>
     <string name="chat_msg_reply">Reply</string>
     <string name="chat_msg_branch">Branch chat</string>
+    <string name="chat_msg_select">Select text</string>
+    <string name="chat_msg_quote">Quote</string>
     <string name="chat_reaction_add">Add reaction</string>
     <string name="chat_reaction_remove">Remove reaction</string>
     <string name="chat_reaction_change">Change or remove reaction</string>

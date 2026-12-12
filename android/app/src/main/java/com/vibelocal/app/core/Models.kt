@@ -493,6 +493,11 @@ data class ReplyReference(
     val role: String,
     val text: String,
     val modelName: String? = null,
+    /** True when [text] is a selected excerpt (Telegram-style
+     * quote) rather than the whole message. The send payload
+     * labels it as a partial quote so the model knows the user
+     * is pointing at that part specifically. */
+    val isExcerpt: Boolean = false,
 )
 
 object ChatRoles {

@@ -14,6 +14,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Base64
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -70,6 +71,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.foundation.text.KeyboardOptions
@@ -125,6 +127,9 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.platform.TextToolbar
+import androidx.compose.ui.platform.TextToolbarStatus
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -217,13 +222,18 @@ private const val TEMP_WARN_CLEAR_CELSIUS = 39.0
 
 /** Saves a reply target across rotation: role, quoted text, model. */
 private val replyReferenceSaver = Saver<ReplyReference?, List<String>>(
-    save = { ref -> ref?.let { listOf(it.role, it.text, it.modelName ?: "") } },
+    save = { ref ->
+        ref?.let {
+            listOf(it.role, it.text, it.modelName ?: "", if (it.isExcerpt) "1" else "")
+        }
+    },
     restore = { list ->
         if (list.size >= 2 && list[0].isNotBlank() && list[1].isNotBlank()) {
             ReplyReference(
                 role = list[0],
                 text = list[1],
                 modelName = list.getOrNull(2)?.takeIf { it.isNotBlank() },
+                isExcerpt = list.getOrNull(3) == "1",
             )
         } else {
             null
@@ -987,6 +997,14 @@ fun ChatScreen(
                                 modelName = message.modelName,
                             )
                         },
+                        onQuote = { excerpt ->
+                            replyTarget = ReplyReference(
+                                role = message.role,
+                                text = excerpt,
+                                modelName = message.modelName,
+                                isExcerpt = true,
+                            )
+                        },
                         onBranch = { viewModel.branchFrom(index) },
                         onDelete = { viewModel.deleteMessage(index) },
                         onShareText = onShareText,
@@ -1106,7 +1124,24 @@ fun ChatScreen(
                         return@Composer
                     }
                     val text = replyTarget?.let { target ->
-                        "> " + target.text.trim().replace("\n", "\n> ") + "\n\n" + input
+                        // Label the quote so the model reads it as a
+                        // reference, not as the user's own words —
+                        // and, for a selected excerpt, knows the
+                        // user is pointing at that part specifically.
+                        val who = when {
+                            target.role == ChatRoles.USER -> "my earlier message"
+                            target.modelName != null ->
+                                "your earlier message (${shortModelName(target.modelName)})"
+                            else -> "your earlier message"
+                        }
+                        val label = if (target.isExcerpt) {
+                            "[Quoting part of $who:]"
+                        } else {
+                            "[In reply to $who:]"
+                        }
+                        "> $label\n> " +
+                            target.text.trim().replace("\n", "\n> ") +
+                            "\n\n" + input
                     } ?: input
                     viewModel.send(text, replyTo = replyTarget)
                     input = ""
@@ -1501,6 +1536,7 @@ private fun MessageBubble(
     onReply: () -> Unit,
     onBranch: () -> Unit,
     onDelete: () -> Unit,
+    onQuote: (String) -> Unit = {},
     onShareText: (String) -> Unit,
     quickRowOrder: List<String> = QUICK_REACTIONS,
     doubleTapEnabled: Boolean = true,
@@ -1512,6 +1548,20 @@ private fun MessageBubble(
 ) {
     var actionsMenu by remember { mutableStateOf(false) }
     var emojiPicker by remember { mutableStateOf(false) }
+    // Text selection (user, 2026-12-12): first long-press opens the
+    // actions menu; long-pressing the same message again while the
+    // menu is up / just dismissed enters selection mode instead —
+    // handles on the text, Copy or Quote the selected part.
+    // The menu popup eats the first touch of that second press
+    // (outside-tap dismiss), so detection is: a long-press within
+    // 6 s of the menu being dismissed without an action. The menu
+    // also carries an explicit "Select text" item. Done, system
+    // back, Copy and Quote all leave selection mode.
+    var selectionMode by remember { mutableStateOf(false) }
+    var menuDismissedAtMs by remember { mutableStateOf(0L) }
+    val selectionToolbar = remember { SelectionActionToolbar() }
+    val bubbleClipboard = LocalClipboardManager.current
+    BackHandler(enabled = selectionMode) { selectionMode = false }
     // Double-tap pop: the badge briefly scales up when a double-tap
     // lands (subtle — 1.3 → 1.0 on a medium-low spring; nothing
     // animates at rest).
@@ -1695,9 +1745,24 @@ private fun MessageBubble(
                             // (or this is a user message) onDoubleClick
                             // is null and the tap behaves exactly as
                             // before, with no delay.
-                            .combinedClickable(
+                            .then(
+                                if (selectionMode) {
+                                    // Selection owns the text gestures.
+                                    Modifier
+                                } else {
+                                    Modifier.combinedClickable(
                                 onClick = onToggleDetails,
-                                onLongClick = { actionsMenu = true },
+                                onLongClick = {
+                                    val now = System.currentTimeMillis()
+                                    if (menuDismissedAtMs > 0L &&
+                                        now - menuDismissedAtMs < 6_000L
+                                    ) {
+                                        menuDismissedAtMs = 0L
+                                        selectionMode = true
+                                    } else {
+                                        actionsMenu = true
+                                    }
+                                },
                                 onDoubleClick = if (!isUser && doubleTapEnabled) {
                                     {
                                         popKey++
@@ -1706,8 +1771,10 @@ private fun MessageBubble(
                                 } else {
                                     null
                                 },
+                                    )
+                                },
                             )
-                            .pointerInput(swipeTriggerPx, swipeEdgeGuardPx) {
+                            .pointerInput(swipeTriggerPx, swipeEdgeGuardPx, selectionMode) {
                                 // Swipe-to-reply. Rules (verified against
                                 // the Material 3 1.3.0 drawer and
                                 // foundation 1.7.0 gesture sources):
@@ -1737,6 +1804,7 @@ private fun MessageBubble(
                                 //   a rightward fling >= 1000 px/s. Below
                                 //   that the bubble springs back; the reply
                                 //   arrow fades in with the drag (photo 1).
+                                if (selectionMode) return@pointerInput
                                 awaitEachGesture {
                                     val down = awaitFirstDown()
                                     val startX = bubbleWindowX + down.position.x
@@ -1802,13 +1870,27 @@ private fun MessageBubble(
                                         fontScale = fontScale,
                                     )
                                 }
-                                MessageContent(
-                                    text = displayText,
-                                    fontScale = fontScale,
-                                    onShareText = onShareText,
-                                    revealKey = revealKey,
-                                    onRevealFinished = onRevealFinished,
-                                )
+                                if (selectionMode) {
+                                    CompositionLocalProvider(
+                                        LocalTextToolbar provides selectionToolbar,
+                                    ) {
+                                        SelectionContainer {
+                                            MessageContent(
+                                                text = displayText,
+                                                fontScale = fontScale,
+                                                onShareText = onShareText,
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    MessageContent(
+                                        text = displayText,
+                                        fontScale = fontScale,
+                                        onShareText = onShareText,
+                                        revealKey = revealKey,
+                                        onRevealFinished = onRevealFinished,
+                                    )
+                                }
                             }
                         }
                         // Long-press actions, as a dropdown anchored
@@ -1833,7 +1915,14 @@ private fun MessageBubble(
                                     onSetReaction(emoji)
                                 },
                                 onOpenEmojiPicker = { emojiPicker = true },
-                                onDismiss = { actionsMenu = false },
+                                onDismiss = {
+                                    actionsMenu = false
+                                    menuDismissedAtMs = System.currentTimeMillis()
+                                },
+                                onSelectText = {
+                                    actionsMenu = false
+                                    selectionMode = true
+                                },
                                 onReply = { actionsMenu = false; onReply() },
                                 onCopy = { actionsMenu = false; onCopy() },
                                 onEdit = { actionsMenu = false; onEdit() },
@@ -1841,6 +1930,40 @@ private fun MessageBubble(
                                 onBranch = { actionsMenu = false; onBranch() },
                                 onDelete = { actionsMenu = false; onDelete() },
                             )
+                        }
+                    }
+                    // Selection actions: Copy / Quote act on the
+                    // selected part only (disabled until a selection
+                    // exists); Quote starts a reply quoting just the
+                    // excerpt. Done returns to the normal chat.
+                    if (selectionMode) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            if (selectionToolbar.hasSelection) {
+                            TextButton(
+                                onClick = {
+                                    selectionToolbar.copySelection()
+                                    selectionMode = false
+                                },
+                            ) { Text(stringResource(R.string.chat_msg_copy)) }
+                            TextButton(
+                                onClick = {
+                                    if (selectionToolbar.copySelection()) {
+                                        val excerpt = bubbleClipboard
+                                            .getText()?.text?.trim().orEmpty()
+                                        if (excerpt.isNotEmpty()) {
+                                            onQuote(excerpt)
+                                        }
+                                    }
+                                    selectionMode = false
+                                },
+                            ) { Text(stringResource(R.string.chat_msg_quote)) }
+                            }
+                            TextButton(onClick = { selectionMode = false }) {
+                                Text(stringResource(R.string.common_done))
+                            }
                         }
                     }
                     // Reaction badge: one emoji per message — the
@@ -2344,6 +2467,45 @@ private fun EmojiPickerSheet(
  * dropdown's 280 dp cap). The full emoji picker ("+") stays a
  * sheet: it is a grid to browse, not a menu.
  */
+/** Captures SelectionContainer's copy callback so the selection
+ * action row can Copy the selected part, or Quote it (copy, then
+ * read the excerpt back from the clipboard — the toolbar API does
+ * not hand over the selected text directly). */
+private class SelectionActionToolbar : TextToolbar {
+    var hasSelection by mutableStateOf(false)
+        private set
+    private var onCopyRequested: (() -> Unit)? = null
+
+    override val status: TextToolbarStatus
+        get() = if (hasSelection) {
+            TextToolbarStatus.Shown
+        } else {
+            TextToolbarStatus.Hidden
+        }
+
+    override fun showMenu(
+        rect: Rect,
+        onCopyRequested: (() -> Unit)?,
+        onPasteRequested: (() -> Unit)?,
+        onCutRequested: (() -> Unit)?,
+        onSelectAllRequested: (() -> Unit)?,
+    ) {
+        this.onCopyRequested = onCopyRequested
+        hasSelection = onCopyRequested != null
+    }
+
+    override fun hide() {
+        hasSelection = false
+        onCopyRequested = null
+    }
+
+    fun copySelection(): Boolean {
+        val copy = onCopyRequested ?: return false
+        copy()
+        return true
+    }
+}
+
 @Composable
 private fun MessageActionsMenu(
     isUser: Boolean,
@@ -2356,6 +2518,7 @@ private fun MessageActionsMenu(
     onSetReaction: (String?) -> Unit = {},
     onOpenEmojiPicker: () -> Unit = {},
     onDismiss: () -> Unit,
+    onSelectText: () -> Unit = {},
     onReply: () -> Unit,
     onCopy: () -> Unit,
     onEdit: () -> Unit,
@@ -2406,6 +2569,16 @@ private fun MessageActionsMenu(
             leadingIcon = {
                 Icon(
                     painter = painterResource(R.drawable.ic_keyline_copy),
+                    contentDescription = null,
+                )
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.chat_msg_select)) },
+            onClick = onSelectText,
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_keyline_file_text),
                     contentDescription = null,
                 )
             },

@@ -20,8 +20,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.drawOutline
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
@@ -221,11 +221,35 @@ fun Modifier.liquidMetalRing(
                 staticSilverBrush(dark, Offset(size.width / 2f, size.height / 2f))
             }
             withTransform({ translate(inset, inset) }) {
-                drawOutline(
-                    outline = outline,
-                    brush = brush,
-                    style = Stroke(width = ringPx),
-                )
+                // No DrawScope.drawOutline in this Compose version;
+                // stroke the outline by kind instead.
+                val stroke = Stroke(width = ringPx)
+                when (outline) {
+                    is Outline.Rectangle -> drawRect(
+                        brush = brush,
+                        topLeft = outline.rect.topLeft,
+                        size = outline.rect.size,
+                        style = stroke,
+                    )
+                    is Outline.Rounded -> drawRoundRect(
+                        brush = brush,
+                        topLeft = Offset(
+                            outline.roundRect.left,
+                            outline.roundRect.top,
+                        ),
+                        size = Size(
+                            outline.roundRect.width,
+                            outline.roundRect.height,
+                        ),
+                        cornerRadius = outline.roundRect.topLeftCornerRadius,
+                        style = stroke,
+                    )
+                    is Outline.Generic -> drawPath(
+                        path = outline.path,
+                        brush = brush,
+                        style = stroke,
+                    )
+                }
             }
         }
 }
