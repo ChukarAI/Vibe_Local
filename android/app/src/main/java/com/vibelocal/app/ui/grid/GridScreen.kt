@@ -69,7 +69,7 @@ fun GridScreen(vm: GridViewModel, onBack: () -> Unit) {
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {

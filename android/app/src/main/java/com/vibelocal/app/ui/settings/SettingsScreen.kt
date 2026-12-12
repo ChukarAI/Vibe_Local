@@ -239,7 +239,7 @@ fun SettingsScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 contentPadding = PaddingValues(bottom = 84.dp),
             ) {
@@ -269,6 +269,7 @@ fun SettingsScreen(
                                 )
                                 if (index < section.rows.lastIndex) {
                                     HorizontalDivider(
+                                        thickness = 0.5.dp,
                                         modifier = Modifier.padding(start = 36.dp),
                                         // Decorative divider — hairline,
                                         // never the input `outline`.

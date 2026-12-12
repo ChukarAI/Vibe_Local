@@ -129,7 +129,7 @@ fun VibeBenchScreen(vm: VibeBenchViewModel, onBack: () -> Unit, onShareText: (St
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
+                        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 1.5.dp)
                         Column {
                             Text(
                                 text = stringResource(R.string.vb_running),

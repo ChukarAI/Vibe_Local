@@ -490,10 +490,16 @@ fun ChatScreen(
             .onGloballyPositioned { chatBoxTopLeft = it.positionInWindow() },
     ) {
         // Horizontal margins are per-element, copied from Kimi: top
-        // bar inset 16 dp, composer and messages 12 dp.
+        // bar inset 16 dp, composer and messages 12 dp. The top
+        // padding is 24 dp BELOW the status-bar inset (the Scaffold
+        // in MainScreen supplies the inset; this column adds the
+        // breathing room): at 12 dp the discs/pill crowded the
+        // status bar and the punch-hole camera on his Nothing
+        // Phone 2a — user, 2026-12-12: the top buttons have gone
+        // too far up, leave space for the camera hole too.
         Column(
             modifier = Modifier.fillMaxSize().imePadding()
-                .padding(top = 12.dp, bottom = 12.dp),
+                .padding(top = 24.dp, bottom = 12.dp),
         ) {
             // Home top bar, copied from the Kimi reference: hamburger
             // disc, then a COMPACT model pill left-aligned next to it
@@ -745,7 +751,7 @@ fun ChatScreen(
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 1.5.dp)
                                     Spacer(Modifier.width(8.dp))
                                     Text(stringResource(R.string.chat_thinking))
                                 }
@@ -768,7 +774,7 @@ fun ChatScreen(
                 ) {
                     if (state.loadingModel) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 1.5.dp)
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.chat_gate_loading_body))
                         }
@@ -2499,7 +2505,7 @@ private fun Composer(
         modifier = Modifier.fillMaxWidth()
             .padding(horizontal = sideInset)
             .animateContentSize()
-            .then(kimiSoftShadow(composerShape, 12.dp, strength = 1.2f)),
+            .then(kimiSoftShadow(composerShape, 12.dp)),
         shape = composerShape,
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 0.dp,

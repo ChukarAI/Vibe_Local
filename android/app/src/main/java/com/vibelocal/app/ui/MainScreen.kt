@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -381,6 +383,14 @@ fun MainScreen() {
     ) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
+            // Explicit, though it is the Material 3 default: every
+            // destination below relies on this padding carrying the
+            // status-bar inset (edge-to-edge is on in
+            // MainActivity), so screens add only their own
+            // breathing room on top of it — e.g. the chat top bar's
+            // 24 dp camera-hole clearance. Removing this would put
+            // every top bar under the punch-hole camera.
+            contentWindowInsets = WindowInsets.systemBars,
         ) { padding ->
             Column(
                 modifier = Modifier
@@ -705,8 +715,11 @@ private fun DrawerContent(
             // white text under the default SILVER theme (5.03:1),
             // light silver with dark text in dark.
             item(key = "top_row") {
+                // 24 dp below the sheet's status-bar inset, the
+                // same camera-hole clearance as the chat top bar
+                // (2026-12-12; was 16 dp).
                 Row(
-                    modifier = Modifier.padding(top = 16.dp),
+                    modifier = Modifier.padding(top = 24.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     DrawerTopDisc(
@@ -1405,7 +1418,7 @@ private fun StatusCell(
     modifier: Modifier = Modifier,
 ) {
     // All sizes are proportions of the ring diameter (see the KDoc).
-    val stroke = ringDiameter * 0.035f
+    val stroke = ringDiameter * 0.03f
     val iconSize = 16.dp
     val numberSize = (ringDiameter.value * 0.40f).sp
     Column(

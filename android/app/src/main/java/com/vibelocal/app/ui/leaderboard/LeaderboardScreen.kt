@@ -104,7 +104,7 @@ fun LeaderboardScreen(vm: LeaderboardViewModel, onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(8.dp),
                 horizontalArrangement = Arrangement.Center,
             ) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 1.5.dp)
             }
         }
 

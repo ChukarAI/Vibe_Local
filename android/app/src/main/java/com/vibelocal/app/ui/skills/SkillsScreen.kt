@@ -473,7 +473,7 @@ private fun WorkspaceBrowser(
     if (browser.loading) {
         CircularProgressIndicator(
             modifier = Modifier.size(18.dp),
-            strokeWidth = 2.dp,
+            strokeWidth = 1.5.dp,
         )
     }
     browser.error?.let { error ->

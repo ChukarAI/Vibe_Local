@@ -81,7 +81,7 @@ fun ScanMatchScreen(vm: ScanViewModel, onBack: () -> Unit) {
                 if (state.scanning) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
+                        strokeWidth = 1.5.dp,
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                     Spacer(Modifier.width(8.dp))
@@ -379,7 +379,7 @@ private fun CandidateCard(
 
             DownloadController.Status.IMPORTING -> {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 1.5.dp)
                     Text(stringResource(R.string.common_loading))
                 }
             }

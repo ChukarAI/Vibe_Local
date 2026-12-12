@@ -242,7 +242,7 @@ private fun DownloadStrip(
                 .padding(top = 12.dp),
             // Decorative card border — hairline, never the input
             // `outline`.
-            border = BorderStroke(1.dp, hairlineColor()),
+            border = BorderStroke(0.5.dp, hairlineColor()),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface,
             ),
@@ -459,7 +459,7 @@ private fun ModelRow(
     Card(
         modifier = Modifier.fillMaxWidth(),
         // Decorative card border — hairline, never the input `outline`.
-        border = BorderStroke(1.dp, hairlineColor()),
+        border = BorderStroke(0.5.dp, hairlineColor()),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(Modifier.padding(12.dp)) {

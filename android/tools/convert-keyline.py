@@ -132,10 +132,17 @@ ICONS = sorted(
 
 ATTR_COLOR = "?android:attr/colorControlNormal"
 # Source SVGs are the Keyline 2px set (validated as-is); the OUTPUT
-# stroke is thinner: 1.5 (2026-12-12 weight round — user: lines too
-# thick; 2px in a 24 grid reads chunky at 20-24 dp in Poppins UI).
+# stroke is thinner: 1.25 (2026-12-12, second weight round — user,
+# again: lines still thick and heavy, make them thinner; the first
+# round took 2 -> 1.5 and still read heavy). Measured from his Kimi
+# references (920 px shots, ~2.34 px/dp): the hamburger lines are
+# ~3.5 px alpha-weighted = ~1.5 dp rendered at a ~22 dp glyph, i.e.
+# Kimi itself is NOT thinner than our 1.5 output was (1.375 dp
+# rendered at 22 dp) — he wants thinner than Kimi, so 1.25 it is:
+# 1.15 dp rendered at 22 dp, 0.99 dp at the drawer's 19 dp, still
+# ~2.3 px on his 2.75-density phone at the smallest 16 dp icons.
 SOURCE_STROKE_WIDTH = "2"
-STROKE_WIDTH = "1.5"
+STROKE_WIDTH = "1.25"
 
 # Path commands VectorDrawable understands, with their argument counts.
 # (A is supported by VectorDrawable; this set happens to use only M/H/V/L/C/Z.)

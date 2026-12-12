@@ -170,18 +170,21 @@ fun ModelPalPickerSheet(
                 .fillMaxWidth()
                 // 16 dp side margins, measured from the Kimi
                 // reference (card x 36..883 px on a 920 px shot =
-                // 16.1/16.5 dp). The top stays 12 dp: Kimi's card
-                // top edge aligns with its top-bar circles, as ours
-                // does.
+                // 16.1/16.5 dp). The top is 24 dp, matching the
+                // chat top bar's lowered position (2026-12-12
+                // camera-hole clearance round): Kimi's card top
+                // edge aligns with its top-bar circles, as ours
+                // does. The halo origin needs no change — it is
+                // measured from the pill's live bounds.
                 .padding(horizontal = 16.dp)
-                .padding(top = 12.dp)
+                .padding(top = 24.dp)
                 .heightIn(max = maxHeight * 0.78f)
                 .graphicsLayer {
                     translationY = -(1f - progress.value) * sheetHeightPx
                     alpha = progress.value
                 }
                 .onGloballyPositioned { sheetHeightPx = it.size.height }
-                .then(kimiSoftShadow(RoundedCornerShape(20.dp), 16.dp, strength = 1.3f)),
+                .then(kimiSoftShadow(RoundedCornerShape(20.dp), 16.dp, strength = 1.1f)),
             // 20 dp corners, measured from the Kimi reference
             // (fitted circle R ~45 px = 20.3 dp), not 24 dp. The
             // shadow is Kimi's: wide and very light (edge profile
@@ -583,7 +586,7 @@ private fun ModelPickerRow(
                         modifier = Modifier
                             .size(22.dp)
                             .semantics { contentDescription = loadingLabel },
-                        strokeWidth = 1.5.dp,
+                        strokeWidth = 1.25.dp,
                     )
                 }
                 showAction && loaded -> PickerSlotIcon(

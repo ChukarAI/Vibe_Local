@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Hand-drawn by this project in Keyline style (24x24 grid, stroke 1.5,
+<!-- Hand-drawn by this project in Keyline style (24x24 grid, stroke 1.25,
      round caps/joins): a circle with a diagonal slash — the prohibited /
      ban mark used for Unload in the model picker. The Keyline stroke set
      has no ban icon, so this is our own drawing, not Keyline source
@@ -12,7 +12,7 @@
     android:viewportHeight="24">
     <path
         android:pathData="M22 12C22 17.5228 17.5228 22 12 22C6.4772 22 2 17.5228 2 12C2 6.4772 6.4772 2 12 2C17.5228 2 22 6.4772 22 12ZM4.93 4.93L19.07 19.07"
-        android:strokeWidth="1.5"
+        android:strokeWidth="1.25"
         android:strokeColor="?android:attr/colorControlNormal"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />

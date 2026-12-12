@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Hand-drawn in Keyline style (24x24, stroke 1.5 since the 2026-12-12
+<!-- Hand-drawn in Keyline style (24x24, stroke 1.25 since the second 2026-12-12
      weight round, matching the regenerated set; round caps/joins) from the
      reference mic image the user supplied (1000058143_19_hsw3.png) — NOT
      converted from the Keyline source set, so convert-keyline.py does not
@@ -22,7 +22,7 @@
     android:viewportHeight="24">
     <path
         android:pathData="M8.2 5.8C8.2 3.7 9.9 2 12 2C14.1 2 15.8 3.7 15.8 5.8L15.8 9.4C15.8 11.5 14.1 13.2 12 13.2C9.9 13.2 8.2 11.5 8.2 9.4ZM19 10C19 13.9 15.9 18 12 18C8.1 18 5 13.9 5 10M12 18V21M8.5 21H15.5"
-        android:strokeWidth="1.5"
+        android:strokeWidth="1.25"
         android:strokeColor="?android:attr/colorControlNormal"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />

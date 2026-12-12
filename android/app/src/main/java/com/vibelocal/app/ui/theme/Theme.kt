@@ -108,8 +108,12 @@ fun kimiSoftShadow(shape: Shape, elevation: Dp, strength: Float = 1f): Modifier 
         elevation = elevation,
         shape = shape,
         clip = false,
-        ambientColor = Color.Black.copy(alpha = (if (dark) 0.20f else 0.04f) * strength),
-        spotColor = Color.Black.copy(alpha = (if (dark) 0.35f else 0.10f) * strength),
+        // Alphas lightened in the second 2026-12-12 weight round
+        // (user: lines still thick/heavy): the measured Kimi
+        // shadow peaks at ~6% black, and spot 10% + ambient 4% at
+        // 8-16 dp elevation rendered a heavier ring than that.
+        ambientColor = Color.Black.copy(alpha = (if (dark) 0.14f else 0.025f) * strength),
+        spotColor = Color.Black.copy(alpha = (if (dark) 0.25f else 0.06f) * strength),
     )
 }
 

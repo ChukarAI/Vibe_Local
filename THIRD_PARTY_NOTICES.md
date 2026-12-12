@@ -6,19 +6,21 @@ The icons in `android/app/src/main/res/drawable/ic_keyline_*.xml` are
 converted from Keyline Icons (stroke style, rounded, 2px, 24x24 grid),
 `icons/stroke/*.svg`, by `android/tools/convert-keyline.py`. The conversion
 rewrites the SVG into Android VectorDrawable XML: `path d` is copied verbatim
-into `android:pathData`, stroke width 2 with round caps/joins is preserved,
+into `android:pathData`, and the output stroke width is 1.25 (the source
+set is 2; thinned in two 2026-12-12 weight rounds, 2 -> 1.5 -> 1.25,
+because the user found the lines too thick) with round caps/joins,
 and the colour is the theme attribute `?android:attr/colorControlNormal`
 (the source uses `stroke="currentColor"`). No converted icon artwork was
 redrawn.
 
 Two files are NOT converted. `ic_keyline_circle_ban.xml` is hand-drawn
-by this project in Keyline style (24x24, stroke 1.5, round caps/joins):
+by this project in Keyline style (24x24, stroke 1.25, round caps/joins):
 a circle with a diagonal slash, the prohibited/ban mark used for Unload
 in the model picker, because the Keyline stroke set has no ban icon.
 It is our own drawing, not Keyline source material, so it is not
 covered by the MIT notice below and is not in the converted list.
 `ic_keyline_mic_wide.xml` is hand-drawn by
-this project in Keyline style (24x24, stroke 2, round caps/joins) from
+this project in Keyline style (24x24, stroke 1.25, round caps/joins) from
 a reference image the user supplied, because the Keyline stroke mic
 is visibly skinnier (6x12-unit capsule) than the reference (wider
 capsule, shorter stem, thicker base). It is our own drawing, not
