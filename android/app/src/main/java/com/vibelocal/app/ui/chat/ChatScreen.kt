@@ -27,6 +27,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -157,6 +158,7 @@ import com.vibelocal.app.ui.common.SwapText
 import com.vibelocal.app.ui.common.VoiceWaveform
 import com.vibelocal.app.ui.common.liquidMetalRing
 import com.vibelocal.app.ui.common.rememberCascadeElapsedMs
+import com.vibelocal.app.ui.common.rememberReducedMotion
 import com.vibelocal.app.ui.common.rmsToLevel
 import com.vibelocal.app.R
 import com.vibelocal.app.core.ChatMessage
@@ -2683,11 +2685,13 @@ private fun splitCodeFences(text: String): List<Pair<Boolean, String>> {
  * the user's 411 dp (at 390 dp: 84.6%/93.8% of the width against
  * Gemini's 80.4%/90.2%; now 314/352 dp at 390 dp, and exactly
  * 331/371 dp at 411 dp). Every glyph keeps its distance from its
- * own edge. The inset animates from the IME insets, so it tracks
- * the keyboard instead of hard-cutting. The expanded form (reply
- * chip, long text, attachments) keeps the same capsule look at
- * the grown (keyboard-open) inset, so the capsule never exceeds
- * Gemini's grown width: plain +/mic, mic and send both present.
+ * own edge. The inset animates (280 ms) from the IME insets, so
+ * it tracks the keyboard instead of hard-cutting — and snaps
+ * under reduced motion (animator duration scale 0). The expanded
+ * form (reply chip, long text, attachments) keeps the same
+ * capsule look at the grown (keyboard-open) inset, so the
+ * capsule never exceeds Gemini's grown width: plain +/mic, mic
+ * and send both present.
  *
  * Enter inserts a newline; the message is sent only via the send
  * button. Voice input (mic): the Android system speech recogniser,
@@ -2760,6 +2764,10 @@ private fun Composer(
     // Height is the measured constant 80 dp in the single-row form.
     val density = LocalDensity.current
     val keyboardOpen = WindowInsets.ime.getBottom(density) > 0
+    // Reduced motion (animator duration scale 0): the grow/shrink
+    // and the expanded-form height change snap instead of
+    // animating, like every other animation in the app.
+    val reducedMotion = rememberReducedMotion()
     val composerShape = RoundedCornerShape(if (expanded) 28.dp else 40.dp)
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
     val sideInset by animateDpAsState(
@@ -2767,13 +2775,23 @@ private fun Composer(
             expanded || keyboardOpen -> maxWidth * 0.049f
             else -> maxWidth * 0.098f
         },
-        animationSpec = tween(280, easing = FastOutSlowInEasing),
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            tween(280, easing = FastOutSlowInEasing)
+        },
         label = "composerSideInset",
     )
     Surface(
         modifier = Modifier.fillMaxWidth()
             .padding(horizontal = sideInset)
-            .animateContentSize()
+            .animateContentSize(
+                animationSpec = if (reducedMotion) {
+                    snap()
+                } else {
+                    spring(stiffness = Spring.StiffnessMediumLow)
+                },
+            )
             .then(kimiSoftShadow(composerShape, 12.dp)),
         shape = composerShape,
         color = MaterialTheme.colorScheme.surface,
