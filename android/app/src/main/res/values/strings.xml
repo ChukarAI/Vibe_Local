@@ -401,7 +401,7 @@
     <string name="chat_interrupted">Interrupted.</string>
     <string name="chat_error_timeout">The model took too long to answer. Try sending again.</string>
     <string name="chat_error_send_failed">Couldn\'t get a reply. Try sending again.</string>
-    <string name="chat_wake_hint">shake your device to wake it</string>
+    <string name="chat_wake_hint">Shake it to Wake it</string>
     <string name="chat_wake_caption">Model unloaded while you were away</string>
     <string name="chat_wake_reload">Model asleep. Shake your device, or tap here, to reload %1$s</string>
     <string name="chat_wake_dismiss">Dismiss wake reminder</string>

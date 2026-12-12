@@ -58,6 +58,8 @@ import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -526,11 +528,39 @@ private val PARTICLE_SEEDS: List<ParticleSeed> = run {
     List(64) {
         ParticleSeed(
             xFraction = next(),
-            speed = 0.008f + next() * 0.016f,
+            // Deliberately slow (user, 2026-12-12: "سرعتش زیاد
+            // نباشه") — a full rise takes ~80-250 s.
+            speed = 0.004f + next() * 0.008f,
             phase = next(),
             radiusDp = 0.8f + next() * 1.7f,
             alpha = 0.10f + next() * 0.30f,
             sway = 2f + next() * 6f,
+        )
+    }
+}
+
+/**
+ * Wake-state particles: the same seeded rising field as the home
+ * dots, but each particle is a small letter "z" in the dots'
+ * silver style (user, 2026-12-12: asleep model gets particles
+ * too, "جای دایره های ریز ، بکنش z ، ولی با استایل اون دایره ها").
+ * Fewer and a touch larger so the letter reads; rise stays slow.
+ */
+private val WAKE_Z_SEEDS: List<ParticleSeed> = run {
+    var state = 0x51AB3
+    fun next(): Float {
+        state = state * 1103515245 + 12345
+        return ((state ushr 16) and 0x7FFF) / 32767f
+    }
+    List(9) {
+        ParticleSeed(
+            xFraction = next(),
+            speed = 0.020f + next() * 0.025f,
+            phase = next(),
+            // radiusDp slot carries the letter size in sp here.
+            radiusDp = 7f + next() * 6f,
+            alpha = 0.12f + next() * 0.28f,
+            sway = 1.5f + next() * 3.5f,
         )
     }
 }
@@ -599,7 +629,9 @@ fun RisingParticles(
 
 /**
  * Wake Zzz (Figma frame 08): three Z's floating up and to the
- * right, shrinking as they rise, top-right of the last message.
+ * right, shrinking as they rise, top-right of the last message,
+ * over a slow field of small rising "z" particles in the home
+ * dots' silver style.
  * Tapping the Zzz reloads the previous model (the accessibility
  * path — shake is never the only way); the small disc beside it
  * dismisses. While [loading], the Zzz holds still and dimmed
@@ -641,6 +673,40 @@ fun WakeZzz(
                 .clickable(enabled = !loading, onClick = onWake)
                 .semantics { contentDescription = wakeContentDescription },
         ) {
+            // Rising "z" particles behind the Zzz, same silver
+            // style and slow drift as the home dot field. The
+            // shared clock already freezes under reduced motion
+            // and while loading, so this renders one static
+            // field then — no separate handling needed.
+            val zTint = MaterialTheme.colorScheme.primary
+            val zBubble = MaterialTheme.colorScheme.primaryContainer
+            val zPaint = remember {
+                android.graphics.Paint().apply {
+                    isAntiAlias = true
+                    typeface = android.graphics.Typeface.create(
+                        "sans-serif-light",
+                        android.graphics.Typeface.NORMAL,
+                    )
+                    textAlign = android.graphics.Paint.Align.CENTER
+                }
+            }
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val t = timeState.floatValue
+                WAKE_Z_SEEDS.forEachIndexed { index, seed ->
+                    val rise = (seed.phase + seed.speed * t) % 1f
+                    val y = size.height * (1f - rise)
+                    val x = size.width * seed.xFraction +
+                        sin((t * 0.2f + seed.phase * 6.28f)) *
+                        seed.sway.dp.toPx() * 0.4f
+                    val edgeFade = (rise * 5f).coerceAtMost(1f) *
+                        ((1f - rise) * 5f).coerceAtMost(1f)
+                    zPaint.textSize = seed.radiusDp.sp.toPx()
+                    zPaint.color = (if (index % 3 == 0) zBubble else zTint)
+                        .copy(alpha = seed.alpha * edgeFade)
+                        .toArgb()
+                    drawContext.canvas.nativeCanvas.drawText("z", x, y, zPaint)
+                }
+            }
             // Largest Z lowest-left, smallest highest-right, each
             // bobbing on its own phase — floating up and away.
             val zs = listOf(

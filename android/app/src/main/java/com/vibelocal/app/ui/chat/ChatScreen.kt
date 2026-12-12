@@ -335,7 +335,7 @@ fun ChatScreen(
     // Wake state (Figma frame 08): returning to the app to find
     // the previous model unloaded (idle/background unload) shows
     // the floating Zzz top-right of the last message and the
-    // capsule hint "shake your device to wake it". Shake (or a
+    // capsule hint "Shake it to Wake it". Shake (or a
     // tap on the Zzz / hint) reloads that model; the small disc
     // dismisses until the next return. It arms only on a real
     // background -> foreground return, only when a previous
@@ -2941,7 +2941,7 @@ private fun Composer(
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
     val sideInset by animateDpAsState(
         targetValue = when {
-            // Wake hint ("shake your device to wake it") needs
+            // Wake hint ("Shake it to Wake it") needs
             // the grown width to read in full, as pictured.
             expanded || keyboardOpen || hintOverride != null -> maxWidth * 0.049f
             else -> maxWidth * 0.15f
@@ -3242,7 +3242,7 @@ private fun ComposerTrailing(
     onStop: () -> Unit,
     onVoiceInput: () -> Unit,
     // Wake hint showing: the mic steps aside so the full
-    // "shake your device to wake it" fits the grown capsule
+    // "Shake it to Wake it" fits the grown capsule
     // (voice returns the moment wake ends).
     hideMic: Boolean = false,
 ) {
