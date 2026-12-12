@@ -225,6 +225,8 @@ val KimiDividerDark = Color.White.copy(alpha = 0.08f)
  * shadow; white keeps the same read with the shadow doing the
  * separation). Dark #222222, one step above the #171717 sheet. */
 val KimiDrawerSurfaceLight = Color(0xFFFFFFFF)
+/** Kimi bottom-button fill, measured #F2F2F2 (darker than the sheet). */
+val KimiDrawerBottomSurfaceLight = Color(0xFFF2F2F2)
 val KimiDrawerSurfaceDark = Color(0xFF222222)
 
 /**

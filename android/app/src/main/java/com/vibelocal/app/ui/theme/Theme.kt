@@ -72,6 +72,17 @@ fun kimiDividerColor(): Color =
 fun kimiDrawerSurfaceColor(): Color =
     if (LocalVibeDark.current) KimiDrawerSurfaceDark else KimiDrawerSurfaceLight
 
+/**
+ * Kimi drawer BOTTOM buttons (search pill + discs), measured
+ * 2026-12-12 on 1000058171_4_hply.png: fill #F2F2F2 — a step
+ * darker than the #F5F5F5 sheet, not white — hairline edge, soft
+ * shadow. Dark #222222 (the existing drawer-surface step on the
+ * #171717 sheet; no dark Kimi reference to measure).
+ */
+@Composable
+fun kimiDrawerBottomSurfaceColor(): Color =
+    if (LocalVibeDark.current) KimiDrawerSurfaceDark else KimiDrawerBottomSurfaceLight
+
 /** Drawer muted text on the sheet itself (section headers, stats
  * icon/label): light #6E6E6E (4.68:1 on #F5F5F5 — the picker
  * muted #767676 is only 4.17:1 there), dark #9A9A9A (6.37:1 on

@@ -7,6 +7,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,7 +20,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,18 +35,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDrawerState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +62,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -88,7 +94,6 @@ import com.vibelocal.app.ui.chat.ChatUiState
 import com.vibelocal.app.ui.chat.ChatViewModel
 import com.vibelocal.app.ui.chats.ChatHistoryThreadRow
 import com.vibelocal.app.ui.chats.sortedChatSessions
-import com.vibelocal.app.ui.common.CircleIconButton
 import com.vibelocal.app.ui.common.ErrorBanner
 import com.vibelocal.app.ui.common.WarningBanner
 import com.vibelocal.app.ui.connectors.ConnectorsScreen
@@ -125,6 +130,7 @@ import com.vibelocal.app.ui.skills.SkillsScreen
 import com.vibelocal.app.ui.skills.SkillsViewModel
 import com.vibelocal.app.ui.theme.hairlineColor
 import com.vibelocal.app.ui.theme.kimiDrawerMutedTextColor
+import com.vibelocal.app.ui.theme.kimiDrawerBottomSurfaceColor
 import com.vibelocal.app.ui.theme.kimiDrawerSurfaceColor
 import com.vibelocal.app.ui.theme.kimiMutedTextColor
 import com.vibelocal.app.ui.theme.kimiSoftShadow
@@ -219,7 +225,23 @@ fun MainScreen() {
     // by SettingsScreen on arrival, so a later plain visit lands
     // on the landing page again.
     var settingsStartPage by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
-    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    // Page-over-drawer mechanics (user, 2026-12-12: "don't make the
+    // menu full-width; corners like the photo — as if the chat page
+    // was higher and the menu under it"): the drawer lives UNDER the
+    // page; opening slides the page right by [drawerProgress] of the
+    // drawer width, rounding its corners and lifting its shadow as
+    // it goes (Kimi). No scrim — the page stays bright.
+    val drawerProgress = remember { Animatable(0f) }
+    var drawerOpenTarget by rememberSaveable { mutableStateOf(false) }
+    fun setDrawerOpen(open: Boolean) {
+        drawerOpenTarget = open
+        scope.launch {
+            drawerProgress.animateTo(
+                if (open) 1f else 0f,
+                animationSpec = tween(durationMillis = 320),
+            )
+        }
+    }
     val chatState by chatVm.state.collectAsStateWithLifecycle()
 
     // First run: one welcome screen, then never again.
@@ -242,21 +264,21 @@ fun MainScreen() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Back closes the drawer instead of leaving the app.
-    BackHandler(enabled = drawerState.isOpen) {
-        scope.launch { drawerState.close() }
+    // Back closes the drawer first instead of leaving the app.
+    BackHandler(enabled = drawerOpenTarget || drawerProgress.value > 0.01f) {
+        setDrawerOpen(false)
     }
 
     fun navigateTo(dest: VibeDestination) {
         destination = dest
-        scope.launch { drawerState.close() }
+        setDrawerOpen(false)
     }
 
     // Back on any destination other than Chat returns home instead of
     // leaving the app. Child screens register their own handlers later
     // (a Settings sub-page, an open project detail), so those win
     // while they are enabled and this one only fires at top level.
-    BackHandler(enabled = destination != VibeDestination.CHAT && !drawerState.isOpen) {
+    BackHandler(enabled = destination != VibeDestination.CHAT && !drawerOpenTarget) {
         navigateTo(VibeDestination.CHAT)
     }
 
@@ -294,8 +316,8 @@ fun MainScreen() {
     // Fresh project data the moment the drawer opens: the Projects
     // section lists live projects, and edits made on the Projects
     // screen must not stay stale behind it.
-    LaunchedEffect(drawerState.isOpen) {
-        if (drawerState.isOpen) projectsVm.refresh()
+    LaunchedEffect(drawerOpenTarget) {
+        if (drawerOpenTarget) projectsVm.refresh()
     }
 
     fun shareText(text: String) {
@@ -306,7 +328,7 @@ fun MainScreen() {
         context.startActivity(Intent.createChooser(intent, null))
     }
 
-    val openDrawer: () -> Unit = { scope.launch { drawerState.open() } }
+    val openDrawer: () -> Unit = { setDrawerOpen(true) }
 
     fun finishOnboarding(dest: VibeDestination) {
         container.prefs.onboardingDone = true
@@ -319,68 +341,123 @@ fun MainScreen() {
         return
     }
 
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        // No scrim: Kimi's drawer shows the chat page peeking at
-        // the right edge at full brightness (measured #F9F9F9 page
-        // beside the #F5F5F5 sheet), not behind a dark strip.
-        scrimColor = Color.Transparent,
-        drawerContent = {
-            ModalDrawerSheet(
-                // 332 dp: Kimi's sheet takes ~85% of the width
-                // (edge x~785 px on a 920 px shot), leaving the page
-                // peeking; 332/390 = 85%.
-                modifier = Modifier.width(332.dp),
-                drawerContainerColor = sidebarBackground(),
-            ) {
-                DrawerContent(
-                    monitorState = monitorState,
-                    destination = destination,
-                    chatState = chatState,
-                    projectsVm = projectsVm,
-                    chatSearchQuery = chatSearchQuery,
-                    onChatSearchQueryChange = { chatSearchQuery = it },
-                    onNavigate = ::navigateTo,
-                    onNewChat = {
-                        chatVm.newChat()
-                        navigateTo(VibeDestination.CHAT)
-                    },
-                    onNewTemporaryChat = {
-                        chatVm.newTemporaryChat()
-                        navigateTo(VibeDestination.CHAT)
-                    },
-                    onOpenSession = { id ->
-                        chatVm.openSession(id)
-                        navigateTo(VibeDestination.CHAT)
-                    },
-                    onRenameSession = { id, title -> chatVm.renameSession(id, title) },
-                    onArchiveSession = { id -> chatVm.archiveSession(id) },
-                    onDeleteSession = { id -> chatVm.deleteSession(id) },
-                    onPinSession = { id, pinned -> chatVm.pinSession(id, pinned) },
-                    onExportSession = { id ->
-                        scope.launch {
-                            chatVm.exportSessionMarkdown(id)?.let { shareText(it) }
-                        }
-                    },
-                    onToggleSelectionMode = chatVm::toggleSelectionMode,
-                    onToggleSelectSession = chatVm::toggleSelectSession,
-                    onSelectAllSessions = chatVm::selectAllSessions,
-                    onDeleteSelected = chatVm::deleteSelected,
-                    onExportSelected = {
-                        scope.launch {
-                            chatVm.exportSelectedMarkdown()?.let { shareText(it) }
-                        }
-                    },
-                    onOpenProject = { id ->
-                        projectsOpenId = id
-                        projectsOpenToken++
-                        navigateTo(VibeDestination.PROJECTS)
-                    },
-                    onNavigateSettings = { navigateTo(VibeDestination.SETTINGS) },
-                )
-            }
-        },
+    // Page-over-drawer (Kimi mechanics, measured from
+    // 1000058171_4_hply.png, 920 px = 411 dp, 2.238 px/dp): the
+    // drawer is UNDER the page. Open, the page's left edge sits at
+    // x~783 px (85% — 332 dp of 390, a 58 dp peek, NOT full-width),
+    // its top/bottom edges inset ~42 px = 19 dp (scaleY ~0.958),
+    // left corners rounded r~65 px = 29 dp (circle fit on both
+    // corners), and a soft shadow falls left onto the sheet:
+    // #F5F5F5 darkening to #E9E9E9 at the edge over ~35 px = 16 dp
+    // (peak ~5% black). No scrim; the page stays bright (#F9F9F9).
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(sidebarBackground()),
     ) {
+        val density = LocalDensity.current
+        // 332 dp on a 390 dp phone; narrower screens keep the same
+        // 85% proportion so the peek never vanishes.
+        val drawerWidth = minOf(332.dp, maxWidth * 0.85f)
+        val drawerWidthPx = with(density) { drawerWidth.toPx() }
+        val progress = drawerProgress.value
+
+        // Horizontal drag that follows the finger, then settles by
+        // position/velocity. Used on the left edge strip (closed:
+        // swipe in to open — inside chat's 40 dp swipe-to-reply
+        // reserve, so the two never fight), on the peek (open:
+        // swipe/tap to close) and on the drawer itself (open:
+        // swipe left to close; vertical drawer scrolling is
+        // untouched — this detector only claims horizontal drags).
+        val drawerDrag = Modifier.pointerInput(drawerWidthPx) {
+            detectHorizontalDragGestures(
+                onDragEnd = {
+                    setDrawerOpen(drawerProgress.value > 0.5f)
+                },
+                onDragCancel = {
+                    setDrawerOpen(drawerProgress.value > 0.5f)
+                },
+            ) { change, dragAmount ->
+                change.consume()
+                val next = (drawerProgress.value + dragAmount / drawerWidthPx)
+                    .coerceIn(0f, 1f)
+                scope.launch { drawerProgress.snapTo(next) }
+            }
+        }
+
+        // The drawer, under the page. It carries its own system-bar
+        // insets (the old ModalDrawerSheet did this implicitly).
+        Box(
+            modifier = Modifier
+                .width(drawerWidth)
+                .fillMaxHeight()
+                .then(if (progress > 0.01f) drawerDrag else Modifier)
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
+        DrawerContent(
+            monitorState = monitorState,
+            destination = destination,
+            chatState = chatState,
+            projectsVm = projectsVm,
+            chatSearchQuery = chatSearchQuery,
+            onChatSearchQueryChange = { chatSearchQuery = it },
+            onNavigate = ::navigateTo,
+            onNewChat = {
+                chatVm.newChat()
+                navigateTo(VibeDestination.CHAT)
+            },
+            onNewTemporaryChat = {
+                chatVm.newTemporaryChat()
+                navigateTo(VibeDestination.CHAT)
+            },
+            onOpenSession = { id ->
+                chatVm.openSession(id)
+                navigateTo(VibeDestination.CHAT)
+            },
+            onRenameSession = { id, title -> chatVm.renameSession(id, title) },
+            onArchiveSession = { id -> chatVm.archiveSession(id) },
+            onDeleteSession = { id -> chatVm.deleteSession(id) },
+            onPinSession = { id, pinned -> chatVm.pinSession(id, pinned) },
+            onExportSession = { id ->
+                scope.launch {
+                    chatVm.exportSessionMarkdown(id)?.let { shareText(it) }
+                }
+            },
+            onToggleSelectionMode = chatVm::toggleSelectionMode,
+            onToggleSelectSession = chatVm::toggleSelectSession,
+            onSelectAllSessions = chatVm::selectAllSessions,
+            onDeleteSelected = chatVm::deleteSelected,
+            onExportSelected = {
+                scope.launch {
+                    chatVm.exportSelectedMarkdown()?.let { shareText(it) }
+                }
+            },
+            onOpenProject = { id ->
+                projectsOpenId = id
+                projectsOpenToken++
+                navigateTo(VibeDestination.PROJECTS)
+            },
+            onNavigateSettings = { navigateTo(VibeDestination.SETTINGS) },
+        )
+        }
+
+        // The page, above the drawer: translated right, corners
+        // rounded and shadow lifted in proportion to progress.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationX = drawerWidthPx * progress
+                    scaleY = 1f - 0.042f * progress
+                    shape = RoundedCornerShape(29.dp * progress)
+                    clip = progress > 0.001f
+                    shadowElevation = with(density) { (24.dp * progress).toPx() }
+                    ambientShadowColor = Color.Black.copy(alpha = 0.05f)
+                    spotShadowColor = Color.Black.copy(alpha = 0.08f)
+                }
+                .background(MaterialTheme.colorScheme.background),
+        ) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             // Explicit, though it is the Material 3 default: every
@@ -493,6 +570,37 @@ fun MainScreen() {
                 }
             }
         }
+        }
+
+        // Tap or swipe the peeking page to close. Only while the
+        // drawer is (partly) open, and only over the peek strip —
+        // the drawer itself stays fully interactive.
+        if (progress > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(maxWidth - drawerWidth * progress)
+                    .offset { IntOffset((drawerWidthPx * progress).toInt(), 0) }
+                    .then(drawerDrag)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { setDrawerOpen(false) },
+            )
+        }
+
+        // Left-edge swipe to open, from every screen. 36 dp wide:
+        // inside chat's 40 dp swipe-to-reply edge reserve, so a
+        // reply swipe (which ignores starts in that strip) and the
+        // drawer swipe never compete for the same touch.
+        if (!drawerOpenTarget) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(36.dp)
+                    .then(drawerDrag),
+            )
+        }
     }
 }
 
@@ -570,7 +678,8 @@ private fun SafetyBanners(container: AppContainer) {
  * everywhere; a section break adds 13 dp (60 dp centre-to-centre,
  * Kimi 134 px); 24 dp side padding; 10 dp icon-to-label; 46 dp
  * top row / search pill / discs; stats block 20 dp below the top
- * row and 12 dp above the first menu row, ring/icon/label each
+ * row and 28 dp above the first menu row (was 12; user asked for
+ * more air between the stats and Models, 2026-12-12), ring/icon/label each
  * in its own space (see StatusCell). Content is ours only — no
  * Upgrade Plan, no invented Kimi rows, no bell.
  * Everything else that used to live here now lives in Settings
@@ -739,11 +848,15 @@ private fun DrawerContent(
             item(key = "status_strip") {
                 // The stats directly below the top row, no divider
                 // (Kimi's drawer has no rules between rows): 20 dp
-                // of air above the rings, 12 dp below the labels
-                // before the first menu row.
+                // of air above the rings, and — user, 2026-12-12,
+                // "make the distance between Models and these
+                // stats bigger" — 28 dp below the labels before
+                // the first menu row (was 12 dp; 28 keeps the
+                // rhythm: 20 above the stats, a visibly larger
+                // break before the menu proper).
                 LiveStatusStrip(
                     state = monitorState,
-                    modifier = Modifier.padding(top = 20.dp, bottom = 12.dp),
+                    modifier = Modifier.padding(top = 20.dp, bottom = 28.dp),
                 )
             }
             // Kimi-style plain rows: icon + label, no card, no
@@ -940,12 +1053,20 @@ private fun DrawerContent(
         // Chat history list; taking focus expands the section and
         // scrolls its header into view, so the filtered results are
         // visible while typing.
-        // Bottom, pinned, Kimi style: a white hairline Search pill
-        // (measured x36 px = 16 dp from the edge, 103 px = 46 dp
-        // tall) with a white disc beside it, 8 dp apart (Kimi:
-        // pill ends x~497 px, disc starts x~515 px). We have one
-        // real disc action — Settings — and no notifications
-        // feature to invent a second disc for.
+        // Bottom, pinned, Kimi's bottom buttons copied (user,
+        // 2026-12-12: "Kimi's bottom buttons are really pretty,
+        // take from those"), measured on 1000058171_4_hply.png
+        // (2.238 px/dp): pill/discs ~110 px = 49 dp tall (48 dp
+        // here, on the 46 dp top-row rhythm +2), fill #F2F2F2 —
+        // a step DARKER than the #F5F5F5 sheet, not white — with
+        // a ~#EFEFEF hairline edge and a soft shadow below
+        // (#EEE at 6 dp under the pill); 16 dp from the sheet
+        // edge, 8 dp between pill and disc (pill ends x~497 px,
+        // disc starts x~515 px); search glyph 33 px = 15 dp
+        // (18 dp Keyline box) starting 18 dp inside the pill,
+        // label 9 dp after it. We have one real disc action —
+        // Settings — and no bell/scan feature to invent Kimi's
+        // other two discs for.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -955,10 +1076,10 @@ private fun DrawerContent(
             Surface(
                 modifier = Modifier
                     .weight(1f)
-                    .height(46.dp)
-                    .then(kimiSoftShadow(RoundedCornerShape(23.dp), 8.dp, strength = 0.7f)),
-                shape = RoundedCornerShape(23.dp),
-                color = kimiDrawerSurfaceColor(),
+                    .height(48.dp)
+                    .then(kimiSoftShadow(RoundedCornerShape(24.dp), 10.dp, strength = 0.7f)),
+                shape = RoundedCornerShape(24.dp),
+                color = kimiDrawerBottomSurfaceColor(),
                 // White pill, hairline edge, soft shadow — Kimi's
                 // search field. Placeholder grey #767676 on white
                 // is 4.54:1; typed text near-black.
@@ -976,7 +1097,7 @@ private fun DrawerContent(
                                 searchScrollPending = true
                             }
                         }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
                     singleLine = true,
                     // 15 sp Regular: Kimi's "Search" cap height
                     // measures 27 px = 12 dp, a ~15–16 sp em in a
@@ -995,7 +1116,7 @@ private fun DrawerContent(
                                 tint = kimiMutedTextColor(),
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(9.dp))
                             Box(Modifier.weight(1f)) {
                                 if (chatSearchQuery.isEmpty()) {
                                     Text(
@@ -1028,17 +1149,15 @@ private fun DrawerContent(
                 )
             }
             Spacer(Modifier.width(8.dp))
-            // Settings as a white disc, the same 46 dp height as
-            // the search pill (Kimi's discs measure ~105 px); his
-            // bottom row has two circles, we have one real action
-            // — Settings — and no notifications feature to invent
-            // a second for.
-            CircleIconButton(
+            // Settings as a Kimi bottom disc: 48 dp, #F2F2F2 fill,
+            // hairline edge, soft shadow — the same height as the
+            // search pill beside it. One real disc action only.
+            DrawerTopDisc(
                 iconRes = R.drawable.ic_keyline_settings,
                 contentDescription = stringResource(R.string.tab_settings),
                 onClick = onNavigateSettings,
-                size = 46.dp,
-                iconSize = 20.dp,
+                size = 48.dp,
+                color = kimiDrawerBottomSurfaceColor(),
             )
         }
     }
@@ -1218,15 +1337,17 @@ private fun DrawerTopDisc(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    size: Dp = 46.dp,
+    color: Color? = null,
 ) {
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = kimiDrawerSurfaceColor(),
+        color = color ?: kimiDrawerSurfaceColor(),
         border = BorderStroke(0.5.dp, hairlineColor()),
         shadowElevation = 0.dp,
         modifier = modifier
-            .size(46.dp)
+            .size(size)
             .then(kimiSoftShadow(CircleShape, 8.dp, strength = 0.7f)),
     ) {
         Box(contentAlignment = Alignment.Center) {
