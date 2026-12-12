@@ -337,3 +337,31 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Visual-effects inspirations (liquid-metal ring, generative loaders, voice waveform)
+
+Added 2026-12-12. These are pattern inspirations recreated
+natively in Jetpack Compose; no web code was copied into this
+project.
+
+- **metal-fx** (https://metal.jakubantalik.com) — the animated
+  liquid-metal ring around buttons/chips (silver preset) inspired
+  `ui/common/LiquidMetal.kt`. metal-fx is distributed under the
+  MIT License. Our implementation is original: the AGSL shader
+  (angular silver flow through this app's SILVER palette), the
+  static-gradient fallback, and the Compose wiring were written
+  for Vibe Local and do not reproduce metal-fx source code. In
+  particular the shader is not a port of Paper Shaders'
+  `liquidMetal` shader (Apache-2.0) — it was written from
+  scratch for a thin ring, so no Paper Shaders code or shader
+  approach is used.
+- **generativeloaders.com** — the React text-loader patterns
+  (Decode, Skeleton, Cascade, among others) inspired
+  `ui/common/GenerativeLoaders.kt`: a Decode scramble-resolve
+  thinking label, Skeleton lines while waiting for a reply, and
+  a Cascade block reveal when the finished reply lands. Pattern
+  recreation only; no code copied.
+- **Voice waveform** (`ui/common/VoiceWaveform.kt`) is original:
+  thin silver bars driven by the system speech recogniser's real
+  microphone level (`SpeechRecognizer.onRmsChanged`). No
+  third-party waveform code or assets.

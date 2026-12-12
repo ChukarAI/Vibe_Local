@@ -406,6 +406,9 @@
     <string name="chat_voice_input">Voice input</string>
     <string name="chat_voice_input_unavailable">Voice input is not available yet.</string>
     <string name="chat_voice_input_prompt">Speak now</string>
+    <string name="chat_voice_listening">Listening…</string>
+    <string name="chat_voice_stop">Stop and transcribe</string>
+    <string name="chat_voice_permission">Microphone permission is needed for voice input.</string>
     <string name="chat_temp_warning_desc">Phone is warm — tap for details</string>
     <string name="chat_temp_warning_title">Phone is getting warm</string>
     <string name="chat_temp_warning_body">Device temperature is %1$s. That is the chip (SoC) temperature, not the battery. Inference is throttled at 42 °C and paused at 45 °C — this warning comes first, while work still continues, and it never blocks you. Letting the phone cool down keeps replies fast.</string>

@@ -87,6 +87,7 @@ import com.vibelocal.app.data.HfModel
 import com.vibelocal.app.data.HfSort
 import com.vibelocal.app.core.makerFromModelName
 import com.vibelocal.app.ui.common.EaseOutQuint
+import com.vibelocal.app.ui.common.liquidMetalRing
 import com.vibelocal.app.ui.common.HoldToConfirmButton
 import com.vibelocal.app.ui.common.MakerDisc
 import com.vibelocal.app.ui.common.SwapText
@@ -1577,6 +1578,10 @@ private fun CatalogCard(
                         label = stringResource(R.string.common_download),
                         color = MaterialTheme.colorScheme.onSurface,
                         onClick = onDownload,
+                        // Liquid-metal ring on the Download pill
+                        // (the card's primary action) only — Load /
+                        // Cancel / Pause / Resume stay plain.
+                        metalRing = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -1592,13 +1597,15 @@ private fun ModelsPillButton(
     color: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    metalRing: Boolean = false,
 ) {
     Surface(
         onClick = onClick,
         shape = CircleShape,
         color = kimiSoftSurfaceColor(),
         shadowElevation = 0.dp,
-        modifier = modifier.height(44.dp),
+        modifier = modifier.height(44.dp)
+            .liquidMetalRing(CircleShape, active = metalRing),
     ) {
         Box(contentAlignment = Alignment.Center) {
             // Text swap (220 ms in / 160 ms out, ease-out-quint):

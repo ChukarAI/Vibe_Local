@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vibelocal.app.ui.common.EaseOutExpo
+import com.vibelocal.app.ui.common.liquidMetalRing
 import com.vibelocal.app.ui.common.rememberReducedMotion
 import com.vibelocal.app.R
 import com.vibelocal.app.core.makerForModel
@@ -706,7 +707,10 @@ private fun PickerSlotIcon(
             accent -> MaterialTheme.colorScheme.primaryContainer
             else -> kimiSoftSurfaceColor()
         },
-        modifier = Modifier.size(44.dp),
+        // Liquid-metal ring on the Load disc only (accent +
+        // enabled); Unload and the disabled state stay plain.
+        modifier = Modifier.size(44.dp)
+            .liquidMetalRing(CircleShape, active = accent && enabled),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(

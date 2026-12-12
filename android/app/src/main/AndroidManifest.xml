@@ -21,6 +21,20 @@
          Camera; a photo is saved to the app cache and attached like a
          gallery image. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Microphone: only for composer voice input (system speech
+         recogniser with a live level waveform). Requested at
+         runtime when the user taps the mic; nothing is recorded
+         or stored by the app. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Speech recognition service visibility (Android 11+):
+         SpeechRecognizer.createSpeechRecognizer needs this query
+         to find the system recognition service. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <application
         android:name=".VibeLocalApp"

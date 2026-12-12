@@ -6,7 +6,10 @@ import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.content.pm.PackageManager
+import android.os.Bundle
 import android.provider.Settings
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Base64
@@ -66,6 +69,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -83,6 +88,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -140,10 +146,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.vibelocal.app.ui.common.CascadeUnit
+import com.vibelocal.app.ui.common.DecodeText
+import com.vibelocal.app.ui.common.SkeletonLines
 import com.vibelocal.app.ui.common.SwapText
+import com.vibelocal.app.ui.common.VoiceWaveform
+import com.vibelocal.app.ui.common.liquidMetalRing
+import com.vibelocal.app.ui.common.rememberCascadeElapsedMs
+import com.vibelocal.app.ui.common.rmsToLevel
 import com.vibelocal.app.R
 import com.vibelocal.app.core.ChatMessage
 import com.vibelocal.app.core.ChatRoles
@@ -281,6 +295,25 @@ fun ChatScreen(
     var expandedDetailIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     LaunchedEffect(state.messages.size) { expandedDetailIndex = null }
 
+    // Cascade reply reveal (generative-loaders round): when a
+    // generation finishes and the last message is a fresh
+    // assistant reply, that bubble reveals its blocks in a quick
+    // stagger. History on open, errors and user messages never
+    // reveal; once finished (or scrolled away) it never replays.
+    var revealKey by remember { mutableStateOf<String?>(null) }
+    var revealDoneKey by remember { mutableStateOf<String?>(null) }
+    var wasSending by remember { mutableStateOf(false) }
+    LaunchedEffect(state.sending, state.messages.size) {
+        if (wasSending && !state.sending) {
+            val last = state.messages.lastOrNull()
+            if (last != null && last.role == ChatRoles.ASSISTANT && !last.isError) {
+                revealKey = "${state.messages.lastIndex}:" +
+                    "${last.createdAtMs}:${last.content.hashCode()}"
+            }
+        }
+        wasSending = state.sending
+    }
+
     // Re-read prefs changed on other screens (Settings, Models) each time
     // this screen is shown; the ViewModel otherwise holds init-time values.
     LaunchedEffect(Unit) { viewModel.refreshPrefs() }
@@ -326,22 +359,31 @@ fun ChatScreen(
         if (replyTarget != null) composerFocus.requestFocus()
     }
 
-    // Voice input (mic): the Android system speech recogniser — real
-    // transcription, its result lands in the composer. The local
-    // whisper.cpp engine is not wired yet (see the Voice page), so
-    // the mic does not pretend a local model is listening.
-    val sttLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
-        val heard = result.data
-            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            ?.firstOrNull()?.trim().orEmpty()
-        if (heard.isNotEmpty()) {
-            input = if (input.isBlank()) heard else "$input $heard"
-        }
+    // Voice input (mic): the Android system speech recogniser —
+    // real transcription, its result lands in the composer. The
+    // local whisper.cpp engine is not wired yet (see the Voice
+    // page), so the mic does not pretend a local model is
+    // listening. The recogniser runs in-app (SpeechRecognizer +
+    // RecognitionListener, not the system activity) so the voice
+    // bar can show a waveform driven by the REAL microphone level
+    // (onRmsChanged): silence is flat, speech moves the bars —
+    // never a fake looping animation. That path needs the
+    // RECORD_AUDIO runtime permission (the system activity did
+    // not); denial is an honest toast and nothing starts.
+    var voiceListening by remember { mutableStateOf(false) }
+    var voiceLevels by remember { mutableStateOf<List<Float>>(emptyList()) }
+    var voicePartial by remember { mutableStateOf("") }
+    var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+
+    fun finishVoiceInput() {
+        voiceListening = false
+        voiceLevels = emptyList()
+        voicePartial = ""
+        recognizer?.destroy()
+        recognizer = null
     }
-    fun startVoiceInput() {
+
+    fun beginListening() {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             Toast.makeText(
                 context,
@@ -350,21 +392,136 @@ fun ChatScreen(
             ).show()
             return
         }
+        val rec = runCatching { SpeechRecognizer.createSpeechRecognizer(context) }
+            .getOrNull()
+        if (rec == null) {
+            Toast.makeText(
+                context,
+                R.string.chat_voice_input_unavailable,
+                Toast.LENGTH_SHORT,
+            ).show()
+            return
+        }
+        recognizer = rec
+        voiceLevels = emptyList()
+        voicePartial = ""
+        var smoothedLevel = 0f
+        rec.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {}
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {
+                // Real level, honestly mapped (rmsToLevel clamps
+                // the platform's unguaranteed dB range) with
+                // attack/release smoothing only.
+                val level = rmsToLevel(rmsdB)
+                smoothedLevel = maxOf(level, smoothedLevel * 0.82f)
+                voiceLevels = (voiceLevels + smoothedLevel).takeLast(36)
+            }
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onError(error: Int) {
+                finishVoiceInput()
+                when (error) {
+                    // Heard nothing / timed out / user cancelled:
+                    // close quietly, like the system activity did.
+                    SpeechRecognizer.ERROR_NO_MATCH,
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
+                    SpeechRecognizer.ERROR_CLIENT -> Unit
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
+                        Toast.makeText(
+                            context,
+                            R.string.chat_voice_permission,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    else -> Toast.makeText(
+                        context,
+                        R.string.chat_voice_input_unavailable,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+            override fun onResults(results: Bundle?) {
+                val heard = results
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()?.trim().orEmpty()
+                finishVoiceInput()
+                if (heard.isNotEmpty()) {
+                    // Into the same chat box, appended to any
+                    // existing draft, cursor at the end (the
+                    // composer syncs external text that way) —
+                    // NOT auto-sent: the user reviews/edits and
+                    // taps send themselves.
+                    input = if (input.isBlank()) heard else "$input $heard"
+                    runCatching { composerFocus.requestFocus() }
+                }
+            }
+            override fun onPartialResults(partialResults: Bundle?) {
+                voicePartial = partialResults
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()?.trim().orEmpty()
+            }
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
             )
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-            putExtra(RecognizerIntent.EXTRA_PROMPT, context.getString(R.string.chat_voice_input_prompt))
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
         }
-        runCatching { sttLauncher.launch(intent) }.onFailure {
+        voiceListening = true
+        runCatching { rec.startListening(intent) }.onFailure {
+            finishVoiceInput()
             Toast.makeText(
                 context,
                 R.string.chat_voice_input_unavailable,
                 Toast.LENGTH_SHORT,
             ).show()
         }
+    }
+
+    val voicePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            beginListening()
+        } else {
+            Toast.makeText(
+                context,
+                R.string.chat_voice_permission,
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    fun startVoiceInput() {
+        if (voiceListening) return
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            android.Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            beginListening()
+        } else {
+            voicePermission.launch(android.Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    // Stop = finish speaking, keep the transcript (the recogniser
+    // delivers final results, then the bar closes). Cancel =
+    // discard everything and close now.
+    fun stopVoiceInput() {
+        runCatching { recognizer?.stopListening() }
+    }
+    fun cancelVoiceInput() {
+        runCatching { recognizer?.cancel() }
+        finishVoiceInput()
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { recognizer?.destroy() }
     }
 
     val photoPicker = rememberLauncherForActivityResult(
@@ -732,6 +889,13 @@ fun ChatScreen(
                         onBranch = { viewModel.branchFrom(index) },
                         onDelete = { viewModel.deleteMessage(index) },
                         onShareText = onShareText,
+                        revealKey = revealKey?.takeIf { key ->
+                            index == state.messages.lastIndex &&
+                                key != revealDoneKey &&
+                                message.role == ChatRoles.ASSISTANT &&
+                                !message.isError
+                        },
+                        onRevealFinished = { revealDoneKey = revealKey },
                         quickRowOrder = state.quickRowOrder,
                         doubleTapEnabled = state.doubleTapLikeEnabled,
                         doubleTapEmoji = state.doubleTapEmoji,
@@ -749,6 +913,13 @@ fun ChatScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.Start,
                         ) {
+                            // Generative loaders: Decode label
+                            // (scramble-resolve) over Skeleton
+                            // lines anticipating the reply's
+                            // shape. No spinner — the label and
+                            // lines carry the wait, calmly.
+                            // Reduced motion: plain label, static
+                            // lines.
                             Box(
                                 modifier = Modifier
                                     .clip(
@@ -760,12 +931,19 @@ fun ChatScreen(
                                         ),
                                     )
                                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 1.5.dp)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(stringResource(R.string.chat_thinking))
+                                Column(modifier = Modifier.width(248.dp)) {
+                                    DecodeText(
+                                        label = stringResource(R.string.chat_thinking),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Spacer(Modifier.height(12.dp))
+                                    SkeletonLines(
+                                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
                                 }
                             }
                         }
@@ -799,6 +977,18 @@ fun ChatScreen(
                     }
                 }
               }
+            }
+
+            if (voiceListening) {
+                VoiceInputBar(
+                    levels = voiceLevels,
+                    partial = voicePartial,
+                    onCancel = { cancelVoiceInput() },
+                    onStop = { stopVoiceInput() },
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 8.dp),
+                )
             }
 
             Composer(
@@ -1073,7 +1263,11 @@ private fun ModelPill(
     val muted = kimiMutedTextColor()
     Surface(
         onClick = onClick,
-        modifier = modifier.then(kimiSoftShadow(CircleShape, 8.dp)),
+        // Liquid-metal ring (silver, thin): the pill is a primary
+        // action; the hairline border stays under the ring.
+        modifier = modifier
+            .then(kimiSoftShadow(CircleShape, 8.dp))
+            .liquidMetalRing(CircleShape, ringWidth = 1.5.dp),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(0.5.dp, kimiDividerColor()),
@@ -1141,6 +1335,8 @@ private fun MessageBubble(
     avatarSize: AvatarSize = AvatarSize.MEDIUM,
     fontScale: Float = 1f,
     groupPosition: BubbleGroupPosition = BubbleGroupPosition.SINGLE,
+    revealKey: String? = null,
+    onRevealFinished: () -> Unit = {},
     modifier: Modifier = Modifier,
     showDetails: Boolean = false,
     onToggleDetails: () -> Unit = {},
@@ -1458,6 +1654,8 @@ private fun MessageBubble(
                                     text = displayText,
                                     fontScale = fontScale,
                                     onShareText = onShareText,
+                                    revealKey = revealKey,
+                                    onRevealFinished = onRevealFinished,
                                 )
                             }
                         }
@@ -2135,8 +2333,25 @@ private fun AssistantAvatar(size: Dp, modifier: Modifier = Modifier) {
  * text (copyable via long-press) until click handling is added.
  */
 @Composable
-private fun MessageContent(text: String, fontScale: Float, onShareText: (String) -> Unit) {
+private fun MessageContent(
+    text: String,
+    fontScale: Float,
+    onShareText: (String) -> Unit,
+    revealKey: String? = null,
+    onRevealFinished: () -> Unit = {},
+) {
     val segments = remember(text) { splitCodeFences(text) }
+    // Cascade reveal for a just-landed reply: blocks fade/rise in
+    // a quick stagger (see GenerativeLoaders). The full reply is
+    // laid out from the first frame — honest reveal of a finished
+    // reply, not fake streaming. No key (history, user, error)
+    // or reduced motion = instant.
+    val cascadeElapsed = rememberCascadeElapsedMs(
+        enabled = revealKey != null,
+        key = revealKey,
+        onFinished = onRevealFinished,
+    )
+    var cascadeUnit = 0
     // The font-size setting scales the base size; headers and code
     // scale by the same factor, so the hierarchy keeps its proportions.
     val bodyStyle = MaterialTheme.typography.bodyLarge.copy(
@@ -2145,7 +2360,9 @@ private fun MessageContent(text: String, fontScale: Float, onShareText: (String)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for ((isCode, content) in segments) {
             if (isCode) {
-                CodeBlock(content = content, fontScale = fontScale, onShareText = onShareText)
+                CascadeUnit(index = cascadeUnit++, elapsedMs = cascadeElapsed) {
+                    CodeBlock(content = content, fontScale = fontScale, onShareText = onShareText)
+                }
             } else {
                 for (block in splitMarkdownBlocks(content)) {
                     when (block) {
@@ -2155,34 +2372,40 @@ private fun MessageContent(text: String, fontScale: Float, onShareText: (String)
                                 2 -> MaterialTheme.typography.titleMedium
                                 else -> MaterialTheme.typography.titleSmall
                             }
-                            Text(
-                                text = inlineAnnotated(block.text),
-                                style = style.copy(
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = style.fontSize * fontScale,
-                                ),
-                            )
+                            CascadeUnit(index = cascadeUnit++, elapsedMs = cascadeElapsed) {
+                                Text(
+                                    text = inlineAnnotated(block.text),
+                                    style = style.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = style.fontSize * fontScale,
+                                    ),
+                                )
+                            }
                         }
                         is MarkdownBlock.List -> {
                             Column(modifier = Modifier.padding(start = 8.dp)) {
                                 for (item in block.items) {
-                                    Row {
-                                        Text(
-                                            text = item.marker,
-                                            style = bodyStyle,
-                                            modifier = Modifier.width(24.dp),
-                                        )
-                                        Text(
-                                            text = inlineAnnotated(item.text),
-                                            style = bodyStyle,
-                                            modifier = Modifier.weight(1f),
-                                        )
+                                    CascadeUnit(index = cascadeUnit++, elapsedMs = cascadeElapsed) {
+                                        Row {
+                                            Text(
+                                                text = item.marker,
+                                                style = bodyStyle,
+                                                modifier = Modifier.width(24.dp),
+                                            )
+                                            Text(
+                                                text = inlineAnnotated(item.text),
+                                                style = bodyStyle,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                         is MarkdownBlock.Paragraph -> {
-                            Text(text = inlineAnnotated(block.text), style = bodyStyle)
+                            CascadeUnit(index = cascadeUnit++, elapsedMs = cascadeElapsed) {
+                                Text(text = inlineAnnotated(block.text), style = bodyStyle)
+                            }
                         }
                     }
                 }
@@ -2510,6 +2733,23 @@ private fun Composer(
         fontSize = 16.sp * fontScale,
         color = MaterialTheme.colorScheme.onSurface,
     )
+    // TextFieldValue mirror so externally inserted text (voice
+    // transcript appended to the draft) lands with the cursor at
+    // the end, ready to edit. Typing flows through onValueChange
+    // and keeps its own cursor; only a text change that did not
+    // come from typing resets the selection to the end.
+    var fieldValue by remember {
+        mutableStateOf(TextFieldValue(input, TextRange(input.length)))
+    }
+    LaunchedEffect(input) {
+        if (fieldValue.text != input) {
+            fieldValue = TextFieldValue(input, TextRange(input.length))
+        }
+    }
+    val onFieldValueChange: (TextFieldValue) -> Unit = { value ->
+        fieldValue = value
+        onInputChange(value.text)
+    }
     // Gemini grow-on-keyboard, driven by the IME insets, with the
     // measured Gemini proportions (2026-12-12 re-measure): closed
     // side insets 106/1084 = 9.8% of the width (capsule 80.4%),
@@ -2560,8 +2800,8 @@ private fun Composer(
                     Spacer(Modifier.height(8.dp))
                 }
                 BasicTextField(
-                    value = input,
-                    onValueChange = onInputChange,
+                    value = fieldValue,
+                    onValueChange = onFieldValueChange,
                     modifier = Modifier.fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                         .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier),
@@ -2646,8 +2886,8 @@ private fun Composer(
                     }
                 }
                 BasicTextField(
-                    value = input,
-                    onValueChange = onInputChange,
+                    value = fieldValue,
+                    onValueChange = onFieldValueChange,
                     modifier = Modifier.weight(1f).padding(start = 9.dp, end = 4.dp)
                         .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
@@ -2679,6 +2919,81 @@ private fun Composer(
             }
         }
     }
+    }
+}
+
+/**
+ * Voice-input state (user, 2026-12-12): tapping the mic opens
+ * this bar above the composer — a live waveform reacting to the
+ * real microphone level (SpeechRecognizer onRmsChanged, mapped
+ * by rmsToLevel; silence flat, speech moving, never a fake
+ * loop), the partial transcript as it arrives, Cancel (discard)
+ * on the left and a stop disc (finish, keep the transcript) on
+ * the right wearing the liquid-metal ring. Calm silver styling
+ * matching the composer capsule: surface fill, hairline edge,
+ * soft shadow, thin bars in the theme primary.
+ */
+@Composable
+private fun VoiceInputBar(
+    levels: List<Float>,
+    partial: String,
+    onCancel: () -> Unit,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(28.dp)
+    Surface(
+        modifier = modifier.fillMaxWidth().then(kimiSoftShadow(shape, 12.dp)),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.5.dp, hairlineColor()),
+        shadowElevation = 0.dp,
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ComposerPlainIcon(
+                    iconRes = R.drawable.ic_keyline_x,
+                    contentDescription = stringResource(R.string.common_cancel),
+                    onClick = onCancel,
+                    iconSize = 20.dp,
+                    width = 40.dp,
+                )
+                VoiceWaveform(
+                    levels = levels,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f).height(36.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    onClick = onStop,
+                    modifier = Modifier.size(40.dp)
+                        .liquidMetalRing(CircleShape),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_keyline_check),
+                            contentDescription = stringResource(R.string.chat_voice_stop),
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+            Text(
+                text = partial.ifEmpty {
+                    stringResource(R.string.chat_voice_listening)
+                },
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = FontWeight.Light,
+                ),
+                color = kimiMutedTextColor(),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp),
+            )
+        }
     }
 }
 
@@ -2778,7 +3093,10 @@ private fun ComposerSendDisc(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(40.dp),
+        // Liquid-metal ring in the active (accent) state only;
+        // the disabled grey disc keeps its plain measured look.
+        modifier = Modifier.size(40.dp)
+            .liquidMetalRing(CircleShape, active = accent),
         shape = CircleShape,
         color = if (accent) {
             MaterialTheme.colorScheme.primary

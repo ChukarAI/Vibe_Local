@@ -97,6 +97,7 @@ import com.vibelocal.app.ui.chats.sortedChatSessions
 import com.vibelocal.app.ui.common.ErrorBanner
 import com.vibelocal.app.ui.common.HoldToConfirmButton
 import com.vibelocal.app.ui.common.MorphChevron
+import com.vibelocal.app.ui.common.liquidMetalRing
 import com.vibelocal.app.ui.common.WarningBanner
 import com.vibelocal.app.ui.connectors.ConnectorsScreen
 import com.vibelocal.app.ui.connectors.ConnectorsViewModel
@@ -399,6 +400,9 @@ fun MainScreen() {
                 .navigationBarsPadding(),
         ) {
         DrawerContent(
+            // The New chat capsule's liquid-metal ring animates
+            // only while the drawer is actually visible.
+            visible = progress > 0.01f,
             monitorState = monitorState,
             destination = destination,
             chatState = chatState,
@@ -703,6 +707,7 @@ private fun SafetyBanners(container: AppContainer) {
  */
 @Composable
 private fun DrawerContent(
+    visible: Boolean,
     monitorState: MonitorUiState,
     destination: VibeDestination,
     chatState: ChatUiState,
@@ -853,6 +858,7 @@ private fun DrawerContent(
                         iconRes = R.drawable.ic_keyline_message_square_plus,
                         label = stringResource(R.string.drawer_new_chat),
                         onClick = onNewChat,
+                        ringActive = visible,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -1428,13 +1434,17 @@ private fun DrawerTopCapsule(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    ringActive: Boolean = true,
 ) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(23.dp),
         color = MaterialTheme.colorScheme.primary,
         shadowElevation = 0.dp,
-        modifier = modifier.height(46.dp),
+        // Liquid-metal ring (silver, thin); animation pauses
+        // while the drawer is closed under the page.
+        modifier = modifier.height(46.dp)
+            .liquidMetalRing(RoundedCornerShape(23.dp), active = ringActive),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
