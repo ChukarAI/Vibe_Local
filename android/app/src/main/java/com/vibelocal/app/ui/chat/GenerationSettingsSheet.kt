@@ -10,12 +10,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -30,7 +28,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.vibelocal.app.R
 import com.vibelocal.app.data.GenerationSettings
-import com.vibelocal.app.ui.theme.vibeSwitchColors
+import com.vibelocal.app.ui.common.VibeSwitch
+import com.vibelocal.app.ui.common.VibePrimaryButton
 
 
 /**
@@ -161,12 +160,12 @@ fun GenerationSettingsSheet(
                     text = stringResource(R.string.gen_include_thinking),
                     modifier = Modifier.weight(1f),
                 )
-                Switch(checked = includeThinking, onCheckedChange = { includeThinking = it }, colors = vibeSwitchColors())
+                VibeSwitch(checked = includeThinking, onCheckedChange = { includeThinking = it })
             }
 
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+                VibePrimaryButton(
                     onClick = { onApply(build()) },
                     modifier = Modifier.weight(1f),
                 ) { Text(stringResource(R.string.gen_apply)) }

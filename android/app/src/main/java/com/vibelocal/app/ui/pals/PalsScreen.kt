@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -44,6 +43,7 @@ import com.vibelocal.app.ui.common.PalColorDot
 import com.vibelocal.app.ui.common.VibeDropdownMenu
 import com.vibelocal.app.ui.common.BackTopBar
 import com.vibelocal.app.ui.common.SectionCard
+import com.vibelocal.app.ui.common.VibePrimaryButton
 
 
 /**
@@ -104,7 +104,7 @@ fun PalsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(top = 8.dp),
                 ) {
-                    Button(onClick = { onStartChat(pal) }) {
+                    VibePrimaryButton(onClick = { onStartChat(pal) }) {
                         Text(stringResource(R.string.pals_start_chat))
                     }
                     TextButton(onClick = { viewModel.startEdit(pal) }) {
@@ -118,10 +118,10 @@ fun PalsScreen(
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { viewModel.startCreate(PalsViewModel.PalTemplate.ASSISTANT) }) {
+                VibePrimaryButton(onClick = { viewModel.startCreate(PalsViewModel.PalTemplate.ASSISTANT) }) {
                     Text(stringResource(R.string.pals_create))
                 }
-                Button(onClick = { viewModel.startCreate(PalsViewModel.PalTemplate.ROLEPLAY) }) {
+                VibePrimaryButton(onClick = { viewModel.startCreate(PalsViewModel.PalTemplate.ROLEPLAY) }) {
                     Text(stringResource(R.string.pals_create_roleplay))
                 }
             }

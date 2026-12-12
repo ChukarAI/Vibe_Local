@@ -9,9 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -33,7 +31,8 @@ import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.BackTopBar
 import com.vibelocal.app.ui.common.SectionCard
-import com.vibelocal.app.ui.theme.vibeSwitchColors
+import com.vibelocal.app.ui.common.VibeSwitch
+import com.vibelocal.app.ui.common.VibePrimaryButton
 
 /**
  * Connectors (parity spec §2.10, route `/connectors`): MCP server
@@ -94,10 +93,9 @@ fun ConnectorsScreen(
                                 text = stringResource(R.string.connectors_new_chats),
                                 modifier = Modifier.weight(1f),
                             )
-                            Switch(
+                            VibeSwitch(
                                 checked = server.enabledForNewChats,
                                 onCheckedChange = { viewModel.setEnabledForNewChats(server, it) },
-                                colors = vibeSwitchColors(),
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -112,7 +110,7 @@ fun ConnectorsScreen(
                 }
             }
         }
-        Button(
+        VibePrimaryButton(
             onClick = { creating = true },
             modifier = Modifier.padding(top = 8.dp),
         ) { Text(stringResource(R.string.connectors_add)) }

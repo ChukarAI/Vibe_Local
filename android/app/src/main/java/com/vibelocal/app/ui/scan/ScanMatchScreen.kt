@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -45,6 +44,7 @@ import com.vibelocal.app.ui.common.BackTopBar
 import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.ui.common.WarningBanner
 import com.vibelocal.app.util.formatBytes
+import com.vibelocal.app.ui.common.VibePrimaryButton
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -73,7 +73,7 @@ fun ScanMatchScreen(vm: ScanViewModel, onBack: () -> Unit) {
             )
         }
         item {
-            Button(
+            VibePrimaryButton(
                 onClick = vm::scan,
                 enabled = !state.scanning,
                 modifier = Modifier.fillMaxWidth(),
@@ -345,7 +345,7 @@ private fun CandidateCard(
                 if (!candidate.isDownloadUrlTrusted) {
                     WarningBanner(stringResource(R.string.download_invalid_url))
                 } else {
-                    Button(onClick = onDownload, modifier = Modifier.fillMaxWidth()) {
+                    VibePrimaryButton(onClick = onDownload, modifier = Modifier.fillMaxWidth()) {
                         Icon(painter = painterResource(R.drawable.ic_keyline_download), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.common_download))

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +28,7 @@ import com.vibelocal.app.ui.common.VibeDropdownMenu
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.vibelocal.app.ui.common.VibeCheckbox
 
 /**
  * One thread row of the chat history: title (one line, ellipsised —
@@ -86,7 +86,7 @@ internal fun ChatHistoryThreadRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (selectionMode) {
-                Checkbox(
+                VibeCheckbox(
                     checked = selected,
                     onCheckedChange = { onToggleSelectSession(session.id) },
                 )

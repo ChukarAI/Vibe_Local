@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ScrollableTabRow
@@ -48,6 +47,7 @@ import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.vibelocal.app.ui.common.VibePrimaryButton
 
 /**
  * Local API server (parity spec §2.9): Overview / Activity /
@@ -193,11 +193,11 @@ private fun ApiOverview(
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (lan.enabled) {
-                    Button(onClick = { viewModel.setLanEnabled(false) }) {
+                    VibePrimaryButton(onClick = { viewModel.setLanEnabled(false) }) {
                         Text(stringResource(R.string.api_stop))
                     }
                 } else {
-                    Button(onClick = { viewModel.setLanEnabled(true) }) {
+                    VibePrimaryButton(onClick = { viewModel.setLanEnabled(true) }) {
                         Text(stringResource(R.string.api_start))
                     }
                 }
@@ -393,7 +393,7 @@ private fun ApiConnections(
                     text = stringResource(R.string.api_try_example),
                     style = MaterialTheme.typography.bodySmall,
                 )
-                Button(
+                VibePrimaryButton(
                     onClick = viewModel::tryRequest,
                     enabled = !state.testRunning,
                 ) {

@@ -89,6 +89,8 @@ data class SettingsUiState(
     val sttModels: List<SttModel> = emptyList(),
     /** Selected speech-to-text model path (null = none). */
     val activeSttModelPath: String? = null,
+    /** Online (system/Google) speech recognition; OFF = local only. */
+    val onlineSpeechRecognition: Boolean = true,
     /** Display path of the `voice/stt/` subfolder. */
     val sttFolderDisplay: String = "",
     /** Temperature warning in chat (Settings → General, default ON). */
@@ -156,6 +158,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             voiceFolderDisplay = container.dataDirs.categoryDisplayPath(DataDirManager.ModelCategory.VOICE),
             sttModels = container.dataDirs.listSttModels(),
             activeSttModelPath = container.prefs.activeSttModelPath,
+            onlineSpeechRecognition = container.prefs.onlineSpeechRecognition,
             sttFolderDisplay = container.dataDirs.sttDisplayPath(),
             tempWarningEnabled = container.prefs.tempWarningEnabled,
             avatarSize = container.prefs.avatarSize,
@@ -254,6 +257,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 voiceModels = container.dataDirs.listVoiceModels(),
                 activeVoiceModelPath = container.prefs.activeVoiceModelPath,
                 voiceAutoRead = container.prefs.voiceAutoRead,
+                onlineSpeechRecognition = container.prefs.onlineSpeechRecognition,
+                activeSttModelPath = container.prefs.activeSttModelPath,
                 voiceFolderDisplay = container.dataDirs.categoryDisplayPath(DataDirManager.ModelCategory.VOICE),
                 avatarSize = container.prefs.avatarSize,
                 chatFontSizeSp = container.prefs.chatFontSizeSp,
@@ -385,6 +390,13 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun setTempWarningEnabled(value: Boolean) {
         container.prefs.tempWarningEnabled = value
         _state.update { it.copy(tempWarningEnabled = value) }
+    }
+
+    /** Online speech recognition toggle (Settings -> Voice).
+     * OFF = local STT models only, never a silent online fallback. */
+    fun setOnlineSpeechRecognition(value: Boolean) {
+        container.prefs.onlineSpeechRecognition = value
+        _state.update { it.copy(onlineSpeechRecognition = value) }
     }
 
     /** Read each assistant reply aloud automatically when it arrives. */

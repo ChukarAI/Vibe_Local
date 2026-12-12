@@ -74,7 +74,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -149,13 +148,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.ui.common.CascadeUnit
 import com.vibelocal.app.ui.common.DecodeText
 import com.vibelocal.app.ui.common.SkeletonLines
 import com.vibelocal.app.ui.common.SwapText
+import com.vibelocal.app.ui.common.LavaOrbStopDisc
+import com.vibelocal.app.ui.common.RisingParticles
+import com.vibelocal.app.ui.common.VibePrimaryButton
+import com.vibelocal.app.ui.common.VibeSwitch
 import com.vibelocal.app.ui.common.VoiceWaveform
+import com.vibelocal.app.ui.common.WakeZzz
+import com.vibelocal.app.ui.common.rememberShakeToWake
+import com.vibelocal.app.ui.common.wakeCaptionBorder
 import com.vibelocal.app.ui.common.liquidMetalRing
 import com.vibelocal.app.ui.common.rememberCascadeElapsedMs
 import com.vibelocal.app.ui.common.rememberReducedMotion
@@ -179,8 +188,8 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.vibelocal.app.core.Maker
 import com.vibelocal.app.core.makerForModel
@@ -269,6 +278,9 @@ fun ChatScreen(
     onNavigateModelDefaults: () -> Unit,
     onShareText: (String) -> Unit,
     modifier: Modifier = Modifier,
+    // Drawer open (page slid over it): the empty-home particles
+    // pause while the drawer covers the chat (battery).
+    drawerOpen: Boolean = false,
     viewModel: ChatViewModel = viewModel(factory = ChatViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -319,6 +331,63 @@ fun ChatScreen(
     // Re-read prefs changed on other screens (Settings, Models) each time
     // this screen is shown; the ViewModel otherwise holds init-time values.
     LaunchedEffect(Unit) { viewModel.refreshPrefs() }
+
+    // Wake state (Figma frame 08): returning to the app to find
+    // the previous model unloaded (idle/background unload) shows
+    // the floating Zzz top-right of the last message and the
+    // capsule hint "shake your device to wake it". Shake (or a
+    // tap on the Zzz / hint) reloads that model; the small disc
+    // dismisses until the next return. It arms only on a real
+    // background -> foreground return, only when a previous
+    // model exists on disk and nothing is loaded, and the status
+    // is re-read immediately so a stale pre-background "loaded"
+    // cannot hide it (the arm window covers the re-read landing).
+    var wakeArmed by remember { mutableStateOf(false) }
+    var wakeShown by remember { mutableStateOf(false) }
+    var wasBackgrounded by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> wasBackgrounded = true
+                Lifecycle.Event.ON_RESUME -> if (wasBackgrounded) {
+                    wasBackgrounded = false
+                    wakeArmed = true
+                    viewModel.refreshStatusNow()
+                    viewModel.refreshPrefs()
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val previousModel = state.models.firstOrNull { it.path == state.previousModelPath }
+    LaunchedEffect(wakeArmed, state.status?.loadedModel, state.loadingModel, previousModel) {
+        if (wakeArmed && state.status != null &&
+            state.status?.loadedModel == null && !state.loadingModel &&
+            previousModel != null
+        ) {
+            wakeShown = true
+            wakeArmed = false
+        }
+    }
+    LaunchedEffect(wakeArmed) {
+        if (wakeArmed) {
+            delay(4000)
+            wakeArmed = false
+        }
+    }
+    // Loaded again (wake reload or any other path): wake is over.
+    LaunchedEffect(state.status?.loadedModel) {
+        if (state.status?.loadedModel != null) wakeShown = false
+    }
+    val wakeActive = wakeShown && previousModel != null &&
+        state.status?.loadedModel == null
+    rememberShakeToWake(
+        enabled = wakeActive && !state.loadingModel,
+        onShake = viewModel::wakePreviousModel,
+    )
 
     // A .gguf dropped into the models folder while the app runs only
     // shows up when the list is re-read — the picker sheet used to open
@@ -500,6 +569,26 @@ fun ChatScreen(
 
     fun startVoiceInput() {
         if (voiceListening) return
+        // Online recognition OFF (Settings -> Voice): local
+        // models only, and NO silent fallback to the system /
+        // Google recogniser — privacy first. Until the local
+        // whisper engine lands, the mic says so honestly
+        // (different words for no model selected vs a model
+        // waiting for its engine) and nothing starts, not even
+        // the permission ask. The waveform-in-capsule flow is
+        // identical when recognition does run.
+        if (!state.onlineSpeechRecognition) {
+            Toast.makeText(
+                context,
+                if (state.activeSttModelPath == null) {
+                    R.string.chat_voice_local_only_no_model
+                } else {
+                    R.string.chat_voice_local_only_engine_pending
+                },
+                Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
         val granted = ContextCompat.checkSelfPermission(
             context,
             android.Manifest.permission.RECORD_AUDIO,
@@ -652,6 +741,16 @@ fun ChatScreen(
             .fillMaxSize()
             .onGloballyPositioned { chatBoxTopLeft = it.positionInWindow() },
     ) {
+        // Empty-home rising silver particles (Figma frame 10):
+        // behind everything, only before the chat starts; they
+        // fade out on the first message and pause while the
+        // drawer or picker covers the chat. Pointer-transparent
+        // (a Canvas takes no clicks).
+        RisingParticles(
+            active = state.messages.isEmpty() && !state.sending,
+            paused = drawerOpen || pickerSheet,
+            modifier = Modifier.fillMaxSize(),
+        )
         // Horizontal margins are per-element, copied from Kimi: top
         // bar inset 16 dp, composer and messages 12 dp. The top
         // padding is 24 dp BELOW the status-bar inset (the Scaffold
@@ -973,7 +1072,7 @@ fun ChatScreen(
                     } else {
                         Text(stringResource(R.string.chat_gate_body))
                         Spacer(Modifier.height(8.dp))
-                        Button(onClick = { pickerSheet = true }) {
+                        VibePrimaryButton(onClick = { pickerSheet = true }) {
                             Text(stringResource(R.string.chat_gate_pick))
                         }
                     }
@@ -1043,7 +1142,65 @@ fun ChatScreen(
                 voicePartial = voicePartial,
                 onVoiceCancel = { cancelVoiceInput() },
                 onVoiceStop = { stopVoiceInput() },
+                // Wake: the capsule hint becomes the shake hint
+                // (or the honest loading words while reloading),
+                // and tapping the hint reloads too — shake is
+                // never the only path.
+                hintOverride = when {
+                    wakeActive && state.loadingModel ->
+                        stringResource(R.string.chat_loading_model)
+                    wakeActive -> stringResource(R.string.chat_wake_hint)
+                    else -> null
+                },
+                onHintTap = if (wakeActive && !state.loadingModel) {
+                    viewModel::wakePreviousModel
+                } else {
+                    null
+                },
             )
+        }
+
+        // Wake overlay: Zzz top-right of the last message (below
+        // the top bar, clear of the more disc), caption pill
+        // under it. Each piece is only its own size, so message
+        // taps elsewhere are never blocked.
+        if (wakeActive) {
+            Column(
+                horizontalAlignment = Alignment.End,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 12.dp, top = 72.dp),
+            ) {
+                WakeZzz(
+                    loading = state.loadingModel,
+                    wakeContentDescription = stringResource(
+                        R.string.chat_wake_reload,
+                        previousModel?.name?.let(::shortModelName) ?: "",
+                    ),
+                    dismissContentDescription = stringResource(R.string.chat_wake_dismiss),
+                    onWake = viewModel::wakePreviousModel,
+                    onDismiss = { wakeShown = false },
+                )
+                Spacer(Modifier.height(4.dp))
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    border = wakeCaptionBorder(),
+                ) {
+                    Text(
+                        text = if (state.loadingModel) {
+                            stringResource(R.string.chat_loading_model)
+                        } else {
+                            stringResource(R.string.chat_wake_caption)
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontWeight = FontWeight.Light,
+                        ),
+                        color = kimiMutedTextColor(),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
         }
 
         if (pickerSheet) {
@@ -2722,6 +2879,11 @@ private fun Composer(
     voicePartial: String = "",
     onVoiceCancel: () -> Unit = {},
     onVoiceStop: () -> Unit = {},
+    // Wake state: replaces the "ask" hint while the previous
+    // model sleeps; tapping the hint reloads it (accessibility
+    // path beside the Zzz). Null = the normal hint.
+    hintOverride: String? = null,
+    onHintTap: (() -> Unit)? = null,
 ) {
     val hasAttachments = images.isNotEmpty() || videos.isNotEmpty() || textFiles.isNotEmpty()
     // A reply forces the tall form: the chip is the composer's top
@@ -2779,7 +2941,9 @@ private fun Composer(
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
     val sideInset by animateDpAsState(
         targetValue = when {
-            expanded || keyboardOpen -> maxWidth * 0.049f
+            // Wake hint ("shake your device to wake it") needs
+            // the grown width to read in full, as pictured.
+            expanded || keyboardOpen || hintOverride != null -> maxWidth * 0.049f
             else -> maxWidth * 0.15f
         },
         animationSpec = if (reducedMotion) {
@@ -2851,10 +3015,23 @@ private fun Composer(
                         Box {
                             if (input.isEmpty()) {
                                 Text(
-                                    text = stringResource(R.string.chat_input_hint),
-                                    style = inputStyle,
+                                    text = hintOverride
+                                        ?: stringResource(R.string.chat_input_hint),
+                                    // Wake hint at 13.5 sp: the full
+                                    // sentence must fit the grown
+                                    // capsule without truncating.
+                                    style = if (hintOverride != null) {
+                                        inputStyle.copy(fontSize = 13.5.sp)
+                                    } else {
+                                        inputStyle
+                                    },
                                     color = kimiMutedTextColor(),
                                     maxLines = 1,
+                                    modifier = if (onHintTap != null) {
+                                        Modifier.clickable(onClick = onHintTap)
+                                    } else {
+                                        Modifier
+                                    },
                                 )
                             }
                             innerTextField()
@@ -2891,6 +3068,7 @@ private fun Composer(
                         onSend = onSend,
                         onStop = onStop,
                         onVoiceInput = onVoiceInput,
+                        hideMic = hintOverride != null,
                     )
                 }
             }
@@ -2935,11 +3113,21 @@ private fun Composer(
                         Box {
                             if (input.isEmpty()) {
                                 Text(
-                                    text = stringResource(R.string.chat_input_hint),
-                                    style = inputStyle,
+                                    text = hintOverride
+                                        ?: stringResource(R.string.chat_input_hint),
+                                    style = if (hintOverride != null) {
+                                        inputStyle.copy(fontSize = 13.5.sp)
+                                    } else {
+                                        inputStyle
+                                    },
                                     color = kimiMutedTextColor(),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = if (onHintTap != null) {
+                                        Modifier.clickable(onClick = onHintTap)
+                                    } else {
+                                        Modifier
+                                    },
                                 )
                             }
                             innerTextField()
@@ -2952,6 +3140,7 @@ private fun Composer(
                     onSend = onSend,
                     onStop = onStop,
                     onVoiceInput = onVoiceInput,
+                    hideMic = hintOverride != null,
                 )
             }
         }
@@ -3052,23 +3241,31 @@ private fun ComposerTrailing(
     onSend: () -> Unit,
     onStop: () -> Unit,
     onVoiceInput: () -> Unit,
+    // Wake hint showing: the mic steps aside so the full
+    // "shake your device to wake it" fits the grown capsule
+    // (voice returns the moment wake ends).
+    hideMic: Boolean = false,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        ComposerPlainIcon(
-            iconRes = R.drawable.ic_keyline_mic_wide,
-            contentDescription = stringResource(R.string.chat_voice_input),
-            onClick = onVoiceInput,
-            iconSize = 24.dp,
-            width = 44.dp,
-        )
-        Spacer(Modifier.width(3.dp))
+        if (!hideMic) {
+            ComposerPlainIcon(
+                iconRes = R.drawable.ic_keyline_mic_wide,
+                contentDescription = stringResource(R.string.chat_voice_input),
+                onClick = onVoiceInput,
+                iconSize = 24.dp,
+                width = 44.dp,
+            )
+            Spacer(Modifier.width(3.dp))
+        }
         if (sending) {
-            ComposerSendDisc(
-                iconRes = R.drawable.ic_keyline_circle_stop,
+            // Thinking: the send disc is the lava orb (Figma
+            // frame 07) — blobs drift inside the accent disc,
+            // the white stop square stays clear, and the whole
+            // disc is the stop tap. A follow-up send disc still
+            // joins it when there is text to send.
+            LavaOrbStopDisc(
                 contentDescription = stringResource(R.string.chat_stop),
-                onClick = onStop,
-                enabled = true,
-                accent = true,
+                onStop = onStop,
             )
             if (canSend) {
                 Spacer(Modifier.width(8.dp))
@@ -3457,7 +3654,7 @@ private fun MoreMenu(
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.weight(1f),
             )
-            Switch(checked = autoRead, onCheckedChange = { onToggleAutoRead() })
+            VibeSwitch(checked = autoRead, onCheckedChange = { onToggleAutoRead() })
         }
         DropdownMenuItem(
             text = { Text(stringResource(R.string.chat_more_export)) },

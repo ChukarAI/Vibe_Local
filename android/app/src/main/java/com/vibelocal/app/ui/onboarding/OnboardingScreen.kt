@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -49,6 +48,7 @@ import com.vibelocal.app.ui.common.ErrorBanner
 import com.vibelocal.app.ui.theme.hairlineColor
 import com.vibelocal.app.ui.theme.statusOkColor
 import com.vibelocal.app.ui.theme.statusWarningColor
+import com.vibelocal.app.ui.common.VibePrimaryButton
 
 private enum class OnboardingStep { WELCOME, MODEL }
 
@@ -150,7 +150,7 @@ fun OnboardingScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
                         Text(stringResource(R.string.onboarding_skip))
                     }
                     Spacer(Modifier.width(8.dp))
-                    Button(onClick = finish) {
+                    VibePrimaryButton(onClick = finish) {
                         Text(stringResource(R.string.onboarding_continue))
                     }
                 }
@@ -198,7 +198,7 @@ private fun WelcomeStep(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(32.dp))
-        Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) {
+        VibePrimaryButton(onClick = onStart, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.onboarding_start))
         }
         Spacer(Modifier.height(8.dp))

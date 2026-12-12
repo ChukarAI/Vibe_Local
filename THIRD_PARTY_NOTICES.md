@@ -365,3 +365,28 @@ project.
   thin silver bars driven by the system speech recogniser's real
   microphone level (`SpeechRecognizer.onRmsChanged`). No
   third-party waveform code or assets.
+
+## Design-system effect patterns (uiverse.io)
+
+Added 2026-12-12. The approved Figma design system adapts
+interaction patterns from uiverse.io elements into this app's own
+language (silver default, thin lines, Poppins Light, theme accent).
+These are pattern recreations written natively in Jetpack Compose
+(`ui/common/DesignEffects.kt`, picker disc in
+`ui/chat/ModelPalPickerSheet.kt`); no uiverse code (HTML/CSS/JS)
+was copied into this project, and our own signs are kept where the
+app already has them (Load up-arrow, Unload ban mark — never an X).
+
+- **unlucky-sheep-74** — neumorphic inset switch → `VibeSwitch`.
+- **gentle-cheetah-21** — blurred gradient blob inside a pill
+  button → `VibePrimaryButton`.
+- **thin-hound-49** — hand-drawn scribble checkbox that overshoots
+  the box → `VibeCheckbox`.
+- **jolly-robin-0** — neumorphic disc that sinks when pressed →
+  the picker Load/Unload disc.
+- **young-walrus-64** — lava-orb send disc while thinking →
+  `LavaOrbStopDisc` (silver blobs, white stop square).
+- **quiet-bulldog-16** — floating Zzz wake state → `WakeZzz`,
+  with shake-to-reload and a tap path.
+- **red-duck-82** — rising starfield particles → the empty-home
+  silver particles (`RisingParticles`), only before chat starts.

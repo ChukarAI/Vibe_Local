@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
@@ -43,6 +42,7 @@ import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.KeyValueRow
 import com.vibelocal.app.ui.common.BackTopBar
 import com.vibelocal.app.ui.common.SectionCard
+import com.vibelocal.app.ui.common.VibePrimaryButton
 
 /**
  * Downloads (parity spec §2.6): installed inventory. Storage summary
@@ -373,7 +373,7 @@ private fun ModelInventoryRow(
             if (loading) {
                 CircularProgressIndicator(modifier = Modifier.padding(8.dp))
             } else {
-                Button(onClick = onLoad) { Text(stringResource(R.string.models_load)) }
+                VibePrimaryButton(onClick = onLoad) { Text(stringResource(R.string.models_load)) }
             }
             TextButton(onClick = onCopyId) { Text(stringResource(R.string.downloads_copy_id)) }
             TextButton(onClick = onDelete, enabled = !downloading) {

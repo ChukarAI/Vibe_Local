@@ -501,6 +501,7 @@ fun MainScreen() {
                                 destination = VibeDestination.SETTINGS
                             },
                             onShareText = ::shareText,
+                            drawerOpen = drawerOpenTarget,
                             viewModel = chatVm,
                         )
                         VibeDestination.GRID -> GridScreen(gridVm, onBack = { navigateTo(VibeDestination.CHAT) })

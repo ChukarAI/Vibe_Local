@@ -35,7 +35,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,7 +43,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -115,9 +113,10 @@ import com.vibelocal.app.ui.common.KeyValueRow
 import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.ui.theme.VibeSpacing
 import com.vibelocal.app.ui.theme.kimiSoftSurfaceColor
-import com.vibelocal.app.ui.theme.vibeSwitchColors
 import com.vibelocal.app.util.DeviceProfile
 import kotlin.math.roundToInt
+import com.vibelocal.app.ui.common.VibeSwitch
+import com.vibelocal.app.ui.common.VibePrimaryButton
 
 /**
  * Settings sub-pages (parity spec §2.5). Each page is a @Composable with
@@ -159,10 +158,9 @@ fun GeneralPage(state: SettingsUiState, viewModel: SettingsViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    Switch(
+                    VibeSwitch(
                         checked = state.preloadLastModel,
                         onCheckedChange = viewModel::setPreloadLastModel,
-                        colors = vibeSwitchColors(),
                     )
                 }
             }
@@ -176,10 +174,9 @@ fun GeneralPage(state: SettingsUiState, viewModel: SettingsViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    Switch(
+                    VibeSwitch(
                         checked = state.tempWarningEnabled,
                         onCheckedChange = viewModel::setTempWarningEnabled,
-                        colors = vibeSwitchColors(),
                     )
                 }
             }
@@ -202,10 +199,9 @@ fun GeneralPage(state: SettingsUiState, viewModel: SettingsViewModel) {
                         text = stringResource(R.string.chat_strip_think),
                         modifier = Modifier.weight(1f),
                     )
-                    Switch(
+                    VibeSwitch(
                         checked = state.stripThink,
                         onCheckedChange = viewModel::setStripThink,
-                        colors = vibeSwitchColors(),
                     )
                 }
                 Text(
@@ -219,7 +215,7 @@ fun GeneralPage(state: SettingsUiState, viewModel: SettingsViewModel) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Button(onClick = { genSheet = true }) {
+                VibePrimaryButton(onClick = { genSheet = true }) {
                     Text(stringResource(R.string.settings_generation_edit))
                 }
             }
@@ -243,7 +239,7 @@ fun GeneralPage(state: SettingsUiState, viewModel: SettingsViewModel) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Button(onClick = { showReset = true }) {
+                VibePrimaryButton(onClick = { showReset = true }) {
                     Text(stringResource(R.string.settings_reset_confirm))
                 }
             }
@@ -421,10 +417,9 @@ fun ProvidersPage(
                         text = stringResource(R.string.model_settings_embedding),
                         modifier = Modifier.weight(1f),
                     )
-                    Switch(
+                    VibeSwitch(
                         checked = state.defaultEmbedding,
                         onCheckedChange = viewModel::setDefaultEmbedding,
-                        colors = vibeSwitchColors(),
                     )
                 }
             }
@@ -545,7 +540,7 @@ fun ProvidersPage(
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Button(onClick = { viewModel.setHfToken(token) }) {
+                VibePrimaryButton(onClick = { viewModel.setHfToken(token) }) {
                     Text(stringResource(R.string.common_save))
                 }
                 Text(
@@ -623,10 +618,9 @@ fun AttachmentsPage(state: SettingsUiState, viewModel: SettingsViewModel) {
                         text = stringResource(R.string.settings_attachments_enable),
                         modifier = Modifier.weight(1f),
                     )
-                    Switch(
+                    VibeSwitch(
                         checked = state.attachmentsEnabled,
                         onCheckedChange = viewModel::setAttachmentsEnabled,
-                        colors = vibeSwitchColors(),
                     )
                 }
                 Text(
@@ -732,6 +726,42 @@ fun VoicePage(state: SettingsUiState, viewModel: SettingsViewModel) {
             }
         }
         item {
+            // Online speech recognition (user, 2026-12-12: keep
+            // the Google/system path, but make it switchable to
+            // local models). Default ON = current behaviour.
+            // OFF = local only with NO silent online fallback;
+            // the honest off-state line depends on whether a
+            // local model is selected below.
+            SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_voice_online_title)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.settings_voice_online_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    VibeSwitch(
+                        checked = state.onlineSpeechRecognition,
+                        onCheckedChange = viewModel::setOnlineSpeechRecognition,
+                    )
+                }
+                if (!state.onlineSpeechRecognition) {
+                    Text(
+                        text = stringResource(
+                            if (state.activeSttModelPath == null) {
+                                R.string.settings_voice_online_off_no_model
+                            } else {
+                                R.string.settings_voice_online_off_model
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        item {
             SectionCard(shape = RoundedCornerShape(24.dp), title = stringResource(R.string.settings_voice_stt_engine_title)) {
                 Text(
                     text = stringResource(R.string.settings_voice_stt_engine_body),
@@ -797,10 +827,9 @@ fun VoicePage(state: SettingsUiState, viewModel: SettingsViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    Switch(
+                    VibeSwitch(
                         checked = state.voiceAutoRead,
                         onCheckedChange = viewModel::setVoiceAutoRead,
-                        colors = vibeSwitchColors(),
                     )
                 }
             }
@@ -991,10 +1020,9 @@ fun InterfacePage(
                         text = stringResource(R.string.settings_show_memory),
                         modifier = Modifier.weight(1f),
                     )
-                    Switch(
+                    VibeSwitch(
                         checked = state.showMemoryUsage,
                         onCheckedChange = viewModel::setShowMemoryUsage,
-                        colors = vibeSwitchColors(),
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1006,10 +1034,9 @@ fun InterfacePage(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(
+                    VibeSwitch(
                         checked = state.npuEnabled,
                         onCheckedChange = viewModel::setNpuEnabled,
-                        colors = vibeSwitchColors(),
                     )
                 }
             }
@@ -1021,7 +1048,7 @@ fun InterfacePage(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Button(onClick = {
+                VibePrimaryButton(onClick = {
                     viewModel.setThemeMode(ThemeMode.AUTO)
                     viewModel.setAccentColor(AccentColor.SILVER)
                     viewModel.setTemperatureUnit(TemperatureUnit.CELSIUS)
@@ -1077,10 +1104,9 @@ private fun ReactionSection(state: SettingsUiState, viewModel: SettingsViewModel
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(
+            VibeSwitch(
                 checked = state.doubleTapLikeEnabled,
                 onCheckedChange = viewModel::setDoubleTapLikeEnabled,
-                colors = vibeSwitchColors(),
             )
         }
         if (state.doubleTapLikeEnabled) {
@@ -1316,10 +1342,9 @@ private fun ReactionSection(state: SettingsUiState, viewModel: SettingsViewModel
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(
+            VibeSwitch(
                 checked = state.aiReactionsEnabled,
                 onCheckedChange = viewModel::setAiReactionsEnabled,
-                colors = vibeSwitchColors(),
             )
         }
     }
@@ -1881,7 +1906,7 @@ fun HardwarePage(onNavigateMonitor: () -> Unit) {
                     stringResource(R.string.settings_hw_storage_free),
                     formatBytes(info.storageFreeBytes),
                 )
-                Button(onClick = onNavigateMonitor) {
+                VibePrimaryButton(onClick = onNavigateMonitor) {
                     Text(stringResource(R.string.settings_hw_monitor))
                 }
             }
@@ -1940,10 +1965,9 @@ fun LanServerCard(state: SettingsUiState, viewModel: SettingsViewModel) {
                 text = stringResource(R.string.settings_api_body),
                 modifier = Modifier.weight(1f),
             )
-            Switch(
+            VibeSwitch(
                 checked = lan.enabled,
                 onCheckedChange = viewModel::setLanEnabled,
-                colors = vibeSwitchColors(),
             )
         }
         if (lan.enabled) {
@@ -1998,7 +2022,7 @@ fun HttpsProxyPage(state: SettingsUiState, viewModel: SettingsViewModel) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Button(onClick = { viewModel.setProxyUrl(url) }) {
+                VibePrimaryButton(onClick = { viewModel.setProxyUrl(url) }) {
                     Text(stringResource(R.string.common_save))
                 }
                 Text(
@@ -2038,7 +2062,7 @@ fun RemoteLanPage(state: SettingsUiState, viewModel: SettingsViewModel) {
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Button(onClick = {
+                VibePrimaryButton(onClick = {
                     if (viewModel.setRemoteHost(host)) {
                         viewModel.setRemoteToken(token)
                     } else {

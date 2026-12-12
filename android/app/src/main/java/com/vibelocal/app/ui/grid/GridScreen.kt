@@ -15,9 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -58,6 +55,8 @@ import com.vibelocal.app.ui.theme.ShardPalette
 import com.vibelocal.app.ui.theme.chartColors
 import com.vibelocal.app.ui.theme.statusOkColor
 import com.vibelocal.app.ui.theme.statusWarningColor
+import com.vibelocal.app.ui.common.VibeCheckbox
+import com.vibelocal.app.ui.common.VibePrimaryButton
 
 @Composable
 fun GridScreen(vm: GridViewModel, onBack: () -> Unit) {
@@ -126,7 +125,7 @@ private fun ConnectionCard(state: GridUiState, vm: GridViewModel) {
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = {
+            VibePrimaryButton(onClick = {
                 vm.setCoordinator(url)
                 vm.setKey(key)
                 vm.refresh()
@@ -213,7 +212,7 @@ private fun WorkerCard(state: GridUiState, vm: GridViewModel) {
             steps = 14,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
+            VibePrimaryButton(
                 onClick = { vm.startAgent() },
                 enabled = !state.agentRunning && !state.busy,
             ) { Text(stringResource(R.string.grid_start_worker)) }
@@ -335,7 +334,7 @@ private fun PlannerCard(state: GridUiState, vm: GridViewModel) {
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        Button(onClick = { vm.planMoe() }, enabled = !state.busy) {
+        VibePrimaryButton(onClick = { vm.planMoe() }, enabled = !state.busy) {
             Text(stringResource(R.string.grid_plan_button))
         }
         state.plan?.let { plan ->
@@ -527,17 +526,17 @@ private fun SubmitCard(state: GridUiState, vm: GridViewModel) {
         }
         if (kind == "llm_batch") {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = verify, onCheckedChange = { verify = it })
+                VibeCheckbox(checked = verify, onCheckedChange = { verify = it })
                 Text(stringResource(R.string.grid_verify_mode), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = replicate, onCheckedChange = { replicate = it })
+            VibeCheckbox(checked = replicate, onCheckedChange = { replicate = it })
             Text(stringResource(R.string.grid_replicate), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(stringResource(R.string.grid_priority, priority.toInt()), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Slider(value = priority, onValueChange = { priority = it }, valueRange = 0f..10f, steps = 9)
-        Button(
+        VibePrimaryButton(
             onClick = { vm.submitJob(kind, params, input, verify, replicate, priority.toInt()) },
             enabled = !state.busy,
         ) { Text(stringResource(R.string.grid_submit_button)) }
@@ -568,11 +567,11 @@ private fun CoordinatorCard(state: GridUiState, vm: GridViewModel) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = protect, onCheckedChange = { protect = it })
+                VibeCheckbox(checked = protect, onCheckedChange = { protect = it })
                 Text(stringResource(R.string.grid_protect_artifacts), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+                VibePrimaryButton(
                     onClick = { vm.startCoordinator(addr, protect) },
                     enabled = !state.coordinatorRunning && !state.busy,
                 ) { Text(stringResource(R.string.grid_start_coordinator)) }

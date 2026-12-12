@@ -210,6 +210,21 @@ class AppPrefs(context: Context) {
         set(value) = sp.edit().putString(KEY_STT_MODEL, value).apply()
 
     /**
+     * Online (system/Google) speech recognition for the mic
+     * (Settings -> Voice). ON by default — the current behaviour:
+     * the Android system recogniser transcribes, which means
+     * Google's service when the phone is online. OFF = local
+     * models only: the mic must use the selected local STT model
+     * (`voice/stt/`) and must NEVER silently fall back to the
+     * online recogniser (privacy). Until the local whisper
+     * engine lands, OFF means the mic honestly reports that
+     * instead of transcribing.
+     */
+    var onlineSpeechRecognition: Boolean
+        get() = sp.getBoolean(KEY_ONLINE_SPEECH_RECOGNITION, true)
+        set(value) = sp.edit().putBoolean(KEY_ONLINE_SPEECH_RECOGNITION, value).apply()
+
+    /**
      * Temperature warning in chat (the red thermometer under the ⋯
      * button): ON by default. Warns at 40 °C, before the native
      * governor throttles at 42 °C and pauses at 45 °C; it never
@@ -451,6 +466,7 @@ class AppPrefs(context: Context) {
         private const val KEY_VOICE_MODEL = "voice_model_path"
         private const val KEY_VOICE_AUTO_READ = "voice_auto_read"
         private const val KEY_STT_MODEL = "stt_model_path"
+        private const val KEY_ONLINE_SPEECH_RECOGNITION = "online_speech_recognition"
         private const val KEY_TEMP_WARNING = "temp_warning_enabled"
         private const val KEY_AVATAR_SIZE = "avatar_size"
         private const val KEY_CHAT_FONT_SIZE_SP = "chat_font_size_sp"

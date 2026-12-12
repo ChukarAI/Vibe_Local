@@ -29,13 +29,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vibelocal.app.ui.common.EaseOutExpo
 import com.vibelocal.app.ui.common.liquidMetalRing
+import com.vibelocal.app.ui.common.neumorphicDiscPress
 import com.vibelocal.app.ui.common.rememberReducedMotion
 import com.vibelocal.app.R
 import com.vibelocal.app.core.makerForModel
@@ -79,9 +78,10 @@ import com.vibelocal.app.ui.theme.kimiMutedTextColor
 import com.vibelocal.app.ui.theme.kimiSoftShadow
 import com.vibelocal.app.ui.theme.kimiSoftSurfaceColor
 import com.vibelocal.app.ui.theme.statusWarningColor
-import com.vibelocal.app.ui.theme.vibeSwitchColors
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import com.vibelocal.app.ui.common.VibeSwitch
+import com.vibelocal.app.ui.common.VibePrimaryButton
 
 /** Sheet enter: slides down from above the screen in 350 ms. */
 private const val SHEET_ENTER_MS = 350
@@ -275,7 +275,7 @@ fun ModelPalPickerSheet(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = kimiMutedTextColor(),
                                 )
-                                Button(onClick = onAllowAccess) {
+                                VibePrimaryButton(onClick = onAllowAccess) {
                                     Text(stringResource(R.string.models_folder_allow))
                                 }
                             }
@@ -458,10 +458,9 @@ fun ModelPalPickerSheet(
                         color = kimiMutedTextColor(),
                     )
                     Spacer(Modifier.width(12.dp))
-                    Switch(
+                    VibeSwitch(
                         checked = state.generation.thinkHarder,
                         onCheckedChange = onToggleThinkHarder,
-                        colors = vibeSwitchColors(),
                     )
                 }
 
@@ -684,11 +683,15 @@ private fun ModelPickerRow(
 
 /**
  * The single Load/Unload action in a model row's right slot: a soft
- * disc, icon only, 44 dp touch target. Load carries the accent
- * lightly — the accent container fill (silver with the default
- * SILVER theme) with a dark up-arrow, not a saturated disc;
- * Unload is quiet — the soft
- * surface with a muted ban mark.
+ * disc, icon only — NO written Load/Unload label (user,
+ * 2026-12-12; the words live in the content description only) —
+ * 44 dp touch target. Whichever model the user selects, its row
+ * shows the Load up-arrow; once loaded, the same slot becomes
+ * the Unload ban mark. Load carries the accent lightly — the
+ * accent container fill (silver #D9DDE2 with the default SILVER
+ * theme) with a dark up-arrow, not a saturated disc; Unload is
+ * quiet — the soft surface with a muted ban mark. Pressing
+ * sinks the disc neumorphically (Figma frame 06).
  */
 @Composable
 private fun PickerSlotIcon(
@@ -698,9 +701,12 @@ private fun PickerSlotIcon(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
     Surface(
         onClick = onClick,
         enabled = enabled,
+        interactionSource = interaction,
         shape = CircleShape,
         color = when {
             !enabled -> kimiSoftSurfaceColor()
@@ -709,8 +715,11 @@ private fun PickerSlotIcon(
         },
         // Liquid-metal ring on the Load disc only (accent +
         // enabled); Unload and the disabled state stay plain.
+        // The neumorphic sink rides on top while pressed.
         modifier = Modifier.size(44.dp)
-            .liquidMetalRing(CircleShape, active = accent && enabled),
+            .then(kimiSoftShadow(CircleShape, 8.dp, strength = 0.9f))
+            .liquidMetalRing(CircleShape, active = accent && enabled)
+            .neumorphicDiscPress(pressed = pressed && enabled),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -48,6 +47,7 @@ import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.util.formatBytes
 import java.text.DateFormat
 import java.util.Date
+import com.vibelocal.app.ui.common.VibePrimaryButton
 
 @Composable
 fun VibeBenchScreen(vm: VibeBenchViewModel, onBack: () -> Unit, onShareText: (String) -> Unit = {}) {
@@ -111,7 +111,7 @@ fun VibeBenchScreen(vm: VibeBenchViewModel, onBack: () -> Unit, onShareText: (St
         }
 
         item {
-            Button(
+            VibePrimaryButton(
                 onClick = vm::run,
                 enabled = !state.running && state.selectedPath != null,
                 modifier = Modifier.fillMaxWidth(),
@@ -162,7 +162,7 @@ fun VibeBenchScreen(vm: VibeBenchViewModel, onBack: () -> Unit, onShareText: (St
                         text = DeviceProfile.deviceLabel,
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    Button(
+                    VibePrimaryButton(
                         onClick = vm::submit,
                         enabled = !state.submitting && !state.submitted,
                         modifier = Modifier.fillMaxWidth(),

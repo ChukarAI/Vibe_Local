@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +47,8 @@ import com.vibelocal.app.data.ProjectFile
 import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.BackTopBar
 import com.vibelocal.app.ui.common.SectionCard
+import com.vibelocal.app.ui.common.VibeCheckbox
+import com.vibelocal.app.ui.common.VibePrimaryButton
 
 /**
  * Projects (parity spec §2.4, routes `/project` + `/project/$projectId`):
@@ -103,7 +103,7 @@ fun ProjectsScreen(
                 )
             }
             item {
-                Button(onClick = { showCreate = true }) {
+                VibePrimaryButton(onClick = { showCreate = true }) {
                     Text(stringResource(R.string.projects_create))
                 }
             }
@@ -305,7 +305,7 @@ private fun ProjectDetail(
                         }
                     }
                 }
-                Button(onClick = { showAddThreads = true }) {
+                VibePrimaryButton(onClick = { showAddThreads = true }) {
                     Text(stringResource(R.string.projects_add_thread))
                 }
             }
@@ -338,7 +338,7 @@ private fun ProjectDetail(
                         }
                     }
                 }
-                Button(onClick = { pickFile.launch(arrayOf("*/*")) }) {
+                VibePrimaryButton(onClick = { pickFile.launch(arrayOf("*/*")) }) {
                     Text(stringResource(R.string.projects_add_file))
                 }
             }
@@ -359,7 +359,7 @@ private fun ProjectDetail(
                     } else {
                         candidates.forEach { session ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(
+                                VibeCheckbox(
                                     checked = session.id in selected,
                                     onCheckedChange = { checked ->
                                         selected = if (checked) {

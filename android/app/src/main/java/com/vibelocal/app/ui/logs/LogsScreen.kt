@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,7 +27,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibelocal.app.R
 import com.vibelocal.app.ui.common.BackTopBar
 import com.vibelocal.app.ui.theme.statusWarningColor
-import com.vibelocal.app.ui.theme.vibeSwitchColors
+import com.vibelocal.app.ui.common.VibeSwitch
 
 /**
  * Logs (parity spec §2.12, route `/logs`): unified app + core log
@@ -72,10 +71,9 @@ fun LogsScreen(
                 text = stringResource(R.string.logs_follow),
                 modifier = Modifier.weight(1f),
             )
-            Switch(
+            VibeSwitch(
                 checked = state.following,
                 onCheckedChange = viewModel::setFollowing,
-                colors = vibeSwitchColors(),
             )
             TextButton(onClick = viewModel::refreshNow) {
                 Text(stringResource(R.string.common_refresh))

@@ -153,6 +153,21 @@ data class ChatUiState(
      * `[react:<emoji>]` marker (default OFF — unverified on a live
      * small model; see core/Reactions.kt). */
     val aiReactionsEnabled: Boolean = false,
+    /**
+     * Path of the model that loaded most recently
+     * (AppPrefs.lastLoadedModelPath, written on every successful
+     * load). The wake state (Zzz + shake) offers to reload
+     * exactly this model when the user returns to find it
+     * unloaded; null = no previous model, no wake state ever.
+     */
+    val previousModelPath: String? = null,
+    /** Online (system/Google) speech recognition (Settings ->
+     * Voice, default ON). OFF = local STT only; the mic must
+     * never silently fall back to the online recogniser. */
+    val onlineSpeechRecognition: Boolean = true,
+    /** Selected local STT model path, for the honest mic message
+     * when online recognition is off. */
+    val activeSttModelPath: String? = null,
 ) {
     /** The quick row in display order (automatic or manual). */
     val quickRowOrder: List<String>
@@ -201,6 +216,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             reactionManualOrder = decodeManualOrder(container.prefs.reactionManualOrder),
             reactionUsage = decodeReactionUsage(container.prefs.reactionUsage),
             aiReactionsEnabled = container.prefs.aiReactionsEnabled,
+            previousModelPath = container.prefs.lastLoadedModelPath,
+            onlineSpeechRecognition = container.prefs.onlineSpeechRecognition,
+            activeSttModelPath = container.prefs.activeSttModelPath,
         ),
     )
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
@@ -345,6 +363,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 reactionManualOrder = decodeManualOrder(container.prefs.reactionManualOrder),
                 reactionUsage = decodeReactionUsage(container.prefs.reactionUsage),
                 aiReactionsEnabled = container.prefs.aiReactionsEnabled,
+                previousModelPath = container.prefs.lastLoadedModelPath,
+                onlineSpeechRecognition = container.prefs.onlineSpeechRecognition,
+                activeSttModelPath = container.prefs.activeSttModelPath,
             )
         }
     }
@@ -421,6 +442,37 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     private suspend fun refreshStatus() {
         val status = container.repository.status().getOrNull()
         _state.update { it.copy(status = status) }
+    }
+
+    /** One immediate status re-read (the wake check on foreground
+     * resume must not wait for the poll, or it would read the
+     * stale pre-background "loaded" and never show). */
+    fun refreshStatusNow() {
+        viewModelScope.launch { refreshStatus() }
+    }
+
+    /**
+     * Wake reload: load the previous model again (shake / tap on
+     * the Zzz). No-op while a load is running or a model is
+     * already loaded; a previous model that left the disk is an
+     * honest load error, not a silent nothing. All the usual
+     * guards (memory, thermal) apply via [loadSelected].
+     */
+    fun wakePreviousModel() {
+        val s = _state.value
+        if (s.loadingModel || s.status?.loadedModel != null) return
+        val path = container.prefs.lastLoadedModelPath ?: return
+        if (s.models.none { it.path == path }) {
+            _state.update {
+                it.copy(
+                    previousModelPath = path,
+                    loadError = container.appContext.getString(R.string.chat_pick_model),
+                )
+            }
+            return
+        }
+        selectModel(path)
+        loadSelected()
     }
 
     // ------------------------------------------------------------------ chat
@@ -1020,7 +1072,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     container.idleTimer.arm()
                     container.idleTimer.touch()
                     container.prefs.lastLoadedModelPath = model.path
-                    _state.update { it.copy(loadingModel = false) }
+                    _state.update {
+                        it.copy(loadingModel = false, previousModelPath = model.path)
+                    }
                     refreshStatus()
                     // Reply gate: a message held while no model was
                     // loaded is sent now that one is. Only when the

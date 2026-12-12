@@ -18,11 +18,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -49,13 +47,14 @@ import com.vibelocal.app.ui.common.EmptyHint
 import com.vibelocal.app.ui.common.InfoBanner
 import com.vibelocal.app.ui.common.BackTopBar
 import com.vibelocal.app.ui.common.SectionCard
-import com.vibelocal.app.ui.theme.vibeSwitchColors
 import com.vibelocal.app.util.formatBytes
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
+import com.vibelocal.app.ui.common.VibeSwitch
+import com.vibelocal.app.ui.common.VibePrimaryButton
 
 /**
  * Skills (parity spec §2.10, route `/skills`): reusable workflows for
@@ -179,10 +178,9 @@ fun SkillsScreen(
                                 },
                                 modifier = Modifier.weight(1f),
                             )
-                            Switch(
+                            VibeSwitch(
                                 checked = skill.enabled,
                                 onCheckedChange = { viewModel.setEnabled(skill, it) },
-                                colors = vibeSwitchColors(),
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -201,10 +199,10 @@ fun SkillsScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(top = 8.dp),
         ) {
-            Button(onClick = { creating = true }) {
+            VibePrimaryButton(onClick = { creating = true }) {
                 Text(stringResource(R.string.skills_create))
             }
-            Button(onClick = { uploadLauncher.launch("*/*") }) {
+            VibePrimaryButton(onClick = { uploadLauncher.launch("*/*") }) {
                 Text(stringResource(R.string.skills_upload))
             }
         }

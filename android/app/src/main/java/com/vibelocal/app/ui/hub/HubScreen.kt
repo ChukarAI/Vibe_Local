@@ -36,7 +36,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -45,7 +44,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.animation.core.animateFloatAsState
@@ -104,7 +102,8 @@ import com.vibelocal.app.ui.theme.kimiMutedTextColor
 import com.vibelocal.app.ui.theme.kimiSoftShadow
 import com.vibelocal.app.ui.theme.kimiSoftSurfaceColor
 import com.vibelocal.app.ui.theme.statusWarningColor
-import com.vibelocal.app.ui.theme.vibeSwitchColors
+import com.vibelocal.app.ui.common.VibeSwitch
+import com.vibelocal.app.ui.common.VibePrimaryButton
 
 /**
  * Hub (parity spec §2.3, routes `/hub/` + `/hub/$modelId`): the curated
@@ -348,10 +347,9 @@ fun HubScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = kimiMutedTextColor(),
                         )
-                        Switch(
+                        VibeSwitch(
                             checked = state.catalogFitOnly,
                             onCheckedChange = viewModel::setCatalogFitOnly,
-                            colors = vibeSwitchColors(),
                         )
                     }
                 }
@@ -579,7 +577,7 @@ fun HubScreen(
                                 }
                             }
                             Spacer(Modifier.weight(1f))
-                            Button(onClick = { viewModel.search() }) {
+                            VibePrimaryButton(onClick = { viewModel.search() }) {
                                 Text(stringResource(R.string.models_search_go))
                             }
                         }
@@ -816,7 +814,7 @@ private fun ModelsFolderCard(
                 Text(stringResource(R.string.models_folder_change))
             }
             if (info.state == DataDirManager.ModelsFolderState.PERMISSION_NEEDED) {
-                Button(onClick = onAllowAccess) {
+                VibePrimaryButton(onClick = onAllowAccess) {
                     Text(stringResource(R.string.models_folder_allow))
                 }
             }
@@ -909,7 +907,7 @@ private fun CatalogDetailCard(
         if (!downloaded) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (fits) {
-                    Button(onClick = { onDownload(false) }) {
+                    VibePrimaryButton(onClick = { onDownload(false) }) {
                         Text(stringResource(R.string.models_dl_text_only))
                     }
                     if (entry.mmprojId != null) {
@@ -918,7 +916,7 @@ private fun CatalogDetailCard(
                         }
                     }
                 } else {
-                    Button(onClick = { onDownload(false) }) {
+                    VibePrimaryButton(onClick = { onDownload(false) }) {
                         Text(stringResource(R.string.hub_download_anyway))
                     }
                 }
@@ -960,7 +958,7 @@ private fun ReadyRow(
             if (loading) {
                 CircularProgressIndicator(modifier = Modifier.padding(8.dp))
             } else {
-                Button(onClick = onLoad) { Text(stringResource(R.string.models_load)) }
+                VibePrimaryButton(onClick = onLoad) { Text(stringResource(R.string.models_load)) }
             }
             TextButton(onClick = onInspect) { Text(stringResource(R.string.models_inspect)) }
             TextButton(onClick = onDelete) { Text(stringResource(R.string.models_delete)) }
@@ -1086,7 +1084,7 @@ private fun ModelDetailCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { onDownload(file) }) {
+                        VibePrimaryButton(onClick = { onDownload(file) }) {
                             Text(stringResource(R.string.models_dl_text_only))
                         }
                         if (mmproj.isNotEmpty()) {
