@@ -204,6 +204,7 @@ jobs:
             -DLLAMA_BUILD_EXAMPLES=ON \
             -DLLAMA_BUILD_SERVER=ON \
             -DLLAMA_BUILD_TOOLS=ON \
+            -DLLAMA_BUILD_COMMON=ON \
             -DGGML_OPENMP=OFF \
             -G "Unix Makefiles"
           # The fork's server target name varies by version
@@ -285,7 +286,9 @@ jobs:
             -DLLAMA_BUILD_EXAMPLES=OFF \
             -DLLAMA_BUILD_TOOLS=ON \
             -DCMAKE_BUILD_TYPE=Release
-          cmake --build hexagon-build -j4
+          # v85 skel needs newer Hexagon tools than SDK 6.6; we ship
+          # v73/v75/v79/v81 only, so build exactly those + server.
+          cmake --build hexagon-build -j4 --target llama-server htp-v73 htp-v75 htp-v79 htp-v81
           "$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" hexagon-build/bin/llama-server || true
           mkdir -p hexagon-out
           cp hexagon-build/bin/llama-server hexagon-out/libllama_server.so
