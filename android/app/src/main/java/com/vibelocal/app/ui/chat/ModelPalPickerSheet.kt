@@ -50,6 +50,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -201,18 +203,29 @@ fun ModelPalPickerSheet(
                     .padding(top = 20.dp, bottom = 24.dp),
             ) {
                 // No header row (user's note): the card starts
-                // directly with the model rows, like Kimi. Load /
-                // Unload lives in each row's right slot — tap a
-                // row to reveal Load where the check mark sits,
-                // tap Load to load (any loaded model unloads; one
-                // at a time), and the loaded row shows Unload.
+                // directly with the model rows, like Kimi. Exactly
+                // ONE action icon is ever on screen, in one row's
+                // right slot (user's verdict 2026-12-12: a check
+                // mark and a Load button together is wrong — the
+                // check is gone entirely). On open the loaded
+                // model shows its Unload icon, so the loaded state
+                // is visible; tapping another row moves the single
+                // action there as a Load icon; tapping the icon
+                // acts (one model at a time).
                 // The old header's backend/engine status line went
                 // with it (flagged to the user, not silent): that
                 // info lives in Settings / System Monitor and the
                 // message details. LAN state is kept below the
                 // rows so no information is deleted.
-                var revealedPath by remember { mutableStateOf<String?>(null) }
                 val loadedPath = state.status?.loadedModel
+                // The one row whose action icon is showing. Starts
+                // on the loaded model; follows the loaded model
+                // whenever a load/unload completes (so a finished
+                // load lands on Unload, an unload clears the slot).
+                // Tapping a row moves it; a failed load leaves it
+                // on that row as a Load retry.
+                var actionPath by remember { mutableStateOf(loadedPath) }
+                LaunchedEffect(loadedPath) { actionPath = loadedPath }
                 if (state.models.isEmpty()) {
                     Text(stringResource(R.string.picker_no_models))
                     // Which folder was actually read — without this, a model
@@ -275,20 +288,24 @@ fun ModelPalPickerSheet(
                         ModelPickerRow(
                             modelName = model.name,
                             maker = state.makers[model.path],
-                            selected = model.path == state.selectedPath,
                             loaded = isLoaded,
                             loading = isLoading,
-                            loadRevealed = revealedPath == model.path,
+                            // The single action slot: only this row
+                            // may show an icon, every other row's
+                            // slot stays empty.
+                            showAction = actionPath == model.path,
                             loadEnabled = !state.loadingModel,
                             onClick = {
                                 // Two-step, deliberate: tapping the
-                                // row only reveals/hides Load (and
-                                // marks the selection); nothing
-                                // loads until Load itself is tapped.
-                                if (!isLoaded && !isLoading) {
-                                    revealedPath =
-                                        if (revealedPath == model.path) null
-                                        else model.path
+                                // row only moves the single action
+                                // icon here (and marks the
+                                // selection); nothing loads until
+                                // the icon itself is tapped. While a
+                                // load is running row taps are
+                                // ignored, so the spinner stays the
+                                // one visible action.
+                                if (!state.loadingModel) {
+                                    actionPath = model.path
                                     onSelectModel(model.path)
                                 }
                             },
@@ -296,10 +313,7 @@ fun ModelPalPickerSheet(
                                 onSelectModel(model.path)
                                 onLoadModel()
                             },
-                            onUnload = {
-                                revealedPath = null
-                                onUnloadModel()
-                            },
+                            onUnload = onUnloadModel,
                         )
                     }
                 }
@@ -462,7 +476,7 @@ fun ModelPalPickerSheet(
         // descending sheet. Pointer-transparent (a plain Box takes no
         // clicks), and gone entirely after 600 ms, so it never blocks
         // a tap or muddies the rows. The colour is the theme accent
-        // (peach with the default PEACH accent) — never a blue disc.
+        // (silver with the default SILVER accent) — never a blue disc.
         val haloDiameter = HALO_START_DP + (HALO_END_DP - HALO_START_DP) * halo.value
         val haloDiameterPx = with(density) { haloDiameter.toPx() }
         val accent = MaterialTheme.colorScheme.primary
@@ -500,22 +514,24 @@ fun ModelPalPickerSheet(
  * 24 sp name line + 19 sp desc line = 71 dp.
  *
  * The right slot (where Kimi puts its model avatar, x780..801 px —
- * never an avatar here) carries the load control, per the user's
- * note: the selected model shows our check mark; tapping an
- * unloaded row reveals a Load pill in that slot; tapping Load
- * loads it (one model at a time — the engine unloads the previous)
- * and the slot shows honest progress while it loads, then Unload
- * on the loaded row. Two deliberate taps, so a model never loads
- * by accident.
+ * never an avatar here) carries the ONE action icon in the whole
+ * picker (user's verdict 2026-12-12): no check mark anywhere, and
+ * never a check and a Load button together. Only the row the user
+ * last tapped — or, on open, the loaded model — shows an icon;
+ * every other row's slot is empty (a fixed 44 dp box, so rows never
+ * shift when the icon moves). The icon is not text: Load is the
+ * Keyline up-arrow, Unload the prohibited/ban mark (circle with a
+ * diagonal slash, hand-drawn in Keyline style — never an X, which
+ * reads as delete). Two deliberate taps, so a model never loads by
+ * accident; while it loads the slot shows a spinner instead.
  */
 @Composable
 private fun ModelPickerRow(
     modelName: String,
     maker: String?,
-    selected: Boolean,
     loaded: Boolean,
     loading: Boolean,
-    loadRevealed: Boolean,
+    showAction: Boolean,
     loadEnabled: Boolean,
     onClick: () -> Unit,
     onLoad: () -> Unit,
@@ -553,44 +569,55 @@ private fun ModelPickerRow(
             }
         }
         Spacer(Modifier.width(12.dp))
-        when {
-            loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.picker_loading),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = kimiMutedTextColor(),
+        // Fixed 44 dp slot on every row: the icon (or spinner) sits
+        // in exactly one of them, the rest stay empty, and no row
+        // changes height when the action moves.
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(44.dp),
+        ) {
+            when {
+                loading -> {
+                    val loadingLabel = stringResource(R.string.picker_loading)
+                    CircularProgressIndicator(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .semantics { contentDescription = loadingLabel },
+                        strokeWidth = 1.5.dp,
+                    )
+                }
+                showAction && loaded -> PickerSlotIcon(
+                    iconRes = R.drawable.ic_keyline_circle_ban,
+                    contentDescription = stringResource(R.string.chat_unload),
+                    accent = false,
+                    enabled = true,
+                    onClick = onUnload,
                 )
+                showAction -> PickerSlotIcon(
+                    iconRes = R.drawable.ic_keyline_arrow_up,
+                    contentDescription = stringResource(R.string.chat_load),
+                    accent = true,
+                    enabled = loadEnabled,
+                    onClick = onLoad,
+                )
+                else -> Unit
             }
-            loaded -> PickerSlotPill(
-                text = stringResource(R.string.chat_unload),
-                accent = false,
-                enabled = true,
-                onClick = onUnload,
-            )
-            loadRevealed -> PickerSlotPill(
-                text = stringResource(R.string.chat_load),
-                accent = true,
-                enabled = loadEnabled,
-                onClick = onLoad,
-            )
-            selected -> Icon(
-                painter = painterResource(R.drawable.ic_keyline_check),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp).padding(end = 4.dp),
-            )
-            else -> Spacer(Modifier.width(24.dp))
         }
     }
 }
 
-/** The Load/Unload pill in a model row's right slot: Load takes the
- * accent fill, Unload the quiet soft surface; both 36 dp tall. */
+/**
+ * The single Load/Unload action in a model row's right slot: a soft
+ * disc, icon only, 44 dp touch target. Load carries the accent
+ * lightly — the accent container fill (silver with the default
+ * SILVER theme) with a dark up-arrow, not a saturated disc;
+ * Unload is quiet — the soft
+ * surface with a muted ban mark.
+ */
 @Composable
-private fun PickerSlotPill(
-    text: String,
+private fun PickerSlotIcon(
+    iconRes: Int,
+    contentDescription: String,
     accent: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -601,23 +628,21 @@ private fun PickerSlotPill(
         shape = CircleShape,
         color = when {
             !enabled -> kimiSoftSurfaceColor()
-            accent -> MaterialTheme.colorScheme.primary
+            accent -> MaterialTheme.colorScheme.primaryContainer
             else -> kimiSoftSurfaceColor()
         },
-        modifier = Modifier.heightIn(min = 36.dp),
+        modifier = Modifier.size(44.dp),
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                color = when {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = contentDescription,
+                tint = when {
                     !enabled -> kimiMutedTextColor()
-                    accent -> MaterialTheme.colorScheme.onPrimary
-                    else -> MaterialTheme.colorScheme.onSurface
+                    accent -> MaterialTheme.colorScheme.onPrimaryContainer
+                    else -> kimiMutedTextColor()
                 },
+                modifier = Modifier.size(22.dp),
             )
         }
     }

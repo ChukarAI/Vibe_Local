@@ -73,20 +73,19 @@ val RefRingLight = Color(0xFFA1A1A1)
  */
 val RefHairlineLight = Color(0xFFE5E5E5)
 /**
- * Status-ring track, light. Measured from the ring reference image
- * (the light-grey full circle under the dark arc): ~#C6C6C6, i.e.
- * clearly visible against white but far lighter than the old
- * #737373 track the audit produced by aliasing the input outline
- * into `surfaceContainerHighest`.
+ * Status-ring track, light. The ring reference measured ~#C6C6C6;
+ * lightened to #DCDCDC in the 2026-12-12 drawer redesign (user:
+ * everything thick/bulky, the menu really bad; the rings were the
+ * bulkiest element left). Reversible — flagged to the user.
  */
-val RefRingTrackLight = Color(0xFFCCCCCC)
+val RefRingTrackLight = Color(0xFFDCDCDC)
 /**
- * Status-ring arc, light. Measured from the ring reference image
- * (the dark arc over the light-grey track): #2D2D2D — dark monochrome,
- * not the theme accent. The user rejected the purple accent arc, so
- * the arc follows the reference.
+ * Status-ring arc, light. The ring reference measured #2D2D2D (dark
+ * monochrome, not the theme accent — the user rejected the purple
+ * arc); lightened to #555555 in the 2026-12-12 drawer redesign,
+ * with the track. Reversible — flagged to the user.
  */
-val RefRingArcLight = Color(0xFF2D2D2D)
+val RefRingArcLight = Color(0xFF555555)
 /** Custom `--app-primary` token: oklch(0.55 0 0). */
 val RefAppPrimaryLight = Color(0xFF717171)
 
@@ -125,11 +124,11 @@ val RefHairlineDark = Color.White.copy(alpha = 0.14f)
 /** Status-ring track, dark: the muted-container step #333333, a
  * light grey ring against #121212 / #1B1B1B — the dark equivalent of
  * [RefRingTrackLight]. */
-val RefRingTrackDark = RefMutedDark
+val RefRingTrackDark = Color(0xFF2A2A2A)
 /** Status-ring arc, dark: the exact inversion of [RefRingArcLight]
  * (255 − 45 = 210), so the arc reads on #121212 the way the dark arc
  * reads on white. */
-val RefRingArcDark = Color(0xFFD2D2D2)
+val RefRingArcDark = Color(0xFFB7B7B7)
 val RefRingDark = Color(0xFFA4A4A4)
 /** Custom `--app-primary` token: oklch(0.62 0 0). */
 val RefAppPrimaryDark = Color(0xFF868686)
@@ -152,7 +151,11 @@ val RefChartsDark = listOf(
 )
 
 // ------------------------------------------------------ sidebar (§3.2)
-val RefSidebarBackgroundLight = Color(0xFFF2F2F2)
+// Drawer sheet, light: #F5F5F5 measured from the user's Kimi drawer
+// reference (1000058171_4_hply.png, sampled across the sheet) —
+// near-white, not the old #F2F2F2 grey sheet. Dark: #171717, one
+// quiet step above the #121212 background, same softness.
+val RefSidebarBackgroundLight = Color(0xFFF5F5F5)
 val RefSidebarForegroundLight = Color(0xFF0A0A0A)
 val RefSidebarPrimaryLight = Color(0xFF171717)
 val RefSidebarPrimaryForegroundLight = Color(0xFFFAFAFA)
@@ -161,7 +164,7 @@ val RefSidebarAccentForegroundLight = Color(0xFF171717)
 val RefSidebarBorderLight = Color(0xFFE5E5E5)
 val RefSidebarRingLight = Color(0xFFA1A1A1)
 
-val RefSidebarBackgroundDark = Color(0xFF1B1B1B)
+val RefSidebarBackgroundDark = Color(0xFF171717)
 val RefSidebarForegroundDark = Color(0xFFFAFAFA)
 val RefSidebarPrimaryDark = Color(0xFF262626)
 val RefSidebarPrimaryForegroundDark = Color(0xFFFAFAFA)
@@ -220,7 +223,14 @@ val KimiDividerDark = Color.White.copy(alpha = 0.08f)
  * (1084 px wide, ~2.64 px/dp): the disabled disc is #E0E0E0 with a
  * #8E8E8E up-arrow; dark keeps the same step above the #171717
  * capsule (#333333 disc, #9A9A9A arrow). The active disc uses the
- * theme accent instead (PEACH by default). */
+ * theme accent instead (SILVER by default). */
+/** Kimi drawer bottom discs + search pill: white on the #F5F5F5 sheet
+ * (measured pill/disc fill ~#F2F2F2 with a hairline edge and soft
+ * shadow; white keeps the same read with the shadow doing the
+ * separation). Dark #222222, one step above the #171717 sheet. */
+val KimiDrawerSurfaceLight = Color(0xFFFFFFFF)
+val KimiDrawerSurfaceDark = Color(0xFF222222)
+
 val GeminiSendDiscLight = Color(0xFFE0E0E0)
 val GeminiSendDiscDark = Color(0xFF333333)
 val GeminiSendArrowLight = Color(0xFF8E8E8E)

@@ -7,6 +7,27 @@ class AppPrefs(context: Context) {
 
     private val sp = context.getSharedPreferences("vibe_local_prefs", Context.MODE_PRIVATE)
 
+    init {
+        // One-time migration (2026-12-12): SILVER (grey/silver)
+        // became the default Chat theme; the colour is changed
+        // from within Appearance itself. The old PEACH default was
+        // never persisted by the app — `accent_color` is written
+        // only by an explicit Appearance pick (or the Interface
+        // reset) — so a stored value IS an explicit choice and is
+        // never overridden here. Only a never-chosen default (no
+        // stored value) is filled in as SILVER, exactly once; the
+        // getter already defaults to SILVER, so this just makes
+        // the default explicit on disk. The flag stops this ever
+        // running again.
+        if (!sp.getBoolean(KEY_ACCENT_SILVER_MIGRATED, false)) {
+            val edit = sp.edit().putBoolean(KEY_ACCENT_SILVER_MIGRATED, true)
+            if (sp.getString(KEY_ACCENT_COLOR, null) == null) {
+                edit.putString(KEY_ACCENT_COLOR, AccentColor.SILVER.name)
+            }
+            edit.apply()
+        }
+    }
+
     /** Remote Vibe-Link base URL used when the native library is unavailable. */
     var remoteHost: String
         get() = sp.getString(KEY_REMOTE_HOST, DEFAULT_REMOTE_HOST) ?: DEFAULT_REMOTE_HOST
@@ -128,14 +149,16 @@ class AppPrefs(context: Context) {
         set(value) = sp.edit().putString(KEY_THEME_MODE, value.name).apply()
 
     /** App accent colour (Settings → Interface → Appearance).
-     * PEACH is the default (the Muse palette's selected colour).
+     * SILVER is the default theme (2026-12-12), changed from
+     * within Appearance; the one-time migration in `init` fills
+     * in SILVER only when no colour was ever explicitly chosen.
      * Drives the app accent (`primary`) and the user chat bubble
      * (`primaryContainer`); the yellow-bird logo and brand marks
      * stay as they are. A stored name from the retired saturated
-     * set fails `valueOf` and falls back to PEACH. */
+     * set fails `valueOf` and falls back to SILVER. */
     var accentColor: AccentColor
-        get() = runCatching { AccentColor.valueOf(sp.getString(KEY_ACCENT_COLOR, null) ?: "PEACH") }
-            .getOrDefault(AccentColor.PEACH)
+        get() = runCatching { AccentColor.valueOf(sp.getString(KEY_ACCENT_COLOR, null) ?: "SILVER") }
+            .getOrDefault(AccentColor.SILVER)
         set(value) = sp.edit().putString(KEY_ACCENT_COLOR, value.name).apply()
 
     /** Temperature display unit (Settings → Interface). Celsius is
@@ -381,6 +404,7 @@ class AppPrefs(context: Context) {
         private const val KEY_ONBOARDING_STEP = "onboarding_step"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_ACCENT_COLOR = "accent_color"
+        private const val KEY_ACCENT_SILVER_MIGRATED = "accent_silver_migrated"
         private const val KEY_TEMPERATURE_UNIT = "temperature_unit"
         private const val KEY_ATTACHMENTS_ENABLED = "attachments_enabled"
         private const val KEY_VOICE_MODEL = "voice_model_path"

@@ -11,7 +11,13 @@ and the colour is the theme attribute `?android:attr/colorControlNormal`
 (the source uses `stroke="currentColor"`). No converted icon artwork was
 redrawn.
 
-One file is NOT converted: `ic_keyline_mic_wide.xml` is hand-drawn by
+Two files are NOT converted. `ic_keyline_circle_ban.xml` is hand-drawn
+by this project in Keyline style (24x24, stroke 1.5, round caps/joins):
+a circle with a diagonal slash, the prohibited/ban mark used for Unload
+in the model picker, because the Keyline stroke set has no ban icon.
+It is our own drawing, not Keyline source material, so it is not
+covered by the MIT notice below and is not in the converted list.
+`ic_keyline_mic_wide.xml` is hand-drawn by
 this project in Keyline style (24x24, stroke 2, round caps/joins) from
 a reference image the user supplied, because the Keyline stroke mic
 is visibly skinnier (6x12-unit capsule) than the reference (wider

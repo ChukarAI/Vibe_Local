@@ -82,7 +82,7 @@ internal fun ChatHistoryThreadRow(
                     },
                     onLongClick = { menuExpanded = true },
                 )
-                .padding(vertical = 10.dp),
+                .padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (selectionMode) {
@@ -93,7 +93,8 @@ internal fun ChatHistoryThreadRow(
             }
             Text(
                 text = session.title,
-                style = MaterialTheme.typography.titleMedium,
+                // Kimi history item: regular 16 sp, 48 dp pitch.
+                style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),

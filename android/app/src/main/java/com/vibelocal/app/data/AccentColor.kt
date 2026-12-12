@@ -3,8 +3,9 @@ package com.vibelocal.app.data
 import androidx.compose.ui.graphics.Color
 
 /**
- * App accent colour (Settings → Interface → Appearance). PEACH is
- * the default. One accent drives the app accent (`primary`), the
+ * App accent colour (Settings → Interface → Appearance). SILVER is
+ * the main/default theme (user, 2026-12-12: "set the main theme to
+ * silver for now"); PEACH and the rest stay pickable. One accent drives the app accent (`primary`), the
  * user chat bubble (`primaryContainer`), the strip ring arcs and the
  * selected-state rings — the logo and brand marks stay as they are.
  *
@@ -12,7 +13,9 @@ import androidx.compose.ui.graphics.Color
  * (measured from the reference screenshot 2026-12-11 — no yellow,
  * no saturated brights anywhere in the theme): seven soft pastels
  * in the Muse dots-row order, character dot excluded (we have no
- * avatar). The dots show the bubble colour; the selected dot gets a
+ * avatar), plus SILVER first — our own addition in the same pastel
+ * spirit (light silver bubble #D9DDE2, primary the same cool grey
+ * darkened to #67707A). The dots show the bubble colour; the selected dot gets a
  * thin ring in a slightly deeper shade of itself ([ring]) with a
  * white gap — no checkmark.
  *
@@ -34,6 +37,8 @@ import androidx.compose.ui.graphics.Color
  *   (same hue), so the ring reads as the same colour, deeper.
  *
  * Verified ratios (bubble+text / light primary+white / dark primary+#121212):
+ * - SILVER 14.51 / 5.03 / 13.73 — icon on fill: white on the light
+ *   primary 5.03:1, near-black on the dark primary (= bubble) 14.51:1.
  * - ICE 15.25 / 5.08 / 14.43
  * - BLACK 20.12 / 21.00 / 14.87 — text is white on the black bubble.
  *   Known tradeoff: in the dark theme the black bubble's SHAPE is
@@ -51,7 +56,11 @@ import androidx.compose.ui.graphics.Color
  *
  * Migration: the old saturated set (YELLOW/BLUE/RED/GREEN/GREY/
  * ORANGE/PURPLE) is gone. A stored old name fails `valueOf` and
- * [AppPrefs] falls back to PEACH — no crash, no stale accent.
+ * [AppPrefs] falls back to SILVER — no crash, no stale accent.
+ * When SILVER became the default, only a never-explicitly-chosen
+ * default was filled in as SILVER (the old PEACH default was never
+ * persisted, so any stored colour is an explicit Appearance
+ * choice and stands) — see [AppPrefs].
  */
 enum class AccentColor(
     val bubble: Color,
@@ -62,6 +71,15 @@ enum class AccentColor(
     val onPrimaryDark: Color,
     val ring: Color,
 ) {
+    SILVER(
+        bubble = Color(0xFFD9DDE2),
+        onBubble = Color(0xFF0A0A0A),
+        primaryLight = Color(0xFF67707A),
+        onPrimaryLight = Color(0xFFFFFFFF),
+        primaryDark = Color(0xFFD9DDE2),
+        onPrimaryDark = Color(0xFF0A0A0A),
+        ring = Color(0xFFB7BFC7),
+    ),
     ICE(
         bubble = Color(0xFFCBE5FE),
         onBubble = Color(0xFF0A0A0A),

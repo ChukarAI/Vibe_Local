@@ -72,6 +72,12 @@ fun kimiIconGreyColor(): Color =
 fun kimiDividerColor(): Color =
     if (LocalVibeDark.current) KimiDividerDark else KimiDividerLight
 
+/** Kimi drawer white surface: search pill + bottom discs on the
+ * near-white sheet. Light white, dark #222222. */
+@Composable
+fun kimiDrawerSurfaceColor(): Color =
+    if (LocalVibeDark.current) KimiDrawerSurfaceDark else KimiDrawerSurfaceLight
+
 /** Gemini-capsule disabled send disc (#E0E0E0 measured; dark #333333). */
 @Composable
 fun geminiSendDiscColor(): Color =
@@ -106,14 +112,15 @@ fun kimiSoftShadow(shape: Shape, elevation: Dp, strength: Float = 1f): Modifier 
 }
 
 /** Status-ring track colour: the light-grey full circle under the
- * fill arc. Light #CCCCCC, dark #333333 — measured from the ring
- * reference image (~#C6C6C6). */
+ * fill arc. Light #DCDCDC, dark #2A2A2A — lightened 2026-12-12
+ * from the ring reference's ~#C6C6C6 (see Color.kt; reversible). */
 @Composable
 fun ringTrackColor(): Color =
     if (LocalVibeDark.current) RefRingTrackDark else RefRingTrackLight
 
-/** Status-ring arc colour: the reference's dark monochrome arc, not
- * the theme accent. Light #2D2D2D, dark its exact inversion #D2D2D2. */
+/** Status-ring arc colour: monochrome, not the theme accent.
+ * Light #555555, dark #B7B7B7 — lightened 2026-12-12 from the ring
+ * reference's #2D2D2D / #D2D2D2 (reversible, flagged). */
 @Composable
 fun ringArcColor(): Color =
     if (LocalVibeDark.current) RefRingArcDark else RefRingArcLight
@@ -248,7 +255,7 @@ private val RefDarkScheme = darkColorScheme(
 @Composable
 fun VibeLocalTheme(
     themeMode: ThemeMode = ThemeMode.AUTO,
-    accent: AccentColor = AccentColor.PEACH,
+    accent: AccentColor = AccentColor.SILVER,
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()

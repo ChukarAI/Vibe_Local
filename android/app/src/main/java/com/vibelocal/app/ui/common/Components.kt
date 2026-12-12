@@ -118,13 +118,16 @@ fun SectionCard(
  * same control.
  *
  * `accent = true` fills the circle with the theme accent (`primary`)
- * and tints the icon `onPrimary` instead: the drawer top row's
- * New chat and Temporary chat circles both use it, so the two
- * buttons share one fill (the Temporary chat button's background
- * must match New chat's). Icon-on-fill contrast: light theme is
- * white on the deep primary, worst 5.03:1 (PINK); dark theme is
- * near-black on the pastel primary, worst 11.79:1 (PINK) — both
- * measured when the Muse pastel palette landed, still readable.
+ * and tints the icon `onPrimary` instead. Icon-on-fill contrast:
+ * light theme is white on the deep primary, worst 5.03:1 (PINK);
+ * dark theme is near-black on the pastel primary, worst 11.79:1
+ * (PINK) — both measured when the Muse pastel palette landed.
+ *
+ * `softAccent = true` is the Kimi-drawer disc: the pale accent
+ * container (silver #D9DDE2 with the default SILVER accent)
+ * with a dark icon and a hairline edge — the saturated accent discs
+ * read much stronger than Kimi's white discs, so the drawer actions
+ * soften to this while staying findable.
  */
 @Composable
 fun CircleIconButton(
@@ -133,6 +136,7 @@ fun CircleIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     accent: Boolean = false,
+    softAccent: Boolean = false,
 ) {
     Surface(
         onClick = onClick,
@@ -140,8 +144,11 @@ fun CircleIconButton(
         // the reference), not Material's default elevation shadow.
         modifier = modifier.size(44.dp).then(kimiSoftShadow(CircleShape, 8.dp)),
         shape = CircleShape,
-        color = if (accent) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.surface,
+        color = when {
+            accent -> MaterialTheme.colorScheme.primary
+            softAccent -> MaterialTheme.colorScheme.primaryContainer
+            else -> MaterialTheme.colorScheme.surface
+        },
         // Barely-there edge (#F3F3F3 in light, as measured on the
         // Kimi discs) + the soft shadow — never the input `outline`
         // and never a heavy grey ring. An accent-filled circle
@@ -153,8 +160,11 @@ fun CircleIconButton(
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = contentDescription,
-                tint = if (accent) MaterialTheme.colorScheme.onPrimary
-                else MaterialTheme.colorScheme.onSurface,
+                tint = when {
+                    accent -> MaterialTheme.colorScheme.onPrimary
+                    softAccent -> MaterialTheme.colorScheme.onPrimaryContainer
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
                 modifier = Modifier.size(22.dp),
             )
         }

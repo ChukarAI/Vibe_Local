@@ -979,7 +979,7 @@ fun InterfacePage(
                 )
                 Button(onClick = {
                     viewModel.setThemeMode(ThemeMode.AUTO)
-                    viewModel.setAccentColor(AccentColor.PEACH)
+                    viewModel.setAccentColor(AccentColor.SILVER)
                     viewModel.setTemperatureUnit(TemperatureUnit.CELSIUS)
                     viewModel.setAvatarSize(AvatarSize.MEDIUM)
                     viewModel.setChatFontSizeSp(ChatFontSize.MEDIUM.bodySp)
@@ -1400,10 +1400,10 @@ private fun ThemeOption(
  * state via the RadioButton role.
  *
  * Sizing is set by the 390 px width: the row gets 326 dp (page
- * 16 dp + card 16 dp padding each side), so the dots are 40 dp
- * with 6 dp gaps — 7 x 40 + 6 x 6 = 316 dp. The Muse reference's
- * own footprint is ~34 dp; 44 dp dots would need 3 dp gaps to
- * fit at all. Selected: 40 dp total, 2 dp ring, 32 dp dot, so a
+ * 16 dp + card 16 dp padding each side), so with eight colours
+ * (SILVER added 2026-12-12) the dots are 34 dp with 6 dp gaps —
+ * 8 x 34 + 7 x 6 = 314 dp, the Muse reference's own ~34 dp
+ * footprint. Selected: 34 dp total, 2 dp ring, 26 dp dot, so a
  * 2 dp gap shows the card surface between ring and dot.
  */
 @Composable
@@ -1425,7 +1425,7 @@ private fun AccentColorRow(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(34.dp)
                     .clip(CircleShape)
                     .then(
                         if (isSelected) {
@@ -1447,7 +1447,7 @@ private fun AccentColorRow(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(if (isSelected) 32.dp else 40.dp)
+                        .size(if (isSelected) 26.dp else 34.dp)
                         .clip(CircleShape)
                         .background(color.bubble),
                 )
@@ -1459,6 +1459,7 @@ private fun AccentColorRow(
 @Composable
 private fun accentName(color: AccentColor): String = stringResource(
     when (color) {
+        AccentColor.SILVER -> R.string.accent_silver
         AccentColor.ICE -> R.string.accent_ice
         AccentColor.BLACK -> R.string.accent_black
         AccentColor.BEIGE -> R.string.accent_beige

@@ -930,6 +930,7 @@
     <string name="font_size_medium">Medium</string>
     <string name="font_size_large">Large</string>
     <string name="font_size_extra_large">Extra large</string>
+    <string name="accent_silver">Silver</string>
     <string name="accent_ice">Ice blue</string>
     <string name="accent_black">Black</string>
     <string name="accent_beige">Beige</string>
