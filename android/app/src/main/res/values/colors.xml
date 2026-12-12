@@ -6,5 +6,4 @@
     <color name="window_background_dark">#121212</color>
     <!-- Launcher background: the logo's own yellow. The mark is
          near-black (#101010), so it is only legible on this yellow. -->
-    <color name="ic_launcher_background">#FDCC02</color>
 </resources>

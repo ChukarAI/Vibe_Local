@@ -4,19 +4,18 @@
     android:height="108dp"
     android:viewportWidth="1000"
     android:viewportHeight="1000">
-    <!-- The supplied Vibe Local mark (black bird), scaled so its width
-         fits the 66dp adaptive-icon safe zone and optically centred by
-         its visual mass (the mark's centroid sits ~1% up-right of its
-         bounding-box centre, so the artwork is shifted down-left).
-         Scale 0.688 (10% smaller than the original 0.764): on launchers
-         that mask the icon to a circle near the safe zone, the mark at
-         0.764 touched the edges; at 0.688 it clears them with margin.
-         The yellow field is the adaptive-icon background colour. -->
+    <!-- C1A1 app icon (chosen 2026-12-12): the VL ligature mark in
+         black, larger (scale 0.71, ~86% of the visible 72dp), over
+         the rendered silver-gradient + soft yellow blob background
+         (drawable-xxxhdpi/ic_launcher_background.png, exact C1A1
+         values from the Figma frame). Optically centred by visual
+         mass (centroid ~1% up-right, artwork shifted down-left).
+         No yellow bar. -->
     <group
         android:pivotX="500"
         android:pivotY="500"
-        android:scaleX="0.688"
-        android:scaleY="0.688"
+        android:scaleX="0.71"
+        android:scaleY="0.71"
         android:translateX="-4.9"
         android:translateY="7.3">
         <path
