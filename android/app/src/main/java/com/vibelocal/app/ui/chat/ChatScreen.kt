@@ -366,8 +366,8 @@ fun ChatScreen(
     // local whisper.cpp engine is not wired yet (see the Voice
     // page), so the mic does not pretend a local model is
     // listening. The recogniser runs in-app (SpeechRecognizer +
-    // RecognitionListener, not the system activity) so the voice
-    // bar can show a waveform driven by the REAL microphone level
+    // RecognitionListener, not the system activity) so the capsule's voice
+    // section can show a waveform driven by the REAL microphone level
     // (onRmsChanged): silence is flat, speech moves the bars —
     // never a fake looping animation. That path needs the
     // RECORD_AUDIO runtime permission (the system activity did
@@ -512,7 +512,7 @@ fun ChatScreen(
     }
 
     // Stop = finish speaking, keep the transcript (the recogniser
-    // delivers final results, then the bar closes). Cancel =
+    // delivers final results, then the section closes). Cancel =
     // discard everything and close now.
     fun stopVoiceInput() {
         runCatching { recognizer?.stopListening() }
@@ -981,18 +981,6 @@ fun ChatScreen(
               }
             }
 
-            if (voiceListening) {
-                VoiceInputBar(
-                    levels = voiceLevels,
-                    partial = voicePartial,
-                    onCancel = { cancelVoiceInput() },
-                    onStop = { stopVoiceInput() },
-                    modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 8.dp),
-                )
-            }
-
             Composer(
                 input = input,
                 onInputChange = { input = it },
@@ -1050,6 +1038,11 @@ fun ChatScreen(
                     filePicker.launch(arrayOf("image/*", "text/*"))
                 },
                 onVoiceInput = { startVoiceInput() },
+                voiceListening = voiceListening,
+                voiceLevels = voiceLevels,
+                voicePartial = voicePartial,
+                onVoiceCancel = { cancelVoiceInput() },
+                onVoiceStop = { stopVoiceInput() },
             )
         }
 
@@ -2673,25 +2666,25 @@ private fun splitCodeFences(text: String): List<Pair<Boolean, String>> {
  * disabled while there is nothing to send, and takes the theme
  * accent fill (PEACH by default) once text is typed.
  *
- * Grow-on-keyboard: measured, the capsule's HEIGHT does not change
- * (210 px in both shots) — its LENGTH grows. Re-measured
- * 2026-12-12 (user: make it shorter, the same size as the real
- * Gemini, closed and grown): closed the white capsule spans
- * x106–977 px of 1084 (872 px = 80.4% of the width, side insets
- * 106 px = 9.8%); keyboard open x53–1030 px (978 px = 90.2%,
- * insets 53 px = 4.9%). The insets are therefore PROPORTIONS of
- * the screen width, not fixed dp widths — the old fixed 330/370 dp
- * capsule was longer than Gemini's on any screen narrower than
- * the user's 411 dp (at 390 dp: 84.6%/93.8% of the width against
- * Gemini's 80.4%/90.2%; now 314/352 dp at 390 dp, and exactly
- * 331/371 dp at 411 dp). Every glyph keeps its distance from its
- * own edge. The inset animates (280 ms) from the IME insets, so
- * it tracks the keyboard instead of hard-cutting — and snaps
- * under reduced motion (animator duration scale 0). The expanded
- * form (reply chip, long text, attachments) keeps the same
- * capsule look at the grown (keyboard-open) inset, so the
- * capsule never exceeds Gemini's grown width: plain +/mic, mic
- * and send both present.
+ * Grow-on-focus: measured, the capsule's HEIGHT does not change
+ * (210 px in both shots) — its LENGTH grows. Keyboard open the
+ * capsule spans x53–1030 px of 1084 (978 px = 90.2%, insets
+ * 53 px = 4.9%) and keeps that grown proportion. Unfocused it
+ * is now SMALLER than Gemini's closed 80.4% (x106–977 px) at
+ * the user's request (2026-12-12: smaller while not yet
+ * selected): side insets 15% each, capsule 70% of the width —
+ * 273 dp at 390 dp, 288 dp at his 411 dp; grown 352/371 dp.
+ * The insets are PROPORTIONS of the screen width, not fixed dp
+ * widths. Every glyph keeps its distance from its own edge.
+ * The inset animates (280 ms FastOutSlowIn) from the IME
+ * insets, so it tracks the keyboard instead of hard-cutting —
+ * and snaps under reduced motion (animator duration scale 0).
+ * The expanded form (reply chip, long text, attachments, voice
+ * listening) keeps the same capsule look at the grown
+ * (keyboard-open) inset, so the capsule never exceeds Gemini's
+ * grown width: plain +/mic, mic and send both present. Voice
+ * is a section inside this capsule (VoiceInputSection), never
+ * a separate bar above it.
  *
  * Enter inserts a newline; the message is sent only via the send
  * button. Voice input (mic): the Android system speech recogniser,
@@ -2724,11 +2717,20 @@ private fun Composer(
     onVideos: () -> Unit = {},
     onFiles: () -> Unit = {},
     onVoiceInput: () -> Unit,
+    voiceListening: Boolean = false,
+    voiceLevels: List<Float> = emptyList(),
+    voicePartial: String = "",
+    onVoiceCancel: () -> Unit = {},
+    onVoiceStop: () -> Unit = {},
 ) {
     val hasAttachments = images.isNotEmpty() || videos.isNotEmpty() || textFiles.isNotEmpty()
     // A reply forces the tall form: the chip is the composer's top
-    // section, above the input row.
-    val expanded = hasAttachments || input.contains('\n') || input.length > 60 || replyTarget != null
+    // section, above the input row. Voice listening does the same
+    // (user, 2026-12-12): the waveform is a section INSIDE this
+    // capsule, like an attachment preview — never a separate bar
+    // above it.
+    val expanded = hasAttachments || input.contains('\n') || input.length > 60 ||
+        replyTarget != null || voiceListening
     // Something sendable: text, a text file (its content is the
     // message), or a video — the video shows the send button so the
     // tap can explain why it cannot be sent.
@@ -2754,13 +2756,18 @@ private fun Composer(
         fieldValue = value
         onInputChange(value.text)
     }
-    // Gemini grow-on-keyboard, driven by the IME insets, with the
-    // measured Gemini proportions (2026-12-12 re-measure): closed
-    // side insets 106/1084 = 9.8% of the width (capsule 80.4%),
-    // keyboard open 53/1084 = 4.9% (capsule 90.2%); the expanded
-    // form uses the grown inset. Proportions, not fixed dp widths,
-    // so the capsule is Gemini-sized on every screen — the old
-    // fixed 330/370 dp read longer than Gemini below 411 dp.
+    // Grow-on-focus, driven by the IME insets. Grown keeps the
+    // measured Gemini proportion (keyboard open side insets
+    // 53/1084 = 4.9% of the width, capsule 90.2%); the expanded
+    // form (long text / attachments / reply / voice) uses the
+    // same grown inset. Unfocused is SMALLER than Gemini's
+    // closed 80.4% at the user's request (2026-12-12: make the
+    // capsule smaller while it is not yet selected): side insets
+    // 15% each, capsule 70% of the width — 273 dp at 390 dp
+    // (was 314 dp), 288 dp at his 411 dp. The fixed interior
+    // (+ 48 + mic 44 + send 40 + gaps/padding ~170 dp) still
+    // leaves ~100 dp for "ask" at 390 dp, so nothing crowds.
+    // Proportions, not fixed dp widths, on every screen.
     // Height is the measured constant 80 dp in the single-row form.
     val density = LocalDensity.current
     val keyboardOpen = WindowInsets.ime.getBottom(density) > 0
@@ -2773,7 +2780,7 @@ private fun Composer(
     val sideInset by animateDpAsState(
         targetValue = when {
             expanded || keyboardOpen -> maxWidth * 0.049f
-            else -> maxWidth * 0.098f
+            else -> maxWidth * 0.15f
         },
         animationSpec = if (reducedMotion) {
             snap()
@@ -2786,10 +2793,13 @@ private fun Composer(
         modifier = Modifier.fillMaxWidth()
             .padding(horizontal = sideInset)
             .animateContentSize(
+                // Same 280 ms FastOutSlowIn as the width inset, so
+                // growing into the tall form (voice included) and
+                // widening read as one motion; snaps reduced-motion.
                 animationSpec = if (reducedMotion) {
                     snap()
                 } else {
-                    spring(stiffness = Spring.StiffnessMediumLow)
+                    tween(280, easing = FastOutSlowInEasing)
                 },
             )
             .then(kimiSoftShadow(composerShape, 12.dp)),
@@ -2799,6 +2809,15 @@ private fun Composer(
     ) {
         if (expanded) {
             Column(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
+                if (voiceListening) {
+                    VoiceInputSection(
+                        levels = voiceLevels,
+                        partial = voicePartial,
+                        onCancel = onVoiceCancel,
+                        onStop = onVoiceStop,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
                 replyTarget?.let { target ->
                     ReplyChip(
                         target = target,
@@ -2941,77 +2960,78 @@ private fun Composer(
 }
 
 /**
- * Voice-input state (user, 2026-12-12): tapping the mic opens
- * this bar above the composer — a live waveform reacting to the
- * real microphone level (SpeechRecognizer onRmsChanged, mapped
- * by rmsToLevel; silence flat, speech moving, never a fake
- * loop), the partial transcript as it arrives, Cancel (discard)
- * on the left and a stop disc (finish, keep the transcript) on
- * the right wearing the liquid-metal ring. Calm silver styling
- * matching the composer capsule: surface fill, hairline edge,
- * soft shadow, thin bars in the theme primary.
+ * Voice-input section INSIDE the composer capsule (user,
+ * 2026-12-12: the voice part must be part of the same chat
+ * capsule, not a separate capsule — like a long message or an
+ * added file). It sits at the top of the capsule's tall form,
+ * where an attachment preview sits, with the draft text below
+ * it and + / mic / send on the bottom row: one rounded surface.
+ * A live waveform reacting to the real microphone level
+ * (SpeechRecognizer onRmsChanged, mapped by rmsToLevel; silence
+ * flat, speech moving, never a fake loop), the partial
+ * transcript as it arrives, Cancel (discard) on the left and a
+ * stop disc (finish, keep the transcript) on the right wearing
+ * the liquid-metal ring. No surface, border or shadow of its
+ * own — the capsule provides all three; a hairline under the
+ * section separates it from the draft.
  */
 @Composable
-private fun VoiceInputBar(
+private fun VoiceInputSection(
     levels: List<Float>,
     partial: String,
     onCancel: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(28.dp)
-    Surface(
-        modifier = modifier.fillMaxWidth().then(kimiSoftShadow(shape, 12.dp)),
-        shape = shape,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.5.dp, hairlineColor()),
-        shadowElevation = 0.dp,
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ComposerPlainIcon(
-                    iconRes = R.drawable.ic_keyline_x,
-                    contentDescription = stringResource(R.string.common_cancel),
-                    onClick = onCancel,
-                    iconSize = 20.dp,
-                    width = 40.dp,
-                )
-                VoiceWaveform(
-                    levels = levels,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f).height(36.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Surface(
-                    onClick = onStop,
-                    modifier = Modifier.size(40.dp)
-                        .liquidMetalRing(CircleShape),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_keyline_check),
-                            contentDescription = stringResource(R.string.chat_voice_stop),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
+    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ComposerPlainIcon(
+                iconRes = R.drawable.ic_keyline_x,
+                contentDescription = stringResource(R.string.common_cancel),
+                onClick = onCancel,
+                iconSize = 20.dp,
+                width = 40.dp,
+            )
+            VoiceWaveform(
+                levels = levels,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f).height(36.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Surface(
+                onClick = onStop,
+                modifier = Modifier.size(40.dp)
+                    .liquidMetalRing(CircleShape),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_keyline_check),
+                        contentDescription = stringResource(R.string.chat_voice_stop),
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
-            Text(
-                text = partial.ifEmpty {
-                    stringResource(R.string.chat_voice_listening)
-                },
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = FontWeight.Light,
-                ),
-                color = kimiMutedTextColor(),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp),
-            )
         }
+        Text(
+            text = partial.ifEmpty {
+                stringResource(R.string.chat_voice_listening)
+            },
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = FontWeight.Light,
+            ),
+            color = kimiMutedTextColor(),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+        Box(
+            modifier = Modifier.fillMaxWidth().height(0.5.dp)
+                .background(hairlineColor()),
+        )
     }
 }
 
