@@ -60,6 +60,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -74,8 +75,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -102,6 +101,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
@@ -120,6 +120,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -143,6 +145,7 @@ import com.vibelocal.app.core.EXTRA_REACTIONS
 import com.vibelocal.app.core.QUICK_REACTIONS
 import com.vibelocal.app.core.ReplyReference
 import com.vibelocal.app.core.displayReaction
+import com.vibelocal.app.core.parseModelDisplayName
 import com.vibelocal.app.core.shortModelName
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -164,6 +167,11 @@ import com.vibelocal.app.ui.common.SectionCard
 import com.vibelocal.app.ui.common.VibeDropdownMenu
 import com.vibelocal.app.ui.theme.PoppinsBody
 import com.vibelocal.app.ui.theme.hairlineColor
+import com.vibelocal.app.ui.theme.kimiDividerColor
+import com.vibelocal.app.ui.theme.kimiIconGreyColor
+import com.vibelocal.app.ui.theme.kimiMutedTextColor
+import com.vibelocal.app.ui.theme.kimiSoftShadow
+import com.vibelocal.app.ui.theme.kimiSoftSurfaceColor
 
 
 /** Warn at 40 °C — below the native governor's 42 °C throttle and
@@ -479,17 +487,31 @@ fun ChatScreen(
             .fillMaxSize()
             .onGloballyPositioned { chatBoxTopLeft = it.positionInWindow() },
     ) {
-        Column(modifier = Modifier.fillMaxSize().imePadding().padding(12.dp)) {
-            // Home top bar (redesign): hamburger left and more (⋯) right,
-            // each in a bordered circle, with the model-picker pill centred
-            // between them. The pill shows the loaded model, the selected
-            // model, or "Select Model", and opens the model picker
-            // sheet — which also holds the model status and load/unload.
-            // The session
-            // title no longer sits here: the session is named in the
-            // drawer history and renamed from the Chats long-press menu.
+        // Horizontal margins are per-element, copied from Kimi: top
+        // bar and chips inset 16 dp, composer and messages 12 dp,
+        // and the chip row bleeds off the right edge (a partial
+        // chip shows, as in the reference).
+        Column(
+            modifier = Modifier.fillMaxSize().imePadding()
+                .padding(top = 12.dp, bottom = 12.dp),
+        ) {
+            // Home top bar, copied from the Kimi reference: hamburger
+            // disc, then a COMPACT model pill left-aligned next to it
+            // (12 dp gap — Kimi measures disc right x133 px to pill
+            // left x161 px = 12.5 dp), empty space, then the right
+            // disc. Side inset 16 dp: Kimi's disc starts at
+            // x35 px = 15.7 dp. The pill
+            // shows short name dark + size grey ("LFM3 1.7B", like
+            // Kimi's "Kimi K3.1 Pro"), or "Select Model", and opens
+            // the model picker sheet — which also holds the model
+            // status and load/unload. The right disc keeps our ⋯
+            // (Chat options); Kimi's is a speaker — swapping it is
+            // the user's decision, flagged, not done silently. The
+            // session title no longer sits here: the session is
+            // named in the drawer history and renamed from the
+            // Chats long-press menu.
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 CircleIconButton(
@@ -497,16 +519,25 @@ fun ChatScreen(
                     contentDescription = stringResource(R.string.chat_open_menu),
                     onClick = onOpenDrawer,
                 )
-                val loadedName = state.loadedDisplayName
-                val selectedName = state.models.firstOrNull { it.path == state.selectedPath }?.name
+                Spacer(Modifier.width(12.dp))
+                val pillModel = state.models.firstOrNull {
+                    it.path == state.status?.loadedModel
+                } ?: state.models.firstOrNull { it.path == state.selectedPath }
+                val pillParsed = pillModel?.name?.let(::parseModelDisplayName)
+                    ?: state.status?.loadedModel
+                        ?.substringAfterLast('/')
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.let(::parseModelDisplayName)
                 ModelPill(
-                    label = loadedName ?: selectedName ?: stringResource(R.string.chat_select_model),
+                    shortName = pillParsed?.short
+                        ?: stringResource(R.string.chat_select_model),
+                    size = pillParsed?.size,
                     onClick = { pickerSheet = true },
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 8.dp)
+                        .widthIn(max = 220.dp)
                         .onGloballyPositioned { pillCenterWindow = it.boundsInWindow().center },
                 )
+                Spacer(Modifier.weight(1f))
                 // More (⋯): the chat-level actions live in its dropdown —
                 // a small floating card anchored to this button (photo 2),
                 // not a bottom sheet. Under it, when the device is warm,
@@ -567,7 +598,7 @@ fun ChatScreen(
             if (state.temporary) {
                 InfoBanner(
                     text = stringResource(R.string.chat_temporary_desc),
-                    modifier = Modifier.padding(bottom = 8.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp),
                 )
             }
 
@@ -575,7 +606,7 @@ fun ChatScreen(
                 PalChip(
                     pal = pal,
                     onClear = { viewModel.setPal(null) },
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp),
                 )
             }
 
@@ -587,7 +618,7 @@ fun ChatScreen(
                         text = stringResource(R.string.chat_ram_free, mb),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 8.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp),
                     )
                 }
             }
@@ -601,7 +632,7 @@ fun ChatScreen(
                 Text(
                     text = state.loadError!!,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
 
@@ -610,6 +641,7 @@ fun ChatScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
                     .chatListFadingEdges(
                         fadeTop = listState.canScrollBackward,
                         fadeBottom = listState.canScrollForward,
@@ -728,6 +760,7 @@ fun ChatScreen(
             // it, so the card shows the loading state; only with nothing
             // selected does it ask the user to pick a model.
             if (state.replyGate) {
+              Box(modifier = Modifier.padding(horizontal = 12.dp)) {
                 SectionCard(
                     title = stringResource(
                         if (state.loadingModel) R.string.chat_loading_model else R.string.chat_gate_title,
@@ -747,6 +780,7 @@ fun ChatScreen(
                         }
                     }
                 }
+              }
             }
 
             // Shortcut chips (home only, above the composer): our real
@@ -757,6 +791,10 @@ fun ChatScreen(
             // crowd the composer.
             if (state.messages.isEmpty()) {
                 HomeShortcutChips(
+                    // 16 dp side inset: Kimi's first chip starts
+                    // at x36 px = 16.1 dp; the row bleeds off the
+                    // right edge as in the reference.
+                    modifier = Modifier.padding(start = 16.dp),
                     onNavigateModels = onNavigateModels,
                     onNavigateSkills = onNavigateSkills,
                     onNavigateConnectors = onNavigateConnectors,
@@ -770,6 +808,7 @@ fun ChatScreen(
                 Spacer(Modifier.height(16.dp))
             }
 
+            Box(modifier = Modifier.padding(horizontal = 12.dp)) {
             Composer(
                 input = input,
                 onInputChange = { input = it },
@@ -828,6 +867,7 @@ fun ChatScreen(
                 },
                 onVoiceInput = { startVoiceInput() },
             )
+            }
         }
 
         if (pickerSheet) {
@@ -1069,10 +1109,10 @@ private fun HomeShortcutChips(
 
 /** One shortcut chip: 44 dp tall, icon + label, same icon as the
  * destination's drawer row so the same place always looks the same.
- * The icon is muted (onSurfaceVariant): Kimi's chip icons are
- * mid-grey (#868686), clearly lighter than the near-black labels —
- * onSurfaceVariant (#616161) is the same grey family at 4.92:1 on
- * the chip, and it stays legible in dark too (6.30:1). */
+ * Copied from Kimi: near-white #F7F7F7 fill (measured; not the
+ * #E5E5E5 container step), a very soft shadow, mid-grey #868686
+ * icon (3.40:1 on the chip — passes the 3:1 icon rule), near-black
+ * 14 sp Regular label. Dark: #222222 fill, #9A9A9A icon. */
 @Composable
 private fun ShortcutChip(
     @DrawableRes iconRes: Int,
@@ -1082,24 +1122,29 @@ private fun ShortcutChip(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.then(kimiSoftShadow(CircleShape, 4.dp, strength = 0.6f)),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = kimiSoftSurfaceColor(),
+        shadowElevation = 0.dp,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            // Exactly 44 dp tall (Kimi chip 98 px = 43.8 dp),
+            // 14 dp side padding (measured 13.4–15.2 dp).
+            modifier = Modifier.height(44.dp).padding(horizontal = 14.dp),
         ) {
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
+                tint = kimiIconGreyColor(),
+                modifier = Modifier.size(22.dp),
             )
             Spacer(Modifier.width(8.dp))
             Text(
                 text = stringResource(labelRes),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = FontWeight.Normal,
+                ),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
@@ -1108,31 +1153,49 @@ private fun ShortcutChip(
 }
 
 /**
- * Model picker pill (home redesign): the loaded model, the selected
- * model, or "Select Model". Taps open the existing model picker
- * sheet. The label truncates with an ellipsis; the full name is in
- * the sheet. 44 dp tall (11 dp padding + 22 sp line-height), so the
- * touch target holds.
+ * Model picker pill, copied from the Kimi reference: a compact
+ * white pill next to the hamburger (not a wide centred bar), 44 dp
+ * tall, 12 dp side padding (Kimi: pill x161..434 px, text
+ * x191..405 px = 13.4/13.0 dp of padding at 2.236 px/dp, text
+ * 16 sp Regular), barely-there #F3F3F3 edge and the wide soft
+ * shadow. The short name is near-black and the size grey
+ * ("LFM3" + "1.7B", like Kimi's "Kimi" + "K3.1 Pro"); the grey is
+ * #767676, the closest step to Kimi's that passes 4.5:1. With no
+ * model it reads "Select Model" in near-black alone. The label
+ * truncates with an ellipsis; the full name is in the sheet.
  */
 @Composable
-private fun ModelPill(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun ModelPill(
+    shortName: String,
+    size: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val muted = kimiMutedTextColor()
     Surface(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.then(kimiSoftShadow(CircleShape, 8.dp)),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surface,
-        // Decorative hairline + soft shadow, like the Kimi reference
-        // pill — never the input `outline` (#737373 made this heavy).
-        border = BorderStroke(1.dp, hairlineColor()),
-        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, kimiDividerColor()),
+        shadowElevation = 0.dp,
     ) {
         Text(
-            text = label,
-            style = MaterialTheme.typography.titleMedium,
+            text = buildAnnotatedString {
+                append(shortName)
+                if (size != null) {
+                    append(" ")
+                    withStyle(SpanStyle(color = muted)) { append(size) }
+                }
+            },
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontWeight = FontWeight.Normal,
+                lineHeight = 22.sp,
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
         )
     }
 }
@@ -2504,21 +2567,19 @@ private fun Composer(
     val canSend = input.isNotBlank() || textFiles.isNotEmpty() || videos.isNotEmpty()
     val inputStyle = MaterialTheme.typography.bodyLarge.copy(
         fontSize = MaterialTheme.typography.bodyLarge.fontSize * fontScale,
+        color = MaterialTheme.colorScheme.onSurface,
     )
-    val fieldColors = TextFieldDefaults.colors(
-        focusedContainerColor = Color.Transparent,
-        unfocusedContainerColor = Color.Transparent,
-        disabledContainerColor = Color.Transparent,
-        focusedIndicatorColor = Color.Transparent,
-        unfocusedIndicatorColor = Color.Transparent,
-        disabledIndicatorColor = Color.Transparent,
-    )
+    // Copied from Kimi: a borderless white pill with a wide, very
+    // soft shadow (peaks ~6% black, spreads ~8 dp in the
+    // reference) — no visible outline. Dark keeps the same form:
+    // #171717 surface on #121212 with the deeper soft shadow.
+    val composerShape = RoundedCornerShape(if (expanded) 20.dp else 28.dp)
     Surface(
-        modifier = Modifier.fillMaxWidth().animateContentSize(),
-        shape = RoundedCornerShape(if (expanded) 20.dp else 28.dp),
+        modifier = Modifier.fillMaxWidth().animateContentSize()
+            .then(kimiSoftShadow(composerShape, 10.dp, strength = 1.1f)),
+        shape = composerShape,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = 2.dp,
+        shadowElevation = 0.dp,
     ) {
         if (expanded) {
             Column(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
@@ -2540,17 +2601,30 @@ private fun Composer(
                     )
                     Spacer(Modifier.height(8.dp))
                 }
-                TextField(
+                BasicTextField(
                     value = input,
                     onValueChange = onInputChange,
                     modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                         .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier),
-                    placeholder = { Text(stringResource(R.string.chat_input_hint)) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                     minLines = 3,
                     maxLines = 8,
                     textStyle = inputStyle,
-                    colors = fieldColors,
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+                    decorationBox = { innerTextField ->
+                        Box {
+                            if (input.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.chat_input_hint),
+                                    style = inputStyle,
+                                    color = kimiMutedTextColor(),
+                                    maxLines = 1,
+                                )
+                            }
+                            innerTextField()
+                        }
+                    },
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2564,6 +2638,7 @@ private fun Composer(
                             iconRes = R.drawable.ic_keyline_plus,
                             contentDescription = stringResource(R.string.chat_attach),
                             onClick = onAttach,
+                            iconSize = 24.dp,
                         )
                         if (attachMenu) {
                             AttachmentMenu(
@@ -2639,6 +2714,7 @@ private fun Composer(
                         iconRes = R.drawable.ic_keyline_plus,
                         contentDescription = stringResource(R.string.chat_attach),
                         onClick = onAttach,
+                        iconSize = 24.dp,
                     )
                     if (attachMenu) {
                         AttachmentMenu(
@@ -2650,16 +2726,37 @@ private fun Composer(
                         )
                     }
                 }
-                TextField(
+                // Hint position copied from Kimi: hint text starts
+                // 60 dp from the pill edge (x162 px vs pill x27 px
+                // at 2.236 px/dp) = 12 dp padding + 40 dp disc +
+                // 8 dp gap. A BasicTextField, because Material's
+                // TextField adds its own 16 dp content padding and
+                // pushed the hint ~8 dp too far right. Hint is
+                // 16 sp Regular in Kimi's grey, closest passing
+                // step #767676 (Kimi #7E7E7E measures 4.06:1).
+                BasicTextField(
                     value = input,
                     onValueChange = onInputChange,
-                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
+                    modifier = Modifier.weight(1f).padding(start = 8.dp, end = 8.dp)
                         .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier),
-                    placeholder = { Text(stringResource(R.string.chat_input_hint)) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                     maxLines = 5,
                     textStyle = inputStyle,
-                    colors = fieldColors,
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+                    decorationBox = { innerTextField ->
+                        Box {
+                            if (input.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.chat_input_hint),
+                                    style = inputStyle,
+                                    color = kimiMutedTextColor(),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            innerTextField()
+                        }
+                    },
                 )
                 // Multi-message: while generating with text typed, both
                 // stop and send show — stop cancels, send appends a
@@ -2701,9 +2798,14 @@ private fun Composer(
     }
 }
 
-/** A filled 40 dp circle inside the composer. The send button uses
- * the theme accent behind it (primary / onPrimary), so it follows
- * the selected Appearance colour in light and dark. */
+/** A filled 40 dp circle inside the composer. Copied from Kimi:
+ * the + and mic discs are near-white #F7F7F7 (measured; dark
+ * #222222) with a near-black glyph — not the #E5E5E5 container
+ * step. The send button uses the theme accent behind it
+ * (primary / onPrimary), so it follows the selected Appearance
+ * colour in light and dark. Glyph sizes match Kimi's: the +
+ * glyph measures 14.8 dp (24 dp icon) and the mic 13x17 dp
+ * (22 dp icon). */
 @Composable
 private fun ComposerCircle(
     @DrawableRes iconRes: Int,
@@ -2711,6 +2813,7 @@ private fun ComposerCircle(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     accent: Boolean = false,
+    iconSize: androidx.compose.ui.unit.Dp = 22.dp,
 ) {
     Surface(
         onClick = onClick,
@@ -2719,7 +2822,7 @@ private fun ComposerCircle(
         color = if (accent) {
             MaterialTheme.colorScheme.primary
         } else {
-            MaterialTheme.colorScheme.surfaceContainerHighest
+            kimiSoftSurfaceColor()
         },
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -2731,7 +2834,7 @@ private fun ComposerCircle(
                 } else {
                     MaterialTheme.colorScheme.onSurface
                 },
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(iconSize),
             )
         }
     }

@@ -8,7 +8,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -23,6 +22,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -64,7 +65,9 @@ import com.vibelocal.app.R
 import com.vibelocal.app.core.parseModelDisplayName
 import com.vibelocal.app.core.splitQuantHeadTail
 import com.vibelocal.app.data.DataDirManager
-import com.vibelocal.app.ui.theme.hairlineColor
+import com.vibelocal.app.ui.theme.kimiDividerColor
+import com.vibelocal.app.ui.theme.kimiMutedTextColor
+import com.vibelocal.app.ui.theme.kimiSoftShadow
 import com.vibelocal.app.ui.theme.statusOkColor
 import com.vibelocal.app.ui.theme.statusWarningColor
 import com.vibelocal.app.ui.theme.vibeSwitchColors
@@ -74,7 +77,7 @@ import kotlin.math.roundToInt
 /** Sheet enter: slides down from above the screen in 350 ms. */
 private const val SHEET_ENTER_MS = 350
 
-/** Sheet exit (scrim tap, back, Close): slides back up in 200 ms. */
+/** Sheet exit (tap outside, back): slides back up in 200 ms. */
 private const val SHEET_EXIT_MS = 200
 
 /** Halo: expands from the model pill and fades out over 600 ms. */
@@ -82,9 +85,6 @@ private const val HALO_MS = 600
 
 /** Halo peak opacity: a soft glow, never a solid disc. */
 private const val HALO_ALPHA = 0.28f
-
-/** Scrim opacity once the sheet has settled. */
-private const val SCRIM_ALPHA = 0.32f
 
 /** Halo diameter at the pill (about the pill's own height). */
 private val HALO_START_DP = 48.dp
@@ -108,8 +108,12 @@ private val HALO_END_DP = 320.dp
  * persistent avatar anywhere: the glow is accent-tinted, transient,
  * and pointer-transparent, so it never blocks a tap. Timing:
  * sheet 0-350 ms ease-out (slide + fade in), halo 0-600 ms ease-out
- * (48 dp -> 320 dp, 0.28 -> 0 alpha), scrim fades with the sheet.
- * Exit reverses the sheet only (200 ms); the halo does not return.
+ * (48 dp -> 320 dp, 0.28 -> 0 alpha). There is NO visible scrim:
+ * Kimi shows the page behind at full brightness, so the dismiss
+ * layer is transparent (tap outside still dismisses, as does
+ * back). There is also no Close button, as in Kimi — a flagged,
+ * vetoable change. Exit reverses the sheet only (200 ms); the
+ * halo does not return.
  */
 @Composable
 fun ModelPalPickerSheet(
@@ -146,11 +150,12 @@ fun ModelPalPickerSheet(
     BackHandler { dismiss() }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        // Scrim: fades in with the sheet; tap dismisses.
+        // Dismiss layer: fully transparent, copied from Kimi (the
+        // page behind the card stays at full brightness — no grey
+        // dimming). Tap outside dismisses; back does too.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = SCRIM_ALPHA * progress.value))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -175,49 +180,42 @@ fun ModelPalPickerSheet(
                     translationY = -(1f - progress.value) * sheetHeightPx
                     alpha = progress.value
                 }
-                .onGloballyPositioned { sheetHeightPx = it.size.height },
+                .onGloballyPositioned { sheetHeightPx = it.size.height }
+                .then(kimiSoftShadow(RoundedCornerShape(20.dp), 16.dp, strength = 1.3f)),
             // 20 dp corners, measured from the Kimi reference
-            // (fitted circle R ~45 px = 20.3 dp), not 24 dp.
+            // (fitted circle R ~45 px = 20.3 dp), not 24 dp. The
+            // shadow is Kimi's: wide and very light (edge profile
+            // peaks ~#F0F0F0 on white, spreading ~8 dp), not
+            // Material's default 8 dp elevation shadow.
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
-            shadowElevation = 8.dp,
+            shadowElevation = 0.dp,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 20.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    // 24 dp side padding, measured: Kimi's row text
+                    // starts at x91 px, card edge x36 px = 24.6 dp.
+                    // Bottom 24 dp: Kimi leaves a large quiet space
+                    // under its last row.
+                    .padding(horizontal = 24.dp)
+                    .padding(top = 20.dp, bottom = 24.dp),
             ) {
-                // Model status (moved off the chat page): what is loaded,
-                // on which backend / engine, and whether the LAN worker is
-                // online — plus load / unload.
+                // Model status + load/unload. Kimi's card has no such
+                // header; ours must stay (it is the only load/unload
+                // control), so it is one quiet row that does not
+                // dominate the card: small Load pill left, status in
+                // the middle, Unload right. No information is
+                // deleted: the middle carries Loaded/model on one
+                // line and Backend · Engine under it (the old single
+                // status line, restyled); LAN state stays below.
                 //
-                // HARD RULE: Load, the "Loaded:" status and Unload share
-                // ONE row — Load filled button left, status text in the
-                // middle, Unload right. Never stack Load above Unload:
-                // the first polish round put Unload on its own row below
-                // the header and the user called it broken. The status
-                // line above stays its own quiet line.
+                // HARD RULE: Load, the status and Unload share ONE
+                // row. Never stack Load above Unload: the first
+                // polish round put Unload on its own row below the
+                // header and the user called it broken.
                 val status = state.status
-                Text(
-                    text = stringResource(
-                        R.string.chat_status_line,
-                        state.loadedDisplayName ?: stringResource(R.string.chat_no_model_loaded),
-                        status?.backend ?: stringResource(R.string.common_not_available),
-                        status?.engine ?: stringResource(R.string.common_not_available),
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (lanEnabled) {
-                    Text(
-                        text = stringResource(R.string.chat_lan_on, lanPort),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (state.loadingModel) {
                         CircularProgressIndicator(modifier = Modifier.size(20.dp))
@@ -225,25 +223,78 @@ fun ModelPalPickerSheet(
                         Button(
                             onClick = onLoadModel,
                             enabled = state.selectedPath != null,
-                        ) { Text(stringResource(R.string.chat_load)) }
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                            modifier = Modifier.heightIn(min = 36.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.chat_load),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    ) {
+                        if (status?.loadedModel != null) {
+                            Text(
+                                text = stringResource(
+                                    R.string.chat_loaded,
+                                    state.loadedDisplayName ?: "",
+                                ),
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                color = statusOkColor(),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(R.string.picker_model_none),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = kimiMutedTextColor(),
+                                maxLines = 1,
+                            )
+                        }
+                        Text(
+                            text = stringResource(
+                                R.string.picker_backend_engine,
+                                status?.backend
+                                    ?: stringResource(R.string.common_not_available),
+                                status?.engine
+                                    ?: stringResource(R.string.common_not_available),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = kimiMutedTextColor(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     if (status?.loadedModel != null) {
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.chat_loaded, state.loadedDisplayName ?: ""),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = statusOkColor(),
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = onUnloadModel) {
-                            Text(stringResource(R.string.chat_unload))
+                        TextButton(
+                            onClick = onUnloadModel,
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                            modifier = Modifier.heightIn(min = 36.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.chat_unload),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
                         }
-                    } else {
-                        Spacer(Modifier.weight(1f))
                     }
                 }
+                if (lanEnabled) {
+                    Text(
+                        text = stringResource(R.string.chat_lan_on, lanPort),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = kimiMutedTextColor(),
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(4.dp))
                 if (state.models.isEmpty()) {
                     Text(stringResource(R.string.picker_no_models))
                     // Which folder was actually read — without this, a model
@@ -254,7 +305,7 @@ fun ModelPalPickerSheet(
                         Text(
                             text = folder.displayPath,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = kimiMutedTextColor(),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -278,7 +329,7 @@ fun ModelPalPickerSheet(
                                 Text(
                                     text = stringResource(R.string.models_folder_permission_body),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = kimiMutedTextColor(),
                                 )
                                 Button(onClick = onAllowAccess) {
                                     Text(stringResource(R.string.models_folder_allow))
@@ -306,11 +357,11 @@ fun ModelPalPickerSheet(
                 }
                 // Group break 1 of 2: Kimi puts a divider above "More
                 // models" as well as below it (div1 y=677, div2 y~843
-                // in the reference). Same 12 dp each side as the other
-                // divider, so text-to-divider is ~28 dp either side —
-                // the reference measures 27–32 dp.
+                // in the reference), in barely-visible #F3F3F3. The
+                // divider carries 12 dp each side and rows 12–14 dp,
+                // so text-to-divider lands at Kimi's 27–32 dp.
                 HorizontalDivider(
-                    color = hairlineColor(),
+                    color = kimiDividerColor(),
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
 
@@ -332,18 +383,15 @@ fun ModelPalPickerSheet(
                     Icon(
                         painter = painterResource(R.drawable.ic_keyline_chevron_right),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
+                        tint = kimiMutedTextColor(),
+                        modifier = Modifier.size(26.dp),
                     )
                 }
 
-                // Group break 2 of 2: the divider carries 12 dp of space on
-                // each side, so text-to-divider is ~28 dp (12 dp row
-                // padding + 4 dp spacedBy + 12 dp divider padding) —
-                // measured from the Kimi reference the gaps either side
-                // of a divider are 27–32 dp.
+                // Group break 2 of 2, same #F3F3F3 and 12 dp each
+                // side as group break 1.
                 HorizontalDivider(
-                    color = hairlineColor(),
+                    color = kimiDividerColor(),
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
 
@@ -376,7 +424,7 @@ fun ModelPalPickerSheet(
                         Text(
                             text = stringResource(R.string.picker_think_harder_sub),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = kimiMutedTextColor(),
                         )
                     }
                     Text(
@@ -384,8 +432,12 @@ fun ModelPalPickerSheet(
                             if (state.generation.thinkHarder) R.string.picker_thinking_harder
                             else R.string.picker_thinking_standard,
                         ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        // Kimi's value: 16 sp Regular grey (cap
+                        // ~25 px), same size as the label.
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontWeight = FontWeight.Normal,
+                        ),
+                        color = kimiMutedTextColor(),
                     )
                     Spacer(Modifier.width(12.dp))
                     Switch(
@@ -418,37 +470,22 @@ fun ModelPalPickerSheet(
                             R.string.picker_context_tokens,
                             "%,d".format(state.ctx),
                         ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontWeight = FontWeight.Normal,
+                        ),
+                        color = kimiMutedTextColor(),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(6.dp))
                     Icon(
                         painter = painterResource(R.drawable.ic_keyline_chevron_right),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
+                        tint = kimiMutedTextColor(),
+                        modifier = Modifier.size(26.dp),
                     )
                 }
 
-                // Dismiss: the project's own TextButton treatment,
-                // but as a quiet neutral action, not a coloured link:
-                // onSurface (not primary), Medium weight, and 12 dp
-                // of vertical padding so it stands on the same 48 dp
-                // row rhythm as every other row in the card. No new
-                // button style invented.
-                TextButton(
-                    onClick = { dismiss() },
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(vertical = 12.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.common_close),
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
+                // No Close button: Kimi has none. Tap outside or
+                // back dismisses. Flagged as a vetoable change.
             }
         }
         // The halo: a soft accent-tinted glow expanding from the pill
@@ -482,24 +519,20 @@ fun ModelPalPickerSheet(
 }
 
 /**
- * One model in the picker: the short name on top, and underneath the
- * size and quant (`1.7B · Q4_K_M`) — the quant's tail (`_K_M`) is
- * fainter and smaller than its head (`Q4`). The maker (`LiquidAI`)
- * leads the detail line when the GGUF `general.organization`
- * metadata knows it; when it is unknown the line is omitted, never
- * invented. A filename with no size or quant token shows its bare
- * stem as the short name and no detail line. The selected model
- * carries the check mark. The check slot is 32 dp on EVERY row
- * (20 dp icon + 12 dp gap when selected, a 32 dp spacer when not),
- * so all row names start on one shared edge.
+ * One model in the picker, copied from Kimi's rows: the name flush
+ * left at the card's 24 dp padding (Kimi text x91 px, card x36 px),
+ * SemiBold 16 sp on every row, and underneath the description in
+ * 13 sp / 19 sp grey (Kimi desc cap ~20 px, line pitch ~42 px),
+ * two lines max. Our description is real metadata only — maker ·
+ * size · quant (`LiquidAI · 1.7B · Q4_K_M`), the quant's tail
+ * (`_K_M`) smaller than its head (`Q4`); unknown maker is omitted,
+ * never invented. Row pitch copies Kimi's 71 dp for a one-line
+ * description (name pitch 158 px): 14 dp vertical padding +
+ * 24 sp name line + 19 sp desc line = 71 dp.
  *
- * The name is SemiBold on every row, selected or not — measured
- * from the Kimi reference, where all three model names carry the
- * same bold weight and only the row's mark (there a model avatar,
- * here the check, never an avatar) says which is selected.
- * The detail line allows two lines, as Kimi's description wraps
- * ("...all-around / flagship"); ours is short metadata and fits
- * one line in practice.
+ * The selected model carries our check mark on the RIGHT, where
+ * Kimi puts its model avatar (x780..801 px) — never an avatar,
+ * and no left check slot pushing every name right of Kimi's edge.
  */
 @Composable
 private fun ModelPickerRow(
@@ -509,29 +542,13 @@ private fun ModelPickerRow(
     onClick: () -> Unit,
 ) {
     val parsed = parseModelDisplayName(modelName)
-    // One row rhythm for the whole card: 12 dp vertical padding on
-    // every row (models, More models, Thinking, Context) — the model
-    // rows were 10 dp, the Thinking row too. Kimi's model rows sit
-    // on a 69–90 dp pitch (name 24 + desc 21 per line + 24 padding),
-    // which is what 12 dp gives.
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
+            .padding(vertical = 14.dp),
     ) {
-        if (selected) {
-            Icon(
-                painter = painterResource(R.drawable.ic_keyline_check),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(12.dp))
-        } else {
-            Spacer(Modifier.width(32.dp))
-        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = parsed.short,
@@ -545,12 +562,24 @@ private fun ModelPickerRow(
             if (detail != null) {
                 Text(
                     text = detail,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                    ),
+                    color = kimiMutedTextColor(),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+        if (selected) {
+            Spacer(Modifier.width(12.dp))
+            Icon(
+                painter = painterResource(R.drawable.ic_keyline_check),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp).padding(end = 4.dp),
+            )
         }
     }
 }

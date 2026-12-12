@@ -190,6 +190,32 @@ val ShardPalette = listOf(
     Color(0xFFF472B6), Color(0xFF60A5FA), Color(0xFFFF5470), Color(0xFFA3E635),
 )
 
+// ------------------------------------------------- Kimi copy (2026-12-12)
+/**
+ * Values copied directly from the Kimi reference screenshots
+ * (920x2048, 2.236 px/dp; the user asked for that exact design —
+ * font sizes, styles, button positions, margins and shadows).
+ * Dedicated tokens so the copy does not ride on shared container
+ * steps: the shortcut chips and composer discs measured #F7F7F7
+ * (not the #E5E5E5 container step), the picker divider #F3F3F3,
+ * and the chip icons #868686. Kimi's muted text greys (#7F7F7F
+ * description 4.00:1, #7C7C7C value 4.17:1, #7E7E7E hint 4.06:1
+ * on white) fail 4.5:1, so muted text uses the closest step that
+ * passes, #767676 (4.54:1 on white; #777777 is 4.48:1) — visibly
+ * Kimi's grey, not our old #616161 (6.19:1). Dark equivalents keep
+ * the same softness: soft surface one quiet step above the
+ * background, muted text #9A9A9A (6.37:1 on the #171717 card,
+ * 6.66:1 on the #121212 background), divider white at 8%.
+ */
+val KimiSoftSurfaceLight = Color(0xFFF7F7F7)
+val KimiSoftSurfaceDark = Color(0xFF222222)
+val KimiMutedTextLight = Color(0xFF767676)
+val KimiMutedTextDark = Color(0xFF9A9A9A)
+val KimiIconGreyLight = Color(0xFF868686)
+val KimiIconGreyDark = Color(0xFF9A9A9A)
+val KimiDividerLight = Color(0xFFF3F3F3)
+val KimiDividerDark = Color.White.copy(alpha = 0.08f)
+
 // ------------------------------------------------------------ brand
 /** Vibe Local brand yellow — logo / brand moments only, never a button. */
 val BrandYellow = Color(0xFFFDCC02)

@@ -9,6 +9,11 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import com.vibelocal.app.data.AccentColor
 import com.vibelocal.app.data.ThemeMode
@@ -41,6 +46,54 @@ fun chartColors(): List<Color> =
 @Composable
 fun hairlineColor(): Color =
     if (LocalVibeDark.current) RefHairlineDark else RefHairlineLight
+
+/** Kimi-copy soft surface: shortcut chips + composer discs.
+ * Light #F7F7F7 measured from the reference; dark #222222. */
+@Composable
+fun kimiSoftSurfaceColor(): Color =
+    if (LocalVibeDark.current) KimiSoftSurfaceDark else KimiSoftSurfaceLight
+
+/** Kimi-copy muted text grey: descriptions, settings values, the
+ * composer hint, the model pill's size. Light #767676 — the closest
+ * step to Kimi's #7C7C7C–#7F7F7F that passes 4.5:1 on white
+ * (4.54:1; Kimi's own values measure 4.00–4.17:1). Dark #9A9A9A. */
+@Composable
+fun kimiMutedTextColor(): Color =
+    if (LocalVibeDark.current) KimiMutedTextDark else KimiMutedTextLight
+
+/** Kimi-copy icon grey (chip icons measured #868686 on #F7F7F7,
+ * 3.40:1 — passes the 3:1 icon rule). Dark #9A9A9A. */
+@Composable
+fun kimiIconGreyColor(): Color =
+    if (LocalVibeDark.current) KimiIconGreyDark else KimiIconGreyLight
+
+/** Kimi-copy divider: #F3F3F3 measured in the picker; dark white 8%. */
+@Composable
+fun kimiDividerColor(): Color =
+    if (LocalVibeDark.current) KimiDividerDark else KimiDividerLight
+
+/**
+ * Kimi-copy shadow. Profiled from the reference: the shadow under
+ * the composer pill, top discs and picker card peaks at about
+ * #F0F0F0 on white (~6% black) and spreads ~8 dp — a wide, very
+ * light shadow, not Material's default elevation shadow. A large
+ * elevation (for the blur spread) with low-alpha spot/ambient
+ * colours reproduces it; [strength] scales the alpha for smaller
+ * elements (chips) vs the card. Dark uses a deeper alpha, since a
+ * 6% shadow is invisible on #121212 and the surface step carries
+ * the separation there.
+ */
+@Composable
+fun kimiSoftShadow(shape: Shape, elevation: Dp, strength: Float = 1f): Modifier {
+    val dark = LocalVibeDark.current
+    return Modifier.shadow(
+        elevation = elevation,
+        shape = shape,
+        clip = false,
+        ambientColor = Color.Black.copy(alpha = (if (dark) 0.20f else 0.04f) * strength),
+        spotColor = Color.Black.copy(alpha = (if (dark) 0.35f else 0.10f) * strength),
+    )
+}
 
 /** Status-ring track colour: the light-grey full circle under the
  * fill arc. Light #CCCCCC, dark #333333 — measured from the ring

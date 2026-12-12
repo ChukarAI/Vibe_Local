@@ -36,7 +36,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.vibelocal.app.R
-import com.vibelocal.app.ui.theme.hairlineColor
+import com.vibelocal.app.ui.theme.kimiDividerColor
+import com.vibelocal.app.ui.theme.kimiSoftShadow
 import com.vibelocal.app.ui.theme.statusWarningColor
 
 /**
@@ -135,15 +136,18 @@ fun CircleIconButton(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.size(44.dp),
+        // Kimi-copy shadow: wide and very light (peaks ~6% black in
+        // the reference), not Material's default elevation shadow.
+        modifier = modifier.size(44.dp).then(kimiSoftShadow(CircleShape, 8.dp)),
         shape = CircleShape,
         color = if (accent) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.surface,
-        // Decorative hairline + soft shadow, like the Kimi reference
-        // circles — never the input `outline`. An accent-filled
-        // circle needs no border: the fill is the boundary.
-        border = if (accent) null else BorderStroke(1.dp, hairlineColor()),
-        shadowElevation = 2.dp,
+        // Barely-there edge (#F3F3F3 in light, as measured on the
+        // Kimi discs) + the soft shadow — never the input `outline`
+        // and never a heavy grey ring. An accent-filled circle
+        // needs no border: the fill is the boundary.
+        border = if (accent) null else BorderStroke(1.dp, kimiDividerColor()),
+        shadowElevation = 0.dp,
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
