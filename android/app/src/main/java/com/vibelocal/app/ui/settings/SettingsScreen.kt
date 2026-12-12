@@ -239,7 +239,11 @@ fun SettingsScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                    // 24 dp below the status-bar inset the Scaffold
+                    // supplies — the chat top bar's camera-hole
+                    // clearance (was 12 dp; the back disc crowded
+                    // the punch-hole camera).
+                    .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 contentPadding = PaddingValues(bottom = 84.dp),
             ) {
@@ -458,7 +462,11 @@ private fun SettingsSubPage(
         modifier = modifier
             .fillMaxSize()
             .background(settingsPageBackground())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            // 24 dp below the status-bar inset the Scaffold
+            // supplies — the chat top bar's camera-hole clearance,
+            // shared by every sub-page header (Customization
+            // included; was 8 dp, crowding the punch-hole camera).
+            .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CircleIconButton(
@@ -477,6 +485,7 @@ private fun SettingsSubPage(
             )
             Spacer(Modifier.size(44.dp))
         }
+        Spacer(Modifier.height(12.dp))
         Box(modifier = Modifier.weight(1f)) {
             when (page) {
                 SettingsPage.GENERAL -> GeneralPage(state, viewModel)

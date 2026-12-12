@@ -1209,59 +1209,149 @@ private fun ReactionChoiceChip(
 }
 
 /**
- * Live preview: a miniature phone showing a chat in the selected
- * theme colour and font size — bubbles only, like the Muse app's
- * preview: an assistant grey bubble and a user bubble in the
- * accent, no model pill, no character, no avatar, no mini
- * composer. It uses the real theme tokens (the accent applies
- * live), so what the user sees is what the chat will look like.
- * The card is framed with the accent's bubble colour (Muse's
- * frame is its soft peach).
+ * Live preview: a miniature phone frame like the Muse app's
+ * Appearance preview (measured from the reference, 2026-12-12:
+ * frame 191 dp wide, ~30 dp top corners, bottom edge cut square,
+ * ~2.5 dp outline in the selected accent; bubbles inset 8 dp,
+ * 6 dp apart) — but with NO mascot and no name label, by the
+ * user's instruction. Inside, the reference's bubble arrangement:
+ * grey assistant, accent user, grey pill, accent pill, and a grey
+ * bubble cut off at the frame's bottom edge. Ours carry sample
+ * text (the reference's are blank) so the Font size slider below
+ * previews live at 75% of the chosen size; the frame outline and
+ * user bubbles recolour live with the Chat theme. Without the
+ * mascot zone the frame is 210 dp tall instead of the reference's
+ * 228 dp visible height, so the bottom bubble still cuts at
+ * ~32 dp. Real theme tokens throughout (assistant
+ * surfaceContainerHigh, user primaryContainer = the accent
+ * bubble), so what the user sees is what the chat will look like.
  */
 @Composable
 private fun AppearancePreview(state: SettingsUiState) {
     // The preview is a miniature: text at 75% of the chosen size.
     val fontScale = state.chatFontSizeSp / ChatFontSize.MEDIUM.bodySp * 0.75f
+    val frameShape = RoundedCornerShape(
+        topStart = 30.dp,
+        topEnd = 30.dp,
+        bottomStart = 0.dp,
+        bottomEnd = 0.dp,
+    )
+    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Surface(
+            shape = frameShape,
+            color = MaterialTheme.colorScheme.surface,
+            // ring, not bubble: the SILVER bubble (#D9DDE2) is
+            // near-invisible as an outline on the light page;
+            // the ring is the same colour a shade deeper.
+            border = BorderStroke(2.5.dp, state.accentColor.ring),
+            modifier = Modifier.width(190.dp).height(210.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .clip(frameShape)
+                    .padding(start = 8.dp, end = 8.dp, top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PreviewBubble(
+                    text = "Hey there! How can I help you today?",
+                    width = 163.dp,
+                    height = 59.dp,
+                    radius = 16.dp,
+                    accent = false,
+                    fontScale = fontScale,
+                    modifier = Modifier.align(Alignment.Start),
+                )
+                PreviewBubble(
+                    text = "Tell me a joke",
+                    width = 134.dp,
+                    height = 42.dp,
+                    radius = 16.dp,
+                    accent = true,
+                    fontScale = fontScale,
+                    modifier = Modifier.align(Alignment.End),
+                )
+                PreviewBubble(
+                    text = "Sure \u2014 here is one:",
+                    width = 147.dp,
+                    height = 21.dp,
+                    radius = 11.dp,
+                    accent = false,
+                    fontScale = fontScale,
+                    modifier = Modifier.align(Alignment.Start),
+                )
+                PreviewBubble(
+                    text = "Ha, nice one",
+                    width = 131.dp,
+                    height = 20.dp,
+                    radius = 10.dp,
+                    accent = true,
+                    fontScale = fontScale,
+                    modifier = Modifier.align(Alignment.End),
+                )
+                // Cut off by the frame's bottom edge, like the
+                // reference: taller than the space left (32 dp).
+                PreviewBubble(
+                    text = "Want another one?",
+                    width = 163.dp,
+                    height = 64.dp,
+                    radius = 16.dp,
+                    accent = false,
+                    fontScale = fontScale,
+                    alignTop = true,
+                    modifier = Modifier.align(Alignment.Start),
+                )
+            }
+        }
+    }
+}
+
+/** One fixed-size sample bubble in the [AppearancePreview] frame. */
+@Composable
+private fun PreviewBubble(
+    text: String,
+    width: androidx.compose.ui.unit.Dp,
+    height: androidx.compose.ui.unit.Dp,
+    radius: androidx.compose.ui.unit.Dp,
+    accent: Boolean,
+    fontScale: Float,
+    alignTop: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, state.accentColor.bubble),
-        shadowElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(radius),
+        color = if (accent) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        modifier = modifier.width(width).height(height),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            // Assistant message: a grey bubble, no avatar.
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ) {
-                    Text(
-                        text = "Hey there! How can I help you today?",
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = MaterialTheme.typography.bodyMedium.fontSize * fontScale,
-                        ),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            // User message in the accent colour.
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Text(
-                        text = "Tell me a joke",
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = MaterialTheme.typography.bodyMedium.fontSize * fontScale,
-                        ),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                }
-            }
+        Box(
+            // The cut-off bottom bubble top-aligns its text so it
+            // stays visible above the frame's bottom edge.
+            contentAlignment = if (alignTop) Alignment.TopStart else Alignment.CenterStart,
+            modifier = Modifier.padding(
+                start = 10.dp,
+                end = 10.dp,
+                top = if (alignTop) 8.dp else 2.dp,
+                bottom = 2.dp,
+            ),
+        ) {
+            val base = MaterialTheme.typography.bodyMedium
+            Text(
+                text = text,
+                style = base.copy(
+                    fontSize = base.fontSize * fontScale,
+                    lineHeight = base.fontSize * fontScale * 1.35f,
+                ),
+                color = if (accent) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -1416,10 +1506,16 @@ private fun ThemeOption(
  *
  * Sizing is set by the 390 px width: the row gets 326 dp (page
  * 16 dp + card 16 dp padding each side), so with eight colours
- * (SILVER added 2026-12-12) the dots are 34 dp with 6 dp gaps —
- * 8 x 34 + 7 x 6 = 314 dp, the Muse reference's own ~34 dp
- * footprint. Selected: 34 dp total, 2 dp ring, 26 dp dot, so a
- * 2 dp gap shows the card surface between ring and dot.
+ * (SILVER added 2026-12-12) the dots are 34 dp, the Muse
+ * reference's own ~34 dp footprint. The row is SpaceBetween —
+ * first and last dots flush with the card content edges, like
+ * the Mode rows and the Font size stop labels below — so the
+ * left and right margins are equal (16 dp from the card edge)
+ * and the leftover width spreads evenly between the dots
+ * ((326 - 8 x 34) / 7 = ~7.7 dp gaps at 390 dp; the old fixed
+ * 6 dp gaps left all 12 dp of slack on the right). Selected:
+ * 34 dp total, 2 dp ring, 26 dp dot, so a 2 dp gap shows the
+ * card surface between ring and dot.
  */
 @Composable
 private fun AccentColorRow(
@@ -1428,7 +1524,7 @@ private fun AccentColorRow(
 ) {
     Row(
         modifier = Modifier.selectableGroup().fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         for (color in AccentColor.entries) {
             val isSelected = color == selected
