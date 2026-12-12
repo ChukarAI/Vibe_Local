@@ -2528,9 +2528,8 @@ private fun splitCodeFences(text: String): List<Pair<Boolean, String>> {
  * with PIL): a white stadium pill 208 px = 79 dp tall (80 dp here,
  * radius 40 dp) with a soft wide shadow, a plain + on the left
  * with NO disc behind it (glyph 50 px = 19 dp, centre 39 dp from
- * the pill edge), the hint starting 72 dp from the edge at 17 sp
- * (Gemini's measures ~18 sp; ours is longer text, so 17 sp keeps
- * it untruncated in the narrow closed capsule)
+ * the pill edge), the hint starting 72 dp from the edge — exactly
+ * "ask", the user's word and his lowercase (2026-12-12)
  * in #767676 (measured #757777), a plain mic with NO disc (glyph
  * 40x50 px = 15x19 dp, centre 87 dp from the right edge), and a
  * 104 px = 40 dp light-grey (#E0E0E0) circular send button with a
@@ -2540,15 +2539,22 @@ private fun splitCodeFences(text: String): List<Pair<Boolean, String>> {
  * accent fill (PEACH by default) once text is typed.
  *
  * Grow-on-keyboard: measured, the capsule's HEIGHT does not change
- * (208 px in both shots) — its LENGTH grows. Keyboard closed it
- * sits narrow (870 px = 330 dp wide, side insets 107 px = 40 dp);
- * when the keyboard opens it stretches toward the edges (975 px =
- * 370 dp wide, insets 55 px = 20 dp),
- * every glyph keeping its distance from its own edge. The inset
- * animates from the IME insets, so it tracks the keyboard instead
- * of hard-cutting. The expanded form (reply chip, long text,
- * attachments) keeps the same capsule look at the wider 12 dp
- * inset: plain +/mic, mic and send both present.
+ * (210 px in both shots) — its LENGTH grows. Re-measured
+ * 2026-12-12 (user: make it shorter, the same size as the real
+ * Gemini, closed and grown): closed the white capsule spans
+ * x106–977 px of 1084 (872 px = 80.4% of the width, side insets
+ * 106 px = 9.8%); keyboard open x53–1030 px (978 px = 90.2%,
+ * insets 53 px = 4.9%). The insets are therefore PROPORTIONS of
+ * the screen width, not fixed dp widths — the old fixed 330/370 dp
+ * capsule was longer than Gemini's on any screen narrower than
+ * the user's 411 dp (at 390 dp: 84.6%/93.8% of the width against
+ * Gemini's 80.4%/90.2%; now 314/352 dp at 390 dp, and exactly
+ * 331/371 dp at 411 dp). Every glyph keeps its distance from its
+ * own edge. The inset animates from the IME insets, so it tracks
+ * the keyboard instead of hard-cutting. The expanded form (reply
+ * chip, long text, attachments) keeps the same capsule look at
+ * the grown (keyboard-open) inset, so the capsule never exceeds
+ * Gemini's grown width: plain +/mic, mic and send both present.
  *
  * Enter inserts a newline; the message is sent only via the send
  * button. Voice input (mic): the Android system speech recogniser,
@@ -2594,22 +2600,22 @@ private fun Composer(
         fontSize = 18.sp * fontScale,
         color = MaterialTheme.colorScheme.onSurface,
     )
-    // Gemini grow-on-keyboard, driven by the IME insets: closed the
-    // capsule is narrow (330 dp wide, 40 dp side insets on the
-    // user's 411 dp phone), open it stretches to 370 dp (20 dp
-    // insets); the expanded form uses 12 dp. The capsule WIDTH is
-    // the measured constant and the insets absorb narrower screens
-    // (clamped so the hint never truncates at 390 dp). Height is
-    // the measured constant 80 dp in the single-row form either way.
+    // Gemini grow-on-keyboard, driven by the IME insets, with the
+    // measured Gemini proportions (2026-12-12 re-measure): closed
+    // side insets 106/1084 = 9.8% of the width (capsule 80.4%),
+    // keyboard open 53/1084 = 4.9% (capsule 90.2%); the expanded
+    // form uses the grown inset. Proportions, not fixed dp widths,
+    // so the capsule is Gemini-sized on every screen — the old
+    // fixed 330/370 dp read longer than Gemini below 411 dp.
+    // Height is the measured constant 80 dp in the single-row form.
     val density = LocalDensity.current
     val keyboardOpen = WindowInsets.ime.getBottom(density) > 0
     val composerShape = RoundedCornerShape(if (expanded) 28.dp else 40.dp)
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
     val sideInset by animateDpAsState(
         targetValue = when {
-            expanded -> 12.dp
-            keyboardOpen -> ((maxWidth - 370.dp) / 2).coerceIn(12.dp, 20.dp)
-            else -> ((maxWidth - 330.dp) / 2).coerceIn(16.dp, 40.dp)
+            expanded || keyboardOpen -> maxWidth * 0.049f
+            else -> maxWidth * 0.098f
         },
         animationSpec = tween(280, easing = FastOutSlowInEasing),
         label = "composerSideInset",

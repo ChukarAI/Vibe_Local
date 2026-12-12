@@ -396,7 +396,7 @@
     <string name="chat_code_share">Share code</string>
     <string name="chat_attachment">Image %1$d</string>
     <string name="chat_attach">Attach images</string>
-    <string name="chat_input_hint">Ask me anything...</string>
+    <string name="chat_input_hint">ask</string>
     <string name="chat_stop">Stop</string>
     <string name="chat_interrupted">Interrupted.</string>
     <string name="chat_error_timeout">The model took too long to answer. Try sending again.</string>

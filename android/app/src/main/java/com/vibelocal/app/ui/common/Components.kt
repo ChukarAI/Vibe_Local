@@ -137,12 +137,17 @@ fun CircleIconButton(
     modifier: Modifier = Modifier,
     accent: Boolean = false,
     softAccent: Boolean = false,
+    // Disc + glyph size; defaults are the app-wide 44/22 dp. The
+    // drawer passes 46/20 to match its 46 dp search pill (Kimi's
+    // bottom discs measure ~105 px = 47 dp).
+    size: androidx.compose.ui.unit.Dp = 44.dp,
+    iconSize: androidx.compose.ui.unit.Dp = 22.dp,
 ) {
     Surface(
         onClick = onClick,
         // Kimi-copy shadow: wide and very light (peaks ~6% black in
         // the reference), not Material's default elevation shadow.
-        modifier = modifier.size(44.dp).then(kimiSoftShadow(CircleShape, 8.dp)),
+        modifier = modifier.size(size).then(kimiSoftShadow(CircleShape, 8.dp)),
         shape = CircleShape,
         color = when {
             accent -> MaterialTheme.colorScheme.primary
@@ -165,7 +170,7 @@ fun CircleIconButton(
                     softAccent -> MaterialTheme.colorScheme.onPrimaryContainer
                     else -> MaterialTheme.colorScheme.onSurface
                 },
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(iconSize),
             )
         }
     }

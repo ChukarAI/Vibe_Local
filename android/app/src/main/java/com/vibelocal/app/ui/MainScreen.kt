@@ -122,6 +122,7 @@ import com.vibelocal.app.ui.settings.SettingsViewModel
 import com.vibelocal.app.ui.skills.SkillsScreen
 import com.vibelocal.app.ui.skills.SkillsViewModel
 import com.vibelocal.app.ui.theme.hairlineColor
+import com.vibelocal.app.ui.theme.kimiDrawerMutedTextColor
 import com.vibelocal.app.ui.theme.kimiDrawerSurfaceColor
 import com.vibelocal.app.ui.theme.kimiMutedTextColor
 import com.vibelocal.app.ui.theme.kimiSoftShadow
@@ -539,18 +540,40 @@ private fun SafetyBanners(container: AppContainer) {
 }
 
 /**
- * Drawer (Kimi copy, 2026-12-12): top ONLY the New chat and New
- * temporary chat options (no account, no logo, no name — user's
- * correction), the live status stats directly below them, then
+ * Drawer (Kimi copy, lightened 2026-12-12 — user, third time:
+ * "everything is still thick", plus "margin is very important;
+ * everything is overlapping, or too close, or too far"): top is
+ * ONE row — the Temporary chat disc on the LEFT, the same height
+ * as the New chat capsule beside it (his correction; no account,
+ * no logo, no name) — the live status stats directly below, then
  * three menu items — Models, Skills, Connectors — the Workspace
  * section (collapsible, chevron after the label) and the Chat
  * history section. Bottom (pinned, not scrolling): the white
- * Search pill + Settings disc. Design values measured from the
- * user's Kimi drawer reference (1000058171_4_hply.png): #F5F5F5
- * sheet at 85% width with no scrim, 24 dp padding, 48 dp row
- * pitch, grey 16 sp section headers with a 60 dp section gap,
- * white hairline search pill. Content is ours only — no Upgrade
- * Plan, no invented Kimi rows, no bell.
+ * Search pill + Settings disc.
+ *
+ * Measured from his Kimi drawer reference
+ * (1000058171_4_hply.png, 920 px = 411 dp, 2.236 px/dp): sheet
+ * #F5F5F5 at 85% width (edge x~783 px), no scrim; row pitch
+ * 106 px = 47 dp; icon glyph x57–94 px (left 25.5 dp, glyph
+ * ~16 dp — a 19 dp Keyline box, whose glyph fills 20/24); label
+ * x118 px = 53 dp (24 padding + 19 icon + 10 gap); label cap
+ * height 33 px with a 4 px stem — a ~20 sp em at a stem/em ratio
+ * between Poppins Light and Regular, and Poppins is far wider
+ * than Kimi's face (matching cap height would make labels ~40%
+ * too wide), so labels are Poppins Light 16 sp: same cap height
+ * as before, stem ~2.7 px instead of Medium's ~4.5 px. Section
+ * headers cap 24–26 px = 15 sp Regular, core grey ~#505050 read
+ * through 2 px stems; ours #6E6E6E (4.68:1 on the sheet — the
+ * old #767676 measured only 4.17:1 there). Search pill/discs
+ * ~103–105 px = 46–47 dp tall, 16 dp from the edge, 8 dp apart.
+ *
+ * ONE spacing system (his margin note): 47 dp row pitch
+ * everywhere; a section break adds 13 dp (60 dp centre-to-centre,
+ * Kimi 134 px); 24 dp side padding; 10 dp icon-to-label; 46 dp
+ * top row / search pill / discs; stats block 20 dp below the top
+ * row and 12 dp above the first menu row, ring/icon/label each
+ * in its own space (see StatusCell). Content is ours only — no
+ * Upgrade Plan, no invented Kimi rows, no bell.
  * Everything else that used to live here now lives in Settings
  * (destinations); the full Projects screen is still reachable from
  * there.
@@ -625,12 +648,12 @@ private fun DrawerContent(
 
     // Index of the Chat history header in the drawer LazyColumn, so
     // the bottom search field can scroll the list into view when it
-    // takes focus. Counted from the top: New chat + Temporary chat
-    // rows (2) + status strip (1) + menu rows (4: Models, Skills,
+    // takes focus. Counted from the top: top row (1) + status
+    // strip (1) + menu rows (4: Models, Skills,
     // Connectors, Workspace) + the Workspace section — New workspace
     // row (1) + project rows, or the empty line (1) — when expanded.
     val chatHeaderIndex = remember(projectsExpanded, projectsState.projects.size) {
-        var index = 2 + 1 + 4
+        var index = 1 + 1 + 4
         if (projectsExpanded) {
             index += 1 + if (projectsState.projects.isEmpty()) 1 else projectsState.projects.size
         }
@@ -674,51 +697,56 @@ private fun DrawerContent(
             modifier = Modifier
                 .weight(1f)
                 // 24 dp side padding, measured from the Kimi drawer
-                // reference: row icons start x~57 px, labels x~116 px
-                // on a 920 px (411 dp) shot = 25/52 dp.
+                // reference: icon glyphs start x~57 px, labels
+                // x~118 px on a 920 px (411 dp) shot = 25.5/53 dp —
+                // reproduced by 24 + 19 dp icon (glyph inset ~1.6)
+                // + 10 dp gap.
                 .padding(horizontal = 24.dp),
             state = drawerListState,
         ) {
-            // Top of the drawer (user, 2026-12-12: we have no
-            // account, so at the top there should ONLY be the New
-            // chat and New temporary chat options, and below them
-            // the stats — arranged clean like the old build he
-            // praised: a prominent full-width New chat pill at the
-            // very top, stats directly below). No logo circle, no
-            // "Vibe Local" name, no profile. New temporary chat
-            // sits with it as a quiet white pill; the stats strip
-            // follows immediately. Pill colour (flagged choice):
+            // Top of the drawer (user, 2026-12-12): ONE row — a
+            // Temporary chat DISC on the left, the same height as
+            // the New chat CAPSULE beside it filling the rest of
+            // the width ("New chat is a capsule, and a circle the
+            // same size next to it on the left with this symbol").
+            // Not two stacked full-width pills (the slabs he called
+            // thick). No logo, no name, no profile; stats directly
+            // below. Capsule colour (flagged choice, unchanged):
             // theme-following primary — silver-grey #67707A with
             // white text under the default SILVER theme (5.03:1),
-            // light silver with dark text in dark — rather than
-            // the old build's fixed black, so an Appearance change
-            // re-colours the main action too.
-            item(key = "new_chat") {
-                DrawerTopPill(
-                    iconRes = R.drawable.ic_keyline_message_square_plus,
-                    label = stringResource(R.string.drawer_new_chat),
-                    primary = true,
-                    onClick = onNewChat,
+            // light silver with dark text in dark.
+            item(key = "top_row") {
+                Row(
                     modifier = Modifier.padding(top = 16.dp),
-                )
-            }
-            item(key = "temporary_chat") {
-                DrawerTopPill(
-                    iconRes = R.drawable.ic_keyline_message_circle,
-                    label = stringResource(R.string.drawer_temporary_chat),
-                    primary = false,
-                    onClick = onNewTemporaryChat,
-                    modifier = Modifier.padding(top = 10.dp),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    DrawerTopDisc(
+                        iconRes = R.drawable.ic_keyline_message_circle,
+                        contentDescription = stringResource(R.string.drawer_temporary_chat),
+                        onClick = onNewTemporaryChat,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    DrawerTopCapsule(
+                        iconRes = R.drawable.ic_keyline_message_square_plus,
+                        label = stringResource(R.string.drawer_new_chat),
+                        onClick = onNewChat,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
             item(key = "status_strip") {
-                // The stats directly below the two options, no
-                // divider (Kimi's drawer has no rules between rows).
-                LiveStatusStrip(state = monitorState)
+                // The stats directly below the top row, no divider
+                // (Kimi's drawer has no rules between rows): 20 dp
+                // of air above the rings, 12 dp below the labels
+                // before the first menu row.
+                LiveStatusStrip(
+                    state = monitorState,
+                    modifier = Modifier.padding(top = 20.dp, bottom = 12.dp),
+                )
             }
             // Kimi-style plain rows: icon + label, no card, no
             // selected pill. The current destination reads via the
-            // accent tint + Medium weight instead of a background.
+            // accent tint + Regular weight instead of a background.
             items(drawerItems, key = { it.first.name }) { (dest, labelRes) ->
                 val selected = destination == dest
                 DrawerPlainRow(
@@ -735,34 +763,35 @@ private fun DrawerContent(
             // when open. Tapping expands or collapses. Collapsed by
             // default. (The Chat history header keeps NO chevron.)
             item(key = "projects_row") {
-                // Section header, Kimi "Project" style: grey 16 sp
-                // label, chevron immediately after it (right when
-                // collapsed, down when expanded). The 24 dp top
-                // padding copies Kimi's section gap (last menu row
-                // centre to header centre ~134 px = 60 dp).
+                // Section header, Kimi "Project" style: grey 15 sp
+                // Regular label (cap 24–26 px measured), chevron
+                // immediately after it. Spacing system: 47 dp row
+                // pitch + a 13 dp section break = 60 dp centre to
+                // centre (Kimi: 134 px).
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { projectsExpanded = !projectsExpanded }
-                        .padding(top = 24.dp, bottom = 12.dp),
+                        .padding(top = 13.dp)
+                        .height(47.dp)
+                        .clickable { projectsExpanded = !projectsExpanded },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = stringResource(R.string.drawer_workspace),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = kimiMutedTextColor(),
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                        color = kimiDrawerMutedTextColor(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(4.dp))
                     Icon(
                         painter = painterResource(
                             if (projectsExpanded) R.drawable.ic_keyline_chevron_down
                             else R.drawable.ic_keyline_chevron_right,
                         ),
                         contentDescription = null,
-                        tint = kimiMutedTextColor(),
-                        modifier = Modifier.size(20.dp),
+                        tint = kimiDrawerMutedTextColor(),
+                        modifier = Modifier.size(17.dp),
                     )
                 }
             }
@@ -771,20 +800,22 @@ private fun DrawerContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { showCreateProject = true }
-                            .padding(top = 12.dp, bottom = 12.dp),
+                            .height(47.dp)
+                            .clickable { showCreateProject = true },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_keyline_folder_plus),
                             contentDescription = null,
                             tint = sidebarForeground(),
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(19.dp),
                         )
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(10.dp))
                         Text(
                             text = stringResource(R.string.drawer_new_workspace),
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontWeight = FontWeight.Light,
+                            ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -795,7 +826,7 @@ private fun DrawerContent(
                         Text(
                             text = stringResource(R.string.projects_empty),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = kimiDrawerMutedTextColor(),
                             modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
                         )
                     }
@@ -821,14 +852,15 @@ private fun DrawerContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { chatHistoryExpanded = !chatHistoryExpanded }
-                        .padding(top = 24.dp, bottom = 12.dp),
+                        .padding(top = 13.dp)
+                        .height(47.dp)
+                        .clickable { chatHistoryExpanded = !chatHistoryExpanded },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = stringResource(R.string.drawer_chat_history),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = kimiMutedTextColor(),
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                        color = kimiDrawerMutedTextColor(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -858,7 +890,7 @@ private fun DrawerContent(
                         Text(
                             text = stringResource(R.string.chats_empty),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = kimiDrawerMutedTextColor(),
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -870,7 +902,7 @@ private fun DrawerContent(
                         Text(
                             text = stringResource(R.string.chats_no_match, chatSearchQuery),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = kimiDrawerMutedTextColor(),
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -886,8 +918,8 @@ private fun DrawerContent(
                             Text(
                                 text = stringResource(R.string.drawer_group_pinned).uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                                color = kimiDrawerMutedTextColor(),
+                                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
                             )
                         }
                         items(pinnedSessions, key = { it.id }) { session ->
@@ -907,10 +939,11 @@ private fun DrawerContent(
         // scrolls its header into view, so the filtered results are
         // visible while typing.
         // Bottom, pinned, Kimi style: a white hairline Search pill
-        // (measured x36 px = 16 dp from the edge, ~47 dp tall) with
-        // a white disc beside it. We have one real disc action —
-        // Settings — and no notifications feature to invent a
-        // second disc for.
+        // (measured x36 px = 16 dp from the edge, 103 px = 46 dp
+        // tall) with a white disc beside it, 8 dp apart (Kimi:
+        // pill ends x~497 px, disc starts x~515 px). We have one
+        // real disc action — Settings — and no notifications
+        // feature to invent a second disc for.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -920,8 +953,9 @@ private fun DrawerContent(
             Surface(
                 modifier = Modifier
                     .weight(1f)
-                    .then(kimiSoftShadow(RoundedCornerShape(24.dp), 8.dp, strength = 0.7f)),
-                shape = RoundedCornerShape(24.dp),
+                    .height(46.dp)
+                    .then(kimiSoftShadow(RoundedCornerShape(23.dp), 8.dp, strength = 0.7f)),
+                shape = RoundedCornerShape(23.dp),
                 color = kimiDrawerSurfaceColor(),
                 // White pill, hairline edge, soft shadow — Kimi's
                 // search field. Placeholder grey #767676 on white
@@ -940,9 +974,14 @@ private fun DrawerContent(
                                 searchScrollPending = true
                             }
                         }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     singleLine = true,
+                    // 15 sp Regular: Kimi's "Search" cap height
+                    // measures 27 px = 12 dp, a ~15–16 sp em in a
+                    // narrower face; Poppins at 15 sp matches the
+                    // width without the old 16 sp bulk.
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 15.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                     ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
@@ -952,14 +991,16 @@ private fun DrawerContent(
                                 painter = painterResource(R.drawable.ic_keyline_search),
                                 contentDescription = null,
                                 tint = kimiMutedTextColor(),
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(18.dp),
                             )
-                            Spacer(Modifier.width(10.dp))
+                            Spacer(Modifier.width(8.dp))
                             Box(Modifier.weight(1f)) {
                                 if (chatSearchQuery.isEmpty()) {
                                     Text(
                                         text = stringResource(R.string.drawer_search_chats),
-                                        style = MaterialTheme.typography.bodyLarge,
+                                        style = MaterialTheme.typography.bodyLarge.copy(
+                                            fontSize = 15.sp,
+                                        ),
                                         color = kimiMutedTextColor(),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -984,14 +1025,18 @@ private fun DrawerContent(
                     },
                 )
             }
-            Spacer(Modifier.width(10.dp))
-            // Settings as a white disc (Kimi's bottom discs) (Kimi's bottom row has
-            // two circles; we have one real action — Settings — and
-            // no notifications feature to invent a second for).
+            Spacer(Modifier.width(8.dp))
+            // Settings as a white disc, the same 46 dp height as
+            // the search pill (Kimi's discs measure ~105 px); his
+            // bottom row has two circles, we have one real action
+            // — Settings — and no notifications feature to invent
+            // a second for.
             CircleIconButton(
                 iconRes = R.drawable.ic_keyline_settings,
                 contentDescription = stringResource(R.string.tab_settings),
                 onClick = onNavigateSettings,
+                size = 46.dp,
+                iconSize = 20.dp,
             )
         }
     }
@@ -1082,8 +1127,11 @@ private fun DrawerContent(
  *
  * Spacing: equal cells, each weight(1f) with centred content, so
  * the gaps between cells are identical. The ring diameter adapts to
- * the cell count (see [LiveStatusStrip]): 63.0 dp with four cells,
- * 50.4 dp with five (NPU present) — same proportions, scaled down.
+ * the cell count (see [LiveStatusStrip]): ~40 dp with four cells,
+ * ~32 dp with five (NPU present) — same proportions, scaled down.
+ * Layout (2026-12-12, user: icon and counter overlapping): ring +
+ * number, then the icon fully BELOW the ring, then the label —
+ * each in its own space with clear gaps, no straddle.
  */
 @Composable
 private fun LiveStatusStrip(state: MonitorUiState, modifier: Modifier = Modifier) {
@@ -1095,27 +1143,16 @@ private fun LiveStatusStrip(state: MonitorUiState, modifier: Modifier = Modifier
         // The ring diameter adapts to the cell count, so five cells fit
         // in the same strip width by getting proportionally smaller.
         // The drawer content is 284 dp wide (332 dp sheet minus the
-        // LazyColumn's 24 dp horizontal padding). Circle size and
-        // spacing fixed 2026-12-12 (user: the stats circles were
-        // messy/ugly — fix their size and spacing): D is now ~68%
-        // of the cell width instead of ~85%, so four cells get
-        // D ~48 dp with ~23 dp of even space between circles (was
-        // ~60.5 dp, ~10 dp gaps), five cells (NPU) D ~39 dp with
-        // ~18 dp gaps. Every other size in the cell is a
-        // proportion of D (see StatusCell), so the whole strip —
-        // number, icon, label — scales down together and the
-        // strip is ~18 dp shorter, keeping the drawer top clean.
-        val ringDiameter = maxWidth / cellCount / 1.47f
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                // The reference's own canvas margins, as % of D:
-                // 9.9% above the ring, 7.4% below the icon/label.
-                .padding(
-                    top = ringDiameter * 0.06f,
-                    bottom = ringDiameter * 0.04f,
-                ),
-        ) {
+        // LazyColumn's 24 dp horizontal padding). Lightened again
+        // 2026-12-12 (user: everything still thick; the icon and
+        // the counter had gone into each other): D is now ~57% of
+        // the cell width — four cells D ~40 dp with ~31 dp of even
+        // space between circles (was ~48 dp / ~23 dp), five cells
+        // (NPU) D ~32 dp with ~24 dp gaps. The icon no longer
+        // straddles the ring (see StatusCell), so nothing crowds
+        // the number at this size.
+        val ringDiameter = maxWidth / cellCount / 1.75f
+        Row(modifier = Modifier.fillMaxWidth()) {
             if (state.cpuPercent != null) {
                 StatusCell(
                     iconRes = R.drawable.ic_keyline_cpu,
@@ -1167,36 +1204,62 @@ private fun LiveStatusStrip(state: MonitorUiState, modifier: Modifier = Modifier
 }
 
 /**
- * One drawer-top pill (New chat / Temporary chat): full width,
- * centred icon + label, like the clean old-build top the user
- * praised, in the Kimi drawer language. The primary pill follows
- * the theme accent (`primary` / `onPrimary` — silver-grey with
- * white text under the default SILVER theme, flagged choice over
- * the old fixed black); the secondary is a white hairline pill
- * with a soft shadow, like Kimi's search pill.
+ * The drawer-top Temporary chat disc (user, 2026-12-12): a white
+ * hairline circle on the LEFT of the top row, the same 46 dp
+ * height as the New chat capsule beside it, carrying only the
+ * message-circle symbol. Icon 21 dp — Kimi's disc glyphs measure
+ * ~40 px = 18 dp, a ~21 dp Keyline box.
  */
 @Composable
-private fun DrawerTopPill(
+private fun DrawerTopDisc(
     iconRes: Int,
-    label: String,
-    primary: Boolean,
+    contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(26.dp),
-        color = if (primary) MaterialTheme.colorScheme.primary
-        else kimiDrawerSurfaceColor(),
-        border = if (primary) null else BorderStroke(0.5.dp, hairlineColor()),
+        shape = CircleShape,
+        color = kimiDrawerSurfaceColor(),
+        border = BorderStroke(0.5.dp, hairlineColor()),
         shadowElevation = 0.dp,
         modifier = modifier
-            .fillMaxWidth()
-            .height(52.dp)
-            .then(
-                if (primary) Modifier
-                else kimiSoftShadow(RoundedCornerShape(26.dp), 8.dp, strength = 0.7f),
-            ),
+            .size(46.dp)
+            .then(kimiSoftShadow(CircleShape, 8.dp, strength = 0.7f)),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = contentDescription,
+                tint = sidebarForeground(),
+                modifier = Modifier.size(21.dp),
+            )
+        }
+    }
+}
+
+/**
+ * The drawer-top New chat capsule (user, 2026-12-12): fills the
+ * rest of the top row beside the Temporary chat disc, 46 dp tall
+ * (Kimi's pill/disc height; was a 52 dp full-width slab stacked
+ * over a second pill). Theme-following primary fill — silver-grey
+ * #67707A with white text under the default SILVER theme
+ * (5.03:1), light silver with dark text in dark. Label Regular
+ * 16 sp, icon 19 dp, centred.
+ */
+@Composable
+private fun DrawerTopCapsule(
+    iconRes: Int,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(23.dp),
+        color = MaterialTheme.colorScheme.primary,
+        shadowElevation = 0.dp,
+        modifier = modifier.height(46.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1205,18 +1268,14 @@ private fun DrawerTopPill(
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = null,
-                tint = if (primary) MaterialTheme.colorScheme.onPrimary
-                else sidebarForeground(),
-                modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(19.dp),
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontWeight = FontWeight.Medium,
-                ),
-                color = if (primary) MaterialTheme.colorScheme.onPrimary
-                else sidebarForeground(),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1226,11 +1285,15 @@ private fun DrawerTopPill(
 
 /**
  * One Kimi-style drawer row: a plain icon + label, no card, no
- * selected pill. Measured from the Kimi drawer reference: 48 dp
- * pitch (row centres ~106 px apart), 22 dp icon, label at 52 dp
- * from the sheet edge (24 dp padding + 22 dp icon + 6 dp — the
- * Keyline glyph inset makes up the rest), Medium 16 sp. The current
- * destination reads via the accent tint instead of a background.
+ * selected pill. Measured from the Kimi drawer reference: 47 dp
+ * pitch (row centres 106 px apart), icon glyph ~16 dp (a 19 dp
+ * Keyline box), label at 53 dp from the sheet edge (24 dp padding
+ * + 19 dp icon + 10 dp gap). Label Poppins Light 16 sp — Kimi's
+ * stem/em ratio sits between Poppins Light and Regular, and
+ * Medium's stem measured ~4.5 px against Kimi's 4 px at a larger
+ * em, which is why the rows read thick. The current destination
+ * reads via the accent tint + Regular weight instead of a
+ * background.
  */
 @Composable
 private fun DrawerPlainRow(
@@ -1243,8 +1306,8 @@ private fun DrawerPlainRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
+            .height(47.dp)
+            .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -1255,13 +1318,13 @@ private fun DrawerPlainRow(
             } else {
                 sidebarForeground()
             },
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(19.dp),
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(10.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.bodyLarge.copy(
-                fontWeight = FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.Normal else FontWeight.Light,
             ),
             color = if (selected) {
                 MaterialTheme.colorScheme.primary
@@ -1325,9 +1388,23 @@ private fun DrawerPlainRow(
  * said the purple was not good.
  *
  * Sizes adapt: every value above is a proportion of [ringDiameter],
- * which [LiveStatusStrip] derives from the cell count (~48 dp
- * with four cells, ~39 dp with five; resized 2026-12-12 at the
- * user's direct instruction — smaller circles, even spacing).
+ * which [LiveStatusStrip] derives from the cell count (~40 dp
+ * with four cells, ~32 dp with five).
+ *
+ * Lightening + separation round (2026-12-12, user: everything
+ * still thick; "the icon and the counter have gone into each
+ * other"; margins very important): the straddling icon is GONE —
+ * it collided with the number at the smaller ring size. The cell
+ * is now three stacked, clearly separated elements: ring with the
+ * number centred inside it and clear space around the digits,
+ * 6 dp gap, the icon fully below the ring (16 dp, muted), 2 dp
+ * gap, the label. Ring stroke 3.5% of D (~1.4 dp at four cells,
+ * was 4% of a larger ring ~1.9 dp), number Regular at 40% of D
+ * (~16 sp, was Medium ~21 sp), arc/track colours lightened in
+ * Color.kt. The bottom gap, round caps and bare numbers of his
+ * ring language stay. The NPU cell has no number: its icon stays
+ * centred in the ring (nothing to collide with) and the icon row
+ * below is reserved empty, so all labels share one baseline.
  */
 @Composable
 private fun StatusCell(
@@ -1339,41 +1416,28 @@ private fun StatusCell(
     modifier: Modifier = Modifier,
 ) {
     // All sizes are proportions of the ring diameter (see the KDoc).
-    // Lightened 2026-12-12 (drawer redesign, flagged reversible):
-    // stroke 6.25% -> 4% of D, number Bold -> Medium and smaller,
-    // icon smaller and muted. The measured reference geometry
-    // (290° cut, gap, proportions) is otherwise unchanged.
-    val stroke = ringDiameter * 0.04f
-    // Keyline glyph 20/24 of the viewport; glyph 35.5% of D.
-    val iconSize = ringDiameter * 0.36f
-    // Poppins ExtraBold cap height is 0.755 em; cap 36.9% of D.
-    val numberSize = (ringDiameter.value * 0.44f).sp
+    val stroke = ringDiameter * 0.035f
+    val iconSize = 16.dp
+    val numberSize = (ringDiameter.value * 0.40f).sp
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // The ring, plus the icon's lower half below it — the icon's
-        // centre sits on the ring's bottom edge.
+        // Ring + number only — the icon lives below the ring now,
+        // so the digits have clear space on every side.
         Box(
-            modifier = Modifier.size(
-                width = ringDiameter,
-                height = ringDiameter + iconSize / 2,
-            ),
+            modifier = Modifier.size(ringDiameter),
+            contentAlignment = Alignment.Center,
         ) {
             // Hoisted out of the Canvas scope: colorScheme is a
             // composable read and is not available inside drawArc.
             val trackColor = ringTrackColor()
             val fillColor = ringArcColor()
-            Canvas(modifier = Modifier.size(ringDiameter).align(Alignment.TopCenter)) {
+            Canvas(modifier = Modifier.size(ringDiameter)) {
                 val strokePx = stroke.toPx()
-                // Track: the light-grey ring, cut at the bottom where
-                // the icon sits — 290° from the gap's left edge (124°)
-                // to its right edge (54°), not a full circle. Round
-                // caps, like the reference: the reference's four ends
-                // (both arc ends, both track ends) are all semicircular
-                // — measured radial width tapers 60 → 54 → 40 → 6 px
-                // at the track's 54° end. Butt caps made the gap look
-                // round on one side and flat on the other.
+                // Track: the light-grey ring, cut at the bottom —
+                // 290° from the gap's left edge (124°) to its right
+                // edge (54°), round caps, like the reference.
                 drawArc(
                     color = trackColor,
                     startAngle = 124f,
@@ -1381,10 +1445,9 @@ private fun StatusCell(
                     useCenter = false,
                     style = Stroke(width = strokePx, cap = StrokeCap.Round),
                 )
-                // Fill: the dark arc, from the gap's left edge (124°)
-                // clockwise by the value, round ends like the
-                // reference; capped at 290° so it never draws into
-                // the bottom gap.
+                // Fill: the arc from the gap's left edge (124°)
+                // clockwise by the value, round ends; capped at
+                // 290° so it never draws into the bottom gap.
                 if (fraction > 0.0) {
                     drawArc(
                         color = fillColor,
@@ -1396,54 +1459,50 @@ private fun StatusCell(
                 }
             }
             if (value != null) {
-                Box(
-                    modifier = Modifier.size(ringDiameter).align(Alignment.TopCenter),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = value,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = numberSize,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        // The reference digits are a condensed heavy
-                        // face (width 39.3% of D at cap 36.9%); Poppins
-                        // at the same cap height is 58% wide, so it is
-                        // condensed to the reference width. The scale
-                        // is visual only — layout stays centred.
-                        modifier = Modifier.graphicsLayer(scaleX = 0.78f),
-                    )
-                }
-                // Chip below the number, centre on the ring's bottom
-                // edge: half inside the ring, half out, like the
-                // reference.
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = numberSize,
+                        fontWeight = FontWeight.Normal,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    // Slightly condensed, like the reference digits;
+                    // visual only — layout stays centred.
+                    modifier = Modifier.graphicsLayer(scaleX = 0.85f),
+                )
+            } else {
+                // NPU: no number, so the icon centres in the ring.
                 Icon(
                     painter = painterResource(iconRes),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.BottomCenter).size(iconSize),
+                    tint = kimiDrawerMutedTextColor(),
+                    modifier = Modifier.size(iconSize),
                 )
-            } else {
-                Box(
-                    modifier = Modifier.size(ringDiameter).align(Alignment.TopCenter),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(iconRes),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(ringDiameter * 0.36f),
-                    )
-                }
             }
         }
-        Spacer(Modifier.height(ringDiameter * 0.06f))
+        Spacer(Modifier.height(6.dp))
+        // Icon row: the numbered cells' icon, fully below the ring;
+        // reserved empty for NPU so labels stay on one baseline.
+        Box(
+            modifier = Modifier.size(iconSize),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (value != null) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = kimiDrawerMutedTextColor(),
+                    modifier = Modifier.size(iconSize),
+                )
+            }
+        }
+        Spacer(Modifier.height(2.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+            color = kimiDrawerMutedTextColor(),
+            maxLines = 1,
         )
     }
 }

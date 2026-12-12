@@ -74,18 +74,18 @@ val RefRingLight = Color(0xFFA1A1A1)
 val RefHairlineLight = Color(0xFFE5E5E5)
 /**
  * Status-ring track, light. The ring reference measured ~#C6C6C6;
- * lightened to #DCDCDC in the 2026-12-12 drawer redesign (user:
- * everything thick/bulky, the menu really bad; the rings were the
- * bulkiest element left). Reversible — flagged to the user.
+ * lightened #DCDCDC, then #E3E3E3 in the 2026-12-12 drawer
+ * lightening round (user, third time: everything still thick).
+ * Decorative track — the arc carries the value.
  */
-val RefRingTrackLight = Color(0xFFDCDCDC)
+val RefRingTrackLight = Color(0xFFE3E3E3)
 /**
  * Status-ring arc, light. The ring reference measured #2D2D2D (dark
  * monochrome, not the theme accent — the user rejected the purple
- * arc); lightened to #555555 in the 2026-12-12 drawer redesign,
- * with the track. Reversible — flagged to the user.
+ * arc); lightened #555555, then #6B6B6B (4.89:1 on the #F5F5F5
+ * sheet, passes the 3:1 UI rule with room).
  */
-val RefRingArcLight = Color(0xFF555555)
+val RefRingArcLight = Color(0xFF6B6B6B)
 /** Custom `--app-primary` token: oklch(0.55 0 0). */
 val RefAppPrimaryLight = Color(0xFF717171)
 
@@ -121,14 +121,12 @@ val RefInputDark = Color.White.copy(alpha = 0.18f)
  * over the surface (~#333333 on #121212) — the Kimi-light equivalent
  * for dark, a barely-there 1 dp line. */
 val RefHairlineDark = Color.White.copy(alpha = 0.14f)
-/** Status-ring track, dark: the muted-container step #333333, a
- * light grey ring against #121212 / #1B1B1B — the dark equivalent of
- * [RefRingTrackLight]. */
-val RefRingTrackDark = Color(0xFF2A2A2A)
-/** Status-ring arc, dark: the exact inversion of [RefRingArcLight]
- * (255 − 45 = 210), so the arc reads on #121212 the way the dark arc
- * reads on white. */
-val RefRingArcDark = Color(0xFFB7B7B7)
+/** Status-ring track, dark: #262626 against the #171717 sheet —
+ * the dark equivalent of [RefRingTrackLight], same softness. */
+val RefRingTrackDark = Color(0xFF262626)
+/** Status-ring arc, dark: #9A9A9A (6.37:1 on the #171717 sheet),
+ * the dark equivalent of the lightened [RefRingArcLight]. */
+val RefRingArcDark = Color(0xFF9A9A9A)
 val RefRingDark = Color(0xFFA4A4A4)
 /** Custom `--app-primary` token: oklch(0.62 0 0). */
 val RefAppPrimaryDark = Color(0xFF868686)
@@ -230,6 +228,17 @@ val KimiDividerDark = Color.White.copy(alpha = 0.08f)
  * separation). Dark #222222, one step above the #171717 sheet. */
 val KimiDrawerSurfaceLight = Color(0xFFFFFFFF)
 val KimiDrawerSurfaceDark = Color(0xFF222222)
+
+/**
+ * Drawer muted text (section headers, stats icon/label), light:
+ * #6E6E6E. Kimi's section headers measure a ~#505050 core read
+ * through 2 px stems (visually grey); the old drawer muted
+ * #767676 measured only 4.17:1 on the #F5F5F5 sheet — below the
+ * 4.5:1 text rule — so this is the lightest step that passes
+ * there (4.68:1). Dark #9A9A9A (6.37:1 on the #171717 sheet).
+ */
+val KimiDrawerMutedLight = Color(0xFF6E6E6E)
+val KimiDrawerMutedDark = Color(0xFF9A9A9A)
 
 val GeminiSendDiscLight = Color(0xFFE0E0E0)
 val GeminiSendDiscDark = Color(0xFF333333)

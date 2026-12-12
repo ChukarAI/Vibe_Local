@@ -168,18 +168,22 @@ internal fun ProjectRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onOpen)
-            .padding(vertical = 10.dp),
+            .padding(vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 painter = painterResource(R.drawable.ic_keyline_folder),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(end = 12.dp).size(22.dp),
+                modifier = Modifier.padding(end = 10.dp).size(19.dp),
             )
             Text(
                 text = project.name,
-                style = MaterialTheme.typography.bodyLarge,
+                // Light 16 sp, matching the drawer's lightened row
+                // labels (this row renders in the drawer too).
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Light,
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),

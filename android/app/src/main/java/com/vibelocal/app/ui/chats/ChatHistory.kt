@@ -82,7 +82,7 @@ internal fun ChatHistoryThreadRow(
                     },
                     onLongClick = { menuExpanded = true },
                 )
-                .padding(vertical = 12.dp),
+                .padding(vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (selectionMode) {
@@ -93,8 +93,13 @@ internal fun ChatHistoryThreadRow(
             }
             Text(
                 text = session.title,
-                // Kimi history item: regular 16 sp, 48 dp pitch.
-                style = MaterialTheme.typography.bodyLarge,
+                // Drawer history item: Light 16 sp on the drawer's
+                // 47 dp pitch (11 + 24 line + 11 = 46, centres 47
+                // apart with the row above) — same lightened label
+                // language as the menu rows.
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Light,
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),

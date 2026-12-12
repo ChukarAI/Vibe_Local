@@ -78,6 +78,14 @@ fun kimiDividerColor(): Color =
 fun kimiDrawerSurfaceColor(): Color =
     if (LocalVibeDark.current) KimiDrawerSurfaceDark else KimiDrawerSurfaceLight
 
+/** Drawer muted text on the sheet itself (section headers, stats
+ * icon/label): light #6E6E6E (4.68:1 on #F5F5F5 — the picker
+ * muted #767676 is only 4.17:1 there), dark #9A9A9A (6.37:1 on
+ * #171717). */
+@Composable
+fun kimiDrawerMutedTextColor(): Color =
+    if (LocalVibeDark.current) KimiDrawerMutedDark else KimiDrawerMutedLight
+
 /** Gemini-capsule disabled send disc (#E0E0E0 measured; dark #333333). */
 @Composable
 fun geminiSendDiscColor(): Color =
@@ -111,16 +119,16 @@ fun kimiSoftShadow(shape: Shape, elevation: Dp, strength: Float = 1f): Modifier 
     )
 }
 
-/** Status-ring track colour: the light-grey full circle under the
- * fill arc. Light #DCDCDC, dark #2A2A2A — lightened 2026-12-12
- * from the ring reference's ~#C6C6C6 (see Color.kt; reversible). */
+/** Status-ring track colour: the light-grey ring under the fill
+ * arc. Light #E3E3E3, dark #262626 — lightened 2026-12-12 from
+ * the ring reference's ~#C6C6C6 (see Color.kt). */
 @Composable
 fun ringTrackColor(): Color =
     if (LocalVibeDark.current) RefRingTrackDark else RefRingTrackLight
 
 /** Status-ring arc colour: monochrome, not the theme accent.
- * Light #555555, dark #B7B7B7 — lightened 2026-12-12 from the ring
- * reference's #2D2D2D / #D2D2D2 (reversible, flagged). */
+ * Light #6B6B6B (4.89:1 on the sheet), dark #9A9A9A (6.37:1) —
+ * lightened 2026-12-12 from the ring reference's #2D2D2D. */
 @Composable
 fun ringArcColor(): Color =
     if (LocalVibeDark.current) RefRingArcDark else RefRingArcLight
